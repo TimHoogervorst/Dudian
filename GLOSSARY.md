@@ -155,6 +155,10 @@ A short task that tests the learner on one or more characters or words. Choosing
 
 A character or word whose reading strength is assessed in a Library practice exercise. Each pair in a matching exercise has its own practice target.
 
+**Back-off point**
+
+A practice target earns one back-off point for a learner each time a new HSK-level Library practice exercise shows them that target. Two points rest the target for the remainder of the learner’s local calendar day.
+
 **Matching exercise**
 
 A Library practice exercise in which the learner pairs Chinese entries with their English meanings and submits the whole set with one check. Each Chinese entry receives its own result based on the meaning paired with it at submission.

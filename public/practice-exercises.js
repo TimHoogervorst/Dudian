@@ -171,6 +171,10 @@ const formats={
 };
 export function drawPractice(root,session,summary){
   root.replaceChildren();
+  if(session.emptyMessage){
+    root.append(el('p',session.emptyMessage),link('Back to Dictionary','#/library','button'));
+    return;
+  }
   if(!session.exercise){summary(root,session);return;}
   const header=el('header',null,'card-heading');
   header.append(link('← Dictionary','#/library','text-link'));
@@ -204,7 +208,19 @@ export function drawPractice(root,session,summary){
       status.textContent=showResult(feedback);
       const missed=feedback.some(row=>!row.correct);
       const delay=missed?(feedback.length>1?3200:1650):850;
-      setTimeout(()=>{if(card.isConnected)drawPractice(root,next,summary);},delay);
+      async function advance(){
+        if(!card.isConnected)return;
+        try{
+          const current=next.exercise?await api('/api/practice/sets/'+session.id+'/show',{zone:Intl.DateTimeFormat().resolvedOptions().timeZone}):next;
+          if(card.isConnected)drawPractice(root,current,summary);
+        }catch(error){
+          if(!card.isConnected)return;
+          const retry=el('button','Continue','button');
+          retry.onclick=()=>{retry.remove();advance();};
+          status.replaceChildren(error.message,' ',retry);
+        }
+      }
+      setTimeout(advance,delay);
     }catch(error){ui.notice(error.message);controls.disabled=false;}
   }
   const showResult=format.render(controls,session.exercise,submit);

@@ -6,24 +6,21 @@ main:has(>.page-profile){padding-top:.5rem}
 .profile-actions :is(a,button){display:inline-flex;align-items:center;gap:.4rem;min-height:44px;background:none;border:0;color:var(--red);font:600 .95rem var(--sans);padding:.3rem}
 .profile-hero{text-align:center;padding:0 0 .7rem}
 .profile-hero h1{overflow-wrap:anywhere;margin:.1em 0;font-size:clamp(2.4rem,4vw,3.5rem)}
-.avatar-stage{position:relative;display:grid;place-items:center;min-height:9.5rem;max-width:30rem;margin:auto}
-.avatar-portrait{position:relative;width:clamp(9rem,20vw,11.5rem);aspect-ratio:1;padding:0;border:0;background:transparent;transition:transform .32s ease}
+.avatar-stage{display:flex;align-items:center;justify-content:center;width:fit-content;min-height:9.5rem;margin:auto}
+.avatar-portrait{position:relative;width:clamp(9rem,20vw,11.5rem);aspect-ratio:1}
 .avatar-portrait::before{content:"";position:absolute;left:18%;right:18%;bottom:8%;height:9%;background:radial-gradient(ellipse,#65432b44,transparent 70%);pointer-events:none}
-.avatar-portrait:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.avatar-arrow{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--red)}
+.avatar-arrow .ui-icon{width:1.1rem;height:1.1rem}
+.avatar-arrow .points-left{transform:rotate(180deg)}
+.avatar-arrow:is(:hover,:focus-visible){background:var(--soft)}
+@media(hover:hover) and (pointer:fine){.avatar-stage:not(:hover):not(:focus-within) .avatar-arrow{opacity:0}}
 .avatar-portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(2px 3px 2px #68402324);pointer-events:none}
-.is-editing .avatar-portrait{transform:translateX(-70%) scale(.72)}
-.avatar-picker{position:absolute;left:48%;width:51%;padding:.75rem;border:1px solid var(--line);background:#fff9ed;border-radius:.8rem;box-shadow:0 .3rem 1.1rem #65482015}
-.avatar-picker h2{font-size:1.15rem;margin:.1rem 0 .4rem}
-.avatar-picker{max-height:12rem;overflow-y:auto;z-index:2}
 .avatar-reveal{width:min(32rem,calc(100% - 2rem));max-height:85vh;overflow:auto;text-align:center;padding:1.75rem;border:1px solid var(--line);border-radius:1rem;background:var(--paper);color:var(--ink);box-shadow:0 1rem 4rem #27170e44}
 .avatar-reveal::backdrop{background:#38251b65}
 .reveal-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem;margin:1rem 0}
 .reveal-choices button{display:grid;justify-items:center;gap:.25rem;background:#fff9ed;color:var(--red);border:1px solid var(--line);border-radius:.7rem;padding:.65rem}
 .reveal-choices img{width:7rem;height:7rem;object-fit:contain}
 .avatar-reveal [role=status]:empty{display:none}
-.avatar-picker button{display:flex;align-items:center;gap:.7rem;width:100%;border:1px solid transparent;border-radius:.5rem;background:none;color:var(--ink);padding:.3rem .45rem}
-.avatar-picker button[aria-pressed=true]{background:var(--soft);border-color:var(--line)}
-.avatar-picker img{width:2.3rem;height:2.3rem;object-fit:contain}
 .profile-collection{border-top:1px solid var(--line);padding-top:1rem;text-align:center}
 @media(min-width:52rem){
   .page-profile{position:relative}
@@ -36,15 +33,18 @@ main:has(>.page-profile){padding-top:.5rem}
 .metal-3{--metal:#dfa62d;--glint:#fff3a8;--shade:#936021}
 .achievement-patch{position:relative;width:min(100%,8.5rem);aspect-ratio:192/228;margin:0 auto .4rem;filter:drop-shadow(0 3px 2px #53280f28)}
 .achievement-patch img{display:block;width:100%;height:100%;object-fit:contain}
-.tier-gem{position:absolute;right:0;top:2%;width:20%;aspect-ratio:1;filter:drop-shadow(0 1px 1px #421e0bc0)}
-.tier-gem::before{content:"";display:block;height:100%;clip-path:polygon(25% 8%,75% 8%,100% 38%,50% 95%,0 38%);background:conic-gradient(from 0deg at 50% 38%,var(--glint) 0 52deg,var(--metal) 52deg 90deg,var(--shade) 90deg 154deg,var(--metal) 154deg 205deg,var(--glint) 205deg 270deg,var(--metal) 270deg 308deg,var(--glint) 308deg)}
+.tier-gem{--gem-shape:polygon(25% 8%,75% 8%,100% 38%,50% 95%,0 38%);position:absolute;right:0;top:2%;width:20%;aspect-ratio:1;filter:drop-shadow(0 1px 1px #421e0bc0)}
+.tier-gem::before,.tier-gem::after{content:"";position:absolute;clip-path:var(--gem-shape)}
+.tier-gem::before{inset:0;background:#fffaf0}
+.tier-gem::after{inset:1.5px;background:conic-gradient(from 0deg at 50% 38%,var(--glint) 0 52deg,var(--metal) 52deg 90deg,var(--shade) 90deg 154deg,var(--metal) 154deg 205deg,var(--glint) 205deg 270deg,var(--metal) 270deg 308deg,var(--glint) 308deg)}
 .achievement-card h3{font-size:1.3rem;margin:.15rem 0}
 .achievement-card small,.achievement-card p{font:.83rem var(--sans);color:var(--muted);margin:.25rem 0}
 .achievement-card small{text-transform:uppercase;letter-spacing:.09em}
 .achievement-card progress{width:min(100%,8rem);height:.3rem;accent-color:var(--metal)}
+.profile-collection .achievement-card>progress{display:block;margin:0 auto .45rem}
 .badge-week{display:flex;justify-content:center;flex-wrap:wrap;gap:.2rem;margin:.5rem 0}
 .badge-week span{display:grid;place-items:center;width:1.05rem;height:1.25rem;border-radius:40%;border-block:2px solid var(--line);font:600 .65rem var(--sans);background:#e9dece;color:var(--muted)}
 .badge-week .lit{background:var(--red);color:#fff6df;border-color:#c99446}
 @keyframes badge-reveal{0%{transform:scale(.78) rotate(-8deg)}60%{transform:scale(1.1) rotate(3deg)}100%{transform:none}}
 .badge-upgrade .achievement-patch{animation:badge-reveal .65s ease-out}
-@media(prefers-reduced-motion:reduce){.avatar-portrait{transition:none}.badge-upgrade .achievement-patch{animation:none}}
+@media(prefers-reduced-motion:reduce){.badge-upgrade .achievement-patch{animation:none}}

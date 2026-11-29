@@ -32,13 +32,26 @@ export async function initializeDatabase(pool: Pool) {
     await client.query('CREATE TABLE IF NOT EXISTS dudian_schema_versions (version integer PRIMARY KEY)');
     const version = await client.query('SELECT max(version) AS version FROM dudian_schema_versions');
     const current=version.rows[0].version;
-    if(current===8)return;
-    if(current!==7)await upgradeToSeven(client,current,sql);
-    await client.query(`ALTER TABLE reader_preferences DROP CONSTRAINT reader_preferences_avatar_check,
+    if(current===9)return;
+    if(current!==8){
+      if(current!==7)await upgradeToSeven(client,current,sql);
+      await client.query(`ALTER TABLE reader_preferences DROP CONSTRAINT reader_preferences_avatar_check,
       ADD COLUMN avatar_earned integer NOT NULL DEFAULT 0, ADD COLUMN avatar_seen integer,
       ADD COLUMN avatar_cursor bigint NOT NULL DEFAULT 0;
       UPDATE reader_preferences p SET avatar_cursor=coalesce((SELECT max(rowid) FROM score_changes s WHERE s.account_id=p.account_id),0);
       INSERT INTO dudian_schema_versions VALUES (8)`);
+    }
+    await client.query(`CREATE TABLE practice_showings (
+      account_id uuid NOT NULL DEFAULT current_setting('dudian.account_id')::uuid,
+      set_id text NOT NULL, text text NOT NULL, local_day date NOT NULL,
+      PRIMARY KEY (account_id,set_id,text),
+      FOREIGN KEY (account_id,set_id) REFERENCES practice_sets(account_id,id) ON DELETE CASCADE
+    );
+    CREATE INDEX practice_showings_day ON practice_showings(account_id,local_day,text);
+    ALTER TABLE practice_showings ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY own_rows ON practice_showings TO dudian_learner USING (account_id=current_setting('dudian.account_id')::uuid);
+    GRANT SELECT,INSERT ON practice_showings TO dudian_learner;
+    INSERT INTO dudian_schema_versions VALUES (9)`);
   });
 }
 

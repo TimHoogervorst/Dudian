@@ -2,18 +2,21 @@ import type { Context } from '../server.ts';
 import { gradeCard,readSession,startSession } from '../flashcards.ts';
 import { flashcardExample } from '../flashcard-example.ts';
 
-import { startPractice,extendPractice,submitPractice,practiceView } from '../library-practice.ts';
+import { startPractice,extendPractice,submitPractice,showPractice } from '../library-practice.ts';
 
 export default async function flashcards({req,url,store,body,json}: Context) {
   const sets='/api/practice/sets';
   if(url.pathname===sets&&req.method==='POST'){
-    json(201,await startPractice(store.db,(await body())??{}));
+    const {zone,...request}=(await body())??{};
+    const session=await startPractice(store.db,request,zone);
+    json('emptyMessage' in session?200:201,session);
     return true;
   }
-  const set=url.pathname.match(/^\/api\/practice\/sets\/([a-f0-9-]+)(?:\/(submit|extend))?$/);
+  const set=url.pathname.match(/^\/api\/practice\/sets\/([a-f0-9-]+)(?:\/(submit|extend|show))?$/);
   if(set){
-    if(!set[2]&&req.method==='GET')json(200,await practiceView(store.db,set[1]));
-    else if(set[2]==='extend'&&req.method==='POST')json(201,await extendPractice(store.db,set[1]));
+    if(!set[2]&&req.method==='GET')json(200,await showPractice(store.db,set[1],url.searchParams.get('zone')??'UTC'));
+    else if(set[2]==='show'&&req.method==='POST')json(200,await showPractice(store.db,set[1],(await body()).zone));
+    else if(set[2]==='extend'&&req.method==='POST')json(201,await extendPractice(store.db,set[1],(await body()).zone));
     else if(set[2]==='submit'&&req.method==='POST'){
       const {index,answers,zone}=await body();
       json(200,await submitPractice(store.db,set[1],index,answers,zone));

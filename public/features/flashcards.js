@@ -5,7 +5,8 @@ import {showBadges} from '../badges.js';
 import {revealAvatars} from '../avatar-unlocks.js';
 
 async function startReview(options) {
-  const session = await api('/api/practice/sets',options);
+  const session = await api('/api/practice/sets',{...options,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+  if(session.emptyMessage)return session.emptyMessage;
   ui.navigate('/exercises/'+session.id);
 }
 export function startWordReview(words) {
@@ -14,13 +15,24 @@ export function startWordReview(words) {
 function libraryAction({root,parts}) {
   if(parts[1]==='entry')return;
   const button = el('button','Practice','button lib-review');
+  const anchor=el('div',null,'practice-button-wrap');
+  const message=el('span',null,'practice-empty');
+  message.setAttribute('role','status');
+  anchor.append(button,message);
   button.onclick = async () => {
     button.disabled=true;
-    try { await startReview({kind:'mixed',level:Number(parts[1]??1)}); }
+    try {
+      const empty=await startReview({kind:'mixed',level:Number(parts[1]??1)});
+      if(empty&&button.isConnected){
+        const label=el('span',empty);
+        label.addEventListener('animationend',()=>label.remove(),{once:true});
+        message.replaceChildren(label);
+      }
+    }
     catch(error){ui.notice(error.message);}
     finally {button.disabled=false;}
   };
-  root.querySelector('.lib-controls')?.append(button);
+  root.querySelector('.lib-controls')?.append(anchor);
 }
 
 function drawSummary(root,session){
@@ -63,7 +75,7 @@ function drawSummary(root,session){
     const more=el('button','Practice more · '+session.remainingDue+' still due','button');
     more.onclick=async()=>{
       more.disabled=true;
-      try{const next=await api('/api/practice/sets/'+session.id+'/extend',{});ui.navigate('/exercises/'+next.id);}
+      try{const next=await api('/api/practice/sets/'+session.id+'/extend',{zone:Intl.DateTimeFormat().resolvedOptions().timeZone});ui.navigate('/exercises/'+next.id);}
       catch(error){ui.notice(error.message);more.disabled=false;}
     };
     actions.append(more);
@@ -160,8 +172,9 @@ function draw(root,session) {
 }
 export function setup(ui) {
   ui.on('library',libraryAction);
-  ui.route('exercises',async ({root,parts})=>{
-    const session=await api('/api/practice/sets/'+encodeURIComponent(parts[0]));
+  ui.route('exercises',async ({root,parts,signal})=>{
+    const session=await api('/api/practice/sets/'+encodeURIComponent(parts[0])+'/show',{zone:Intl.DateTimeFormat().resolvedOptions().timeZone},signal);
+    if(signal?.aborted)return;
     drawPractice(root,session,drawSummary);
   });
   ui.route('cards',async ({root,parts})=>{

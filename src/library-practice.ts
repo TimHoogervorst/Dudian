@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {badges,practiceCount} from './achievements.ts';
 import type { LearnerDatabase } from './postgres/learner-database.ts';
 import { readSession,recordReview } from './flashcards.ts';
-import { candidates,checkExercise,exerciseView,planExercises,type Exercise,type PracticeRequest } from './practice-exercises.ts';
+import { availableExercise,candidates,checkExercise,exerciseView,planExercises,practiceDay,type Exercise,type PracticeRequest } from './practice-exercises.ts';
 import { HttpError } from './store.ts';
 import { strengthFor,adjustStrength } from './strength.ts';
 import { seeItem } from './encounters.ts';
@@ -11,46 +11,88 @@ async function load(db:LearnerDatabase,id:string){
 
   const row=await db.prepare('SELECT * FROM practice_sets WHERE id=$1').get(id);
   if(!row)throw new HttpError(404,'Practice set not found.');
-  return {id,badges:JSON.parse(row.badges??'[]'),request:JSON.parse(String(row.request)) as PracticeRequest,exercises:JSON.parse(String(row.exercises)) as Exercise[],
+  return {id,parent:row.parent,badges:JSON.parse(row.badges??'[]'),request:JSON.parse(String(row.request)) as PracticeRequest,exercises:JSON.parse(String(row.exercises)) as Exercise[],
     excluded:JSON.parse(String(row.excluded)) as string[],answers:JSON.parse(String(row.answers)) as number[][]};
 }
-async function insert(db:LearnerDatabase,request:PracticeRequest,excluded:string[],parent:string|null){
-  const exercises=await planExercises(db,request,excluded,parent!==null);
+async function insert(db:LearnerDatabase,request:PracticeRequest,excluded:string[],parent:string|null,zone:string){
+  const {exercises,emptyMessage}=await planExercises(db,request,excluded,parent!==null,practiceDay(zone));
+  if(!exercises.length)return {emptyMessage};
   const id=randomUUID();
   // The history table shares its session identity with saved flashcard reviews.
   await db.prepare("INSERT INTO flashcard_sessions(id,kind,deck) VALUES($1,$2,'[]')").run(id,request.kind);
   await db.prepare('INSERT INTO practice_sets(id,request,exercises,excluded,parent) VALUES($1,$2,$3,$4,$5)')
     .run(id,JSON.stringify(request),JSON.stringify(exercises),JSON.stringify(excluded),parent);
-  return await practiceView(db,id);
+  return await practiceView(db,id,zone);
 }
 
-export function startPractice(db:LearnerDatabase,request:PracticeRequest){
+export function startPractice(db:LearnerDatabase,request:PracticeRequest,zone='UTC'){
 
-  return db.transaction(async ()=>await insert(db,request,[],null));
+  return db.transaction(async ()=>await insert(db,request,[],null,zone));
 }
 function visited(set:Awaited<ReturnType<typeof load>>){
   return [...set.excluded,...set.exercises.flatMap(ex=>ex.targets.map(t=>t.text))];
 }
-export async function practiceView(db:LearnerDatabase,id:string){
-  const set=await load(db,id);
+export async function practiceView(db:LearnerDatabase,id:string,zone='UTC'){
+  return renderSet(db,await load(db,id),practiceDay(zone));
+}
+async function renderSet(db:LearnerDatabase,set:Awaited<ReturnType<typeof load>>,day:string){
+  const {id}=set;
   const index=set.answers.length;
   const current=set.exercises[index];
   const exercise=current?await exerciseView(db,current):null;
-  const remainingDue=!current&&!set.request.words?(await candidates(db,set.request.level??1,visited(set)))
-    .filter(i=>Number.isFinite(i.due)&&(set.request.kind==='mixed'||set.request.kind===(Array.from(i.text).length===1?'character':'word'))).length:0;
+  const remainingDue=!current&&!set.request.words?(await candidates(db,set.request.level??1,visited(set),day))
+    .filter(i=>i.points<2&&Number.isFinite(i.due)&&(set.request.kind==='mixed'||set.request.kind===(Array.from(i.text).length===1?'character':'word'))).length:0;
   const testedTargets=current?[]:set.exercises.flatMap(ex=>ex.targets);
   return {id,index,total:set.exercises.length,kind:set.request.kind,exercise,remainingDue,...(!current?{badges:set.badges}:{}),
     results:current?undefined:(await readSession(db,id)).results?.map((row,i)=>({...row,pinyin:testedTargets[i].pinyin}))};
 }
-export function extendPractice(db:LearnerDatabase,id:string){
+// Claim targets only when the browser opens the exercise, including after feedback.
+export function showPractice(db:LearnerDatabase,id:string,zone='UTC'){
+  return db.transaction(async ()=>{
+    const set=await load(db,id);
+    const day=practiceDay(zone);
+    const index=set.answers.length;
+    const current=set.exercises[index];
+    if(!current||set.request.words)return renderSet(db,set,day);
+    const shown=await db.prepare('SELECT 1 FROM practice_showings WHERE set_id=$1 AND text=$2').get(id,current.targets[0].text);
+    if(shown)return renderSet(db,set,day);
+
+    const level=set.request.level??1;
+    const eligible=await candidates(db,level,[],day);
+    const available=new Set(eligible.filter(item=>item.points<2).map(item=>item.text));
+    // Another session may have exhausted some of the planned targets.
+    let pending=set.exercises.slice(index).flatMap(ex=>availableExercise(ex,available,level)??[]);
+    if(!pending.length&&index===0){
+      const plan=await planExercises(db,set.request,set.excluded,set.parent!==null,day);
+      if(!plan.exercises.length)return {emptyMessage:plan.emptyMessage};
+      pending=plan.exercises;
+    }
+    if(pending.length!==set.exercises.length-index||pending.some((ex,i)=>ex!==set.exercises[index+i])){
+      set.exercises=[...set.exercises.slice(0,index),...pending];
+      await db.prepare('UPDATE practice_sets SET exercises=$1 WHERE id=$2').run(JSON.stringify(set.exercises),id);
+      if(!pending.length)await awardPracticeBadges(db,id,set);
+    }
+    if(pending.length){
+      await db.prepare(`INSERT INTO practice_showings(set_id,text,local_day)
+        SELECT $1,unnest($2::text[]),$3`).run(id,pending[0].targets.map(t=>t.text),day);
+    }
+    return renderSet(db,set,day);
+  });
+}
+export function extendPractice(db:LearnerDatabase,id:string,zone='UTC'){
   return db.transaction(async ()=>{
     const parent=await load(db,id);
     const child=await db.prepare('SELECT id FROM practice_sets WHERE parent=$1').get(id);
-    if(child)return await practiceView(db,String(child.id));
-    if(parent.request.words||parent.answers.length!==parent.exercises.length||!(await practiceView(db,id)).remainingDue)
+    if(child)return await practiceView(db,String(child.id),zone);
+    if(parent.request.words||parent.answers.length!==parent.exercises.length||!(await practiceView(db,id,zone)).remainingDue)
       throw new HttpError(409,'No further overdue items in this set.');
-    return await insert(db,parent.request,visited(parent),id);
+    return await insert(db,parent.request,visited(parent),id,zone);
   });
+}
+async function awardPracticeBadges(db:LearnerDatabase,id:string,set:Awaited<ReturnType<typeof load>>){
+  const count=await practiceCount(db);
+  set.badges=badges({practice:count},{practice:count-1});
+  await db.prepare('UPDATE practice_sets SET badges=$1 WHERE id=$2').run(JSON.stringify(set.badges),id);
 }
 export function submitPractice(db:LearnerDatabase,id:string,index:number,answers:number[],zone='UTC'){
   return db.transaction(async ()=>{
@@ -74,12 +116,8 @@ export function submitPractice(db:LearnerDatabase,id:string,index:number,answers
       }
       set.answers.push(answers);
       await db.prepare('UPDATE practice_sets SET answers=$1 WHERE id=$2').run(JSON.stringify(set.answers),id);
-      if(set.answers.length===set.exercises.length){
-        const count=await practiceCount(db);
-        const earned=badges({practice:count},{practice:count-1});
-        await db.prepare('UPDATE practice_sets SET badges=$1 WHERE id=$2').run(JSON.stringify(earned),id);
-      }
+      if(set.answers.length===set.exercises.length)await awardPracticeBadges(db,id,set);
     }
-    return {feedback,next:await practiceView(db,id)};
+    return {feedback,next:await practiceView(db,id,zone)};
   });
 }

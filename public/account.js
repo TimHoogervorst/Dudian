@@ -34,54 +34,48 @@ export async function profilePage({root,signal},username){
   actions.append(settings,logout);
   const hero=el('section',null,'profile-hero');
   const stage=el('div',null,'avatar-stage');
-  const avatar=el('button',null,'avatar-portrait');
-  const picker=el('div',null,'avatar-picker');
-  picker.id='avatar-picker';
-  avatar.setAttribute('aria-controls',picker.id);
-  function toggle(open){
-    picker.hidden=!open;
-    avatar.setAttribute('aria-expanded',String(open));
-    stage.classList.toggle('is-editing',open);
-    if(open)picker.querySelector('[aria-pressed="true"]').focus();
-  }
+  const avatar=el('div',null,'avatar-portrait');
+  avatar.setAttribute('aria-live','polite');
+  const ids=profile.unlocked.map(a=>a.id);
+  let saving=false;
   function select(id){
     profile.avatar=id;
-    avatar.replaceChildren(portrait(id));
-    avatar.setAttribute('aria-label','Change avatar, currently '+names[id]);
-    for(const choice of picker.querySelectorAll('button'))choice.setAttribute('aria-pressed',String(choice.value===id));
+    const image=portrait(id);
+    image.alt=names[id];
+    avatar.replaceChildren(image);
   }
-  picker.append(el('h2','Choose your avatar'));
-  for(const [id,name] of Object.entries(names)){
-    const choice=el('button',name);
-    choice.value=id;
-    choice.prepend(portrait(id));
-    choice.onclick=async()=>{
-      const buttons=picker.querySelectorAll('button');
-      buttons.forEach(b=>b.disabled=true);
+  function arrow(label,step){
+    const button=el('button',null,'avatar-arrow');
+    button.setAttribute('aria-label',label);
+    button.title=label;
+    const glyph=icon('arrow');
+    if(step<0)glyph.classList.add('points-left');
+    button.append(glyph);
+    button.onclick=async()=>{
+      if(saving)return;
+      saving=true;
+      const index=(ids.indexOf(profile.avatar)+step+ids.length)%ids.length;
       try{
-        const saved=await api('/api/profile',{avatar:id});
-        select(saved.avatar);
-        toggle(false);
-        if(!signal.aborted)avatar.focus();
-      }catch(error){ui.notice(error.message);}
-      finally{buttons.forEach(b=>b.disabled=false);}
+        const saved=await api('/api/profile',{avatar:ids[index]});
+        if(!signal.aborted)select(saved.avatar);
+      }catch(error){if(!signal.aborted)ui.notice(error.message);}
+      finally{saving=false;}
     };
-    picker.append(choice);
+    return button;
   }
-  avatar.onclick=()=>toggle(picker.hidden);
-  stage.onkeydown=event=>{
-    if(event.key==='Escape' && !picker.hidden){toggle(false);avatar.focus();}
-  };
   select(profile.avatar);
   window.addEventListener('avatar-selected',event=>{
     if(Object.hasOwn(names,event.detail))select(event.detail);
   },{signal});
-  toggle(false);
-  stage.append(avatar,picker);
+  stage.append(avatar);
+  if(ids.length>1){
+    stage.prepend(arrow('Previous avatar',-1));
+    stage.append(arrow('Next avatar',1));
+  }
   hero.append(stage,el('h1',username));
   const collection=el('section',null,'profile-collection');
   collection.append(el('h2','Your badges'));
-  if(profile.badges.length)showBadges(collection,profile.badges);
+  if(profile.badges.length)showBadges(collection,profile.badges,{compact:true});
   else collection.append(el('p','Your first badge will appear here when you earn it.','badge-empty'));
   root.append(actions,hero,collection);
 }

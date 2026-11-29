@@ -1,8 +1,6 @@
 import type { LearnerDatabase } from './postgres/learner-database.ts';
 import { catalog,entryKind,type ItemKind } from './catalog.ts';
 import { storedExample } from './flashcard-example.ts';
-import { perfectScore } from './encounters.ts';
-import { reviewCandidates } from './strength.ts';
 import { HttpError } from './store.ts';
 
 type Target={text:string;kind:ItemKind;pinyin:string;meaning:string;senseId?:string};
@@ -36,14 +34,18 @@ function distinct(group:Target[],item:Target){
 function pool(level:number){
   return [...catalog.libraryItems('word',level),...catalog.libraryItems('character',level)].map(i=>i.text);
 }
-export async function candidates(db:LearnerDatabase,level:number,excluded:string[]){
-  const scores=new Map((await reviewCandidates(db,Date.now())).map(i=>[i.text,i]));
-  const skip=new Set(excluded);
+export function practiceDay(zone:string){
+  try{return new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(Date.now());}
+  catch{throw new HttpError(400,'Unknown time zone.');}
+}
+export async function candidates(db:LearnerDatabase,level:number,excluded:string[],day:string){
+  const rows=await db.prepare(`SELECT s.text,s.score,e.due_at,coalesce(p.points,0) AS points
+    FROM reading_strength s LEFT JOIN item_encounters e USING(text)
+    LEFT JOIN (SELECT text,count(*) AS points FROM practice_showings WHERE local_day=$1 GROUP BY text) p USING(text)
+    WHERE s.text=ANY($2::text[]) AND NOT (s.text=ANY($3::text[]))`).all(day,pool(level),excluded);
   const now=Date.now();
-  return shuffle(pool(level)).filter(text=>!skip.has(text)&&scores.get(text)?.score!==perfectScore).map(text=>{
-    const item=scores.get(text);
-    return {text,score:item?.score??5.5,due:item&&item.dueAt<=now?item.dueAt:Infinity};
-  });
+  return shuffle(rows).map(row=>({text:String(row.text),score:Number(row.score),points:Number(row.points),
+    due:row.due_at!=null&&row.due_at<=now?Number(row.due_at):Infinity}));
 }
 function matchingExercise(texts:Iterable<string>):Exercise|undefined{
   const group:Target[]=[];
@@ -99,20 +101,28 @@ export function planMilestoneWordPractice(level:number){
   };
 }
 
-export async function planExercises(db:LearnerDatabase,request:PracticeRequest,excluded:string[]=[],extension=false){
+export function availableExercise(exercise:Exercise,available:Set<string>,level:number){
+  const targets=exercise.targets.filter(item=>available.has(item.text));
+  if(targets.length===exercise.targets.length)return exercise;
+  if(targets.length===0)return null;
+  if(targets.length===1)return meaningChoice(targets[0].text,pool(level));
+  return {...exercise,targets,options:exercise.options.filter(option=>targets.some(t=>t.meaning===option))};
+}
+
+export async function planExercises(db:LearnerDatabase,request:PracticeRequest,excluded:string[],extension:boolean,day:string){
   const {level=1,words,kind}=request;
   if(!['word','character','mixed'].includes(kind)||!Number.isInteger(level)||level<1||level>6)
     throw new HttpError(400,'Choose a valid practice level.');
   if(words!==undefined&&(!Array.isArray(words)||!words.length||words.some(w=>typeof w!=='string'||!catalog.get(kind==='character'?'character':'word',w))))
     throw new HttpError(400,'Choose valid practice entries.');
-  const available=(await candidates(db,level,excluded)).filter(i=>kind==='mixed'||entryKind('word',i.text)===kind);
-  const ranked=available.sort((a,b)=>a.score-b.score||a.due-b.due);
+  const available=words?[]:(await candidates(db,level,excluded,day)).filter(i=>kind==='mixed'||entryKind('word',i.text)===kind);
+  const ranked=available.filter(i=>i.points<2).sort((a,b)=>a.score-b.score||a.due-b.due);
   const due=ranked.filter(i=>Number.isFinite(i.due)).sort((a,b)=>a.due-b.due);
-  const remaining=new Set(words??(extension?due:ranked).map(i=>i.text));
+  const remaining=new Set(words??(extension?due:ranked).slice(0,10).map(i=>i.text));
   const optionLevel=words?.length?catalog.get(entryKind('word',words[0]),words[0])?.level??level:level;
   const options=pool(optionLevel);
   const exercises:Exercise[]=[];
-  while(remaining.size&&(words||exercises.length<10)){
+  while(remaining.size){
     const n=exercises.length;
     const match=remaining.size>=2&&(words?n%3===0&&remaining.size>=3:n===2||n===6);
     const overdueFirst=new Set([...due.filter(i=>remaining.has(i.text)).map(i=>i.text),...remaining]);
@@ -131,5 +141,5 @@ export async function planExercises(db:LearnerDatabase,request:PracticeRequest,e
       exercises.push(meaningChoice(text,options));
     }
   }
-  return exercises;
+  return {exercises,emptyMessage:available.length?'All done for today!':'Nothing to practice yet.'};
 }

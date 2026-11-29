@@ -54,3 +54,8 @@
   @keyframes practice-check{0%{transform:scale(.3)}65%{transform:scale(1.35)}100%{transform:scale(1)}}
 }
 .page-exercises .summary-character{min-width:0;overflow-wrap:anywhere}
+.practice-button-wrap{position:relative;grid-column:-2/-1;grid-row:1;justify-self:end}
+.practice-empty{position:absolute;z-index:2;right:0;bottom:calc(100% + .15rem);width:max-content;max-width:calc(100vw - 2rem);pointer-events:none}
+.practice-empty span{display:block;padding:.3rem .55rem;border-radius:.4rem;background:#e4f3dc;color:#285833;font:600 .82rem/1.3 var(--sans);animation:practice-float 2.8s ease-out both}
+@keyframes practice-float{0%{opacity:0;transform:translateY(.35rem)}15%,70%{opacity:1}100%{opacity:0;transform:translateY(-.85rem)}}
+@media(prefers-reduced-motion:reduce){.practice-empty span{animation-name:practice-fade}@keyframes practice-fade{0%,100%{opacity:0}15%,80%{opacity:1}}}

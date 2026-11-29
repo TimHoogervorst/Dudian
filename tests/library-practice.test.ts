@@ -1,10 +1,10 @@
 import { testStore } from './postgres-fixture.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startPractice,practiceView,submitPractice,extendPractice } from '../src/library-practice.ts';
+import { startPractice,practiceView,showPractice,submitPractice,extendPractice } from '../src/library-practice.ts';
 import { catalog } from '../src/catalog.ts';
 import { seeItem } from '../src/encounters.ts';
-import { strengthFor } from '../src/strength.ts';
+import { setStrength,strengthFor } from '../src/strength.ts';
 
 test('beginner practice tests the preferred sense and uses examples annotated for that sense',async t=>{
   const {db}=await testStore();
@@ -64,27 +64,75 @@ test('one entry starts a choice and grades only its target',async t=>{
   assert.equal(checked.next.remainingDue,0);
 });
 
-test('ten exercises combine formats and continue only with fresh overdue targets',async t=>{
+test('ten distinct targets combine formats and continue only with fresh overdue targets',async t=>{
   const {db}=await testStore();
   const overdue=catalog.libraryItems('character',1).slice(0,34);
-  for(const {text} of overdue)await seeItem(db,text,1,true);
+  for(const {text} of overdue){
+    await db.prepare("INSERT INTO reading_strength(kind,text,score) VALUES('character',$1,1)").run(text);
+    await seeItem(db,text,1,true);
+  }
   let set=await startPractice(db,{kind:'mixed',level:1});
   const firstId=set.id;
-  assert.equal(set.total,10);
+  assert(set.total<10);
   const tested=new Set<string>();
   while(set.exercise){
+    set=await showPractice(db,set.id);
     const ex=set.exercise;
     for(const {text} of ex.targets){assert(!tested.has(text));tested.add(text);}
     set=(await submitPractice(db,set.id,set.index,ex.targets.map((_,i)=>i))).next;
   }
-  assert(tested.size>10);
+  assert.equal(tested.size,10);
   assert.equal(set.remainingDue,overdue.filter(i=>!tested.has(i.text)).length);
   set=await extendPractice(db,firstId);
   assert.equal((await extendPractice(db,firstId)).id,set.id);
   while(set.exercise){
+    set=await showPractice(db,set.id);
     const ex=set.exercise;
     for(const {text} of ex.targets){assert(!tested.has(text));assert(overdue.some(i=>i.text===text));tested.add(text);}
     set=(await submitPractice(db,set.id,set.index,ex.targets.map((_,i)=>i))).next;
   }
-  assert.equal(set.remainingDue,0);
+  assert.equal(tested.size,20);
+  assert.equal(set.remainingDue,14);
+});
+
+test('HSK practice counts showings across sessions, isolates learners, and reopens at local midnight',async t=>{
+  const {db}=await testStore();
+  const other=(await testStore(db.pool)).db;
+  const request={kind:'mixed',level:1} as const;
+  const zone='Europe/Amsterdam';
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-01-01T22:58:00Z')});
+  const text=catalog.libraryItems('character',1)[0].text;
+  await seeItem(db,text,1,true);
+  assert.deepEqual(await startPractice(db,request,zone),{emptyMessage:'Nothing to practice yet.'});
+  await setStrength(db,'character',text,'gold');
+  const sets=await Promise.all(Array.from({length:3},()=>startPractice(db,request,zone)));
+  const views=await Promise.all(sets.map(set=>showPractice(db,set.id,zone)));
+  assert.equal(views.filter(v=>v.exercise).length,2);
+  assert.deepEqual(await startPractice(db,request,zone),{emptyMessage:'All done for today!'});
+  const shown=views.find(v=>v.exercise)!;
+  assert.deepEqual(await showPractice(db,shown.id,zone),shown);
+  const manual=await startPractice(db,{kind:'character',words:[text]},zone);
+  assert((await showPractice(db,manual.id,zone)).exercise);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM practice_showings').get())!.n,2);
+  await setStrength(other,'character',text,'gold');
+  assert((await startPractice(other,request,zone)).exercise);
+  t.mock.timers.tick(120000);
+  assert.deepEqual(await showPractice(db,shown.id,zone),shown);
+  const tomorrow=await startPractice(db,request,zone);
+  assert((await showPractice(db,tomorrow.id,zone)).exercise);
+});
+
+test('only displayed targets count, including every target on a matching board',async()=>{
+  const {db}=await testStore();
+  for(const {text} of catalog.libraryItems('character',1).slice(0,10))await setStrength(db,'character',text,'yellow');
+  const set=await startPractice(db,{kind:'mixed',level:1});
+  let displayed=0;
+  for(let i=0;i<3;i++){
+    const view=await showPractice(db,set.id);
+    const ex=view.exercise!;
+    if(i===2)assert.equal(ex.type,'match');
+    displayed+=ex.targets.length;
+    await submitPractice(db,set.id,i,ex.targets.map((_,n)=>n));
+    assert.equal((await db.prepare('SELECT count(*) AS n FROM practice_showings').get())!.n,displayed);
+  }
 });
