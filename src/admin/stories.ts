@@ -7,6 +7,7 @@ import {transaction} from '../postgres/database.ts';
 import {HttpError,type Story,type Token} from '../store.ts';
 import {catalogWordReviews,wordReviewCards} from '../word-review.ts';
 import {teaSenses} from '../word-actions.ts';
+import {storyVocabulary} from '../story-levels.ts';
 
 export async function regeneratePractice(pool:Pool,id:string){
   return transaction(pool,async db=>{
@@ -24,7 +25,8 @@ export async function regeneratePractice(pool:Pool,id:string){
     if(id==='tea-shop')for(const t of tokens){
       if(teaSenses[t.text] && !t.entry){t.entry=t.text;t.sense=teaSenses[t.text];}
     }
-    const band=story.targetBand??Math.max(1,...tokens.flatMap(t=>[...(t.entry??'')].map(c=>catalog.characterLevel(c)??0)));
+    const band=story.targetBand??(story.storyLevel===undefined?undefined:storyVocabulary(story.storyLevel)?.band)
+      ??Math.max(1,...tokens.flatMap(t=>[...(t.entry??'')].map(c=>catalog.characterLevel(c)??0)));
     const rounds=catalogWordReviews({difficulty:story.difficulty??'easy',chapterCount:story.chapters.length,
       newCharacters:teaching,storyLevel:story.storyLevel,hskLimit:band},story.chapters);
     const practiced=new Map<string,Token>();

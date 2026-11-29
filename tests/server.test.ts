@@ -19,5 +19,12 @@ test('browsers share resume state through the reader API', async () => {
     assert.deepEqual((await read()).position,{chapter:0,paragraph:1});
     const home = await store.fetch(base).then(r=>r.text());
     assert.match(home,/Dudian/);
+    await store.saveStory({id:'advanced',title:'Advanced',storyLevel:2,chapters:[{title:'One',paragraphs:[[{text:'我'}]]}]});
+    const gallery=await store.fetch(base+'/api/history?focus').then(r=>r.json());
+    const card=gallery.stories.find((story:{id:string})=>story.id==='advanced');
+    assert.equal(card.fit,'Locked');
+    assert.equal(card.score,undefined);
+    assert.equal((await store.fetch(base+'/api/stories/advanced?focus')).status,403);
+    assert.equal((await store.fetch(base+'/api/stories/advanced/opened',{method:'POST'})).status,403);
   } finally { server.close();  }
 });

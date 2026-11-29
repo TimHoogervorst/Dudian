@@ -12,6 +12,7 @@ import { articleDocuments,readingOptions } from '../reading-types.ts';
 import { queueArtwork } from '../cover-art.ts';
 import {planChapters,focusExamples} from '../catalog-chapters.ts';
 import { storyVocabulary } from '../story-levels.ts';
+import {assignStoryLevel} from '../catalog-metadata.ts';
 
 export const catalogBackground=['我','是','你','好','吗'];
 
@@ -83,6 +84,7 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
           }}:undefined);
           if(story.chapters.some(chapter=>untranslated(chapter).length))throw Error("Every paragraph needs an English translation before publication.");
           await progress;
+          assignStoryLevel(story);
           await transaction(pool,async db=>{
             await db.query('INSERT INTO stories VALUES($1,$2,$3,$4)',[story.id,story.title,JSON.stringify(story),Date.now()]);
             await db.query("UPDATE catalog_jobs SET stage='published',checkpoint=NULL,story_id=$1 WHERE id=$2",[story.id,job.id]);

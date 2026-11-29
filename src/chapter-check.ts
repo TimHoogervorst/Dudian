@@ -73,6 +73,7 @@ export async function updateCheck(store:ReadingStore,id:string,index:number,inpu
       throw new HttpError(400,'Choose a valid answer.');
     await completionFor(store,id);
     const key=[id,index,input.question];
+    await db.prepare('UPDATE opened_stories SET at=greatest(at,$2) WHERE story_id=$1').run(id,Date.now());
     if(question.reviewRound){
       if((current.version??null)!==(input.reviewVersion??null))
         throw new HttpError(409,'Word practice has changed. Reopen this review.');

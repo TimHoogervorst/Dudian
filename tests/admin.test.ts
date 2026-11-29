@@ -104,11 +104,19 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   const store=await testStore(),pool=store.db.pool;
   await store.db.prepare("INSERT INTO reading_strength(kind,text,score) VALUES('character','你',4)").run();
   // Restore the earlier schema shape inside this test's disposable schema.
+  await pool.query('DROP FUNCTION catalog_focus(jsonb) CASCADE');
+  await pool.query('DROP FUNCTION catalog_changed() CASCADE');
+  await pool.query('DROP TABLE catalog_revision');
+  await pool.query('DROP FUNCTION learner_fit_changed() CASCADE');
+  await pool.query('ALTER TABLE score_tracking DROP COLUMN fit_revision');
+  await pool.query('DROP INDEX stories_level_idx');
+  await pool.query("UPDATE stories SET content=content-'storyLevel' WHERE id='tea-shop'");
   await pool.query('DROP TABLE catalog_jobs');
   await pool.query('ALTER TABLE score_tracking DROP COLUMN last_milestone_practice');
   await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,5);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,6);
+  assert.equal((await store.story('tea-shop')).storyLevel,0.8);
   const result=await insights(pool);
   assert.equal(result.all.count,1);
   assert.equal(result.characters.find(c=>c.text==='你')?.average,4);

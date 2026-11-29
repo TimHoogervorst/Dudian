@@ -20,6 +20,10 @@ The collection of stories available to all learners. Each story has a common tex
 
 A proposed character focus for a new catalog story, ranked by learner need and the practice material already available.
 
+**Next story**
+
+An existing catalog story the reader recommends to a particular learner based on their underlying HSK progress and the characters they need to practice.
+
 **Catalog coverage**
 
 A learner has coverage for a character when at least one unfinished story fits their reading difficulty and explicitly targets that character for practice.

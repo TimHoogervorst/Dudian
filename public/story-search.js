@@ -3,6 +3,21 @@ import {el} from './ui.js';
 
 export const storyStatuses={new:'Not started',reading:'In progress',finished:'Finished'};
 export const storyStatus=story=>story.finished?'finished':story.opened?'reading':'new';
+export const storyPageSizes=[10,20,50];
+
+export function storyPage(stories,filters,requestedPage,size){
+  const matches=stories.filter(story=>matchesStory(story,filters));
+  const pages=Math.max(1,Math.ceil(matches.length/size));
+  const page=Number.isSafeInteger(requestedPage)?Math.max(1,Math.min(requestedPage,pages)):1;
+  return {page,pages,total:matches.length,items:matches.slice((page-1)*size,page*size)};
+}
+
+export function storiesUrl(filters,page,size){
+  const params=new URLSearchParams(Object.entries(filters).filter(([,value])=>value));
+  if(page>1)params.set('page',String(page));
+  params.set('size',String(size));
+  return '#/stories/'+encodeURIComponent(params.toString());
+}
 
 function plainPinyin(text){
   return text.toLowerCase().replace(/u:|v/g,'ü').normalize('NFD')
@@ -61,8 +76,6 @@ export function storySearch(root,parts,onChange){
   }
   const filters=()=>({q:search.value,status,level:level.value,difficulty:difficulty.value});
   function change(){
-    const params=new URLSearchParams(Object.entries(filters()).filter(([,value])=>value));
-    history.replaceState(null,'','#/stories'+(params.size?'/'+encodeURIComponent(params.toString()):''));
     onChange();
   }
   search.oninput=change;

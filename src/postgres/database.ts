@@ -1,4 +1,4 @@
-import {prepareCover,vocabularyCounts} from '../catalog-metadata.ts';
+import {assignStoryLevel,prepareCover,vocabularyCounts} from '../catalog-metadata.ts';
 import {readFileSync} from 'node:fs';
 import {seedStory} from '../seed.ts';
 import { readFile } from 'node:fs/promises';
@@ -32,7 +32,20 @@ export async function initializeDatabase(pool: Pool) {
     await client.query('CREATE TABLE IF NOT EXISTS dudian_schema_versions (version integer PRIMARY KEY)');
     const version = await client.query('SELECT max(version) AS version FROM dudian_schema_versions');
     const current=version.rows[0].version;
-    if(current===5)return;
+    if(current===6)return;
+    if(current!==5)await upgradeToFive(client,current,sql);
+    await client.query('LOCK TABLE stories IN SHARE ROW EXCLUSIVE MODE');
+    const missing=await client.query("SELECT id,content FROM stories WHERE content->>'storyLevel' IS NULL FOR UPDATE");
+    for(const {id,content} of missing.rows){
+      assignStoryLevel(content);
+      await client.query("UPDATE stories SET content=jsonb_set(content,'{storyLevel}',$2::jsonb) WHERE id=$1",[id,content.storyLevel]);
+    }
+    await client.query(await readFile(new URL('./story-fit.sql',import.meta.url),'utf8'));
+    await client.query('INSERT INTO dudian_schema_versions VALUES (6)');
+  });
+}
+
+async function upgradeToFive(client:PoolClient,current:number|null,sql:string){
     if(current!==4){
       if(current!==null && ![1,2,3].includes(current))throw Error('Unsupported Dudian schema version.');
       if(current===null){
@@ -62,7 +75,6 @@ export async function initializeDatabase(pool: Pool) {
           [story.id,JSON.stringify(vocabularyCounts(story))]);
     }
     await client.query('INSERT INTO dudian_schema_versions VALUES (5)');
-  });
 }
 
 async function addCatalogJobs(client:PoolClient) {

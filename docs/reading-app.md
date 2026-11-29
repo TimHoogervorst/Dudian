@@ -61,9 +61,19 @@ Answering the final chapter question (or selecting Finish chapter on a story wit
 
 ### Presentation
 
-Show Start reading on the first visit. When a story is in progress, show Continue reading with its title and chapter. Resume at the saved paragraph across devices. Practice remains available for starting a new story.
+Show Start reading on the first visit. When stories are in progress, the Home banner offers Continue reading for the one this learner most recently interacted with. Show its title and chapter and resume at the saved paragraph across devices. Practice remains available for starting a new story.
 
-Place Recent stories below the main dashboard card. See all opens the complete story history, with each saved story labeled In progress or Finished.
+Place **Recommended Stories** below the Home banner. Show up to four unopened stories that qualify as Recommended, highest score first. If only two qualify, show those two. See all opens All Stories. Keep the reading status on each card and place a separate fit label in the top-left corner of its image. Show **Locked** for a later HSK band, **Recommended** for an unlocked unfinished story whose fit meets the recommendation threshold, and **Unrecommended** for other unlocked unfinished stories. Locked cards cannot be opened, including by direct link.
+
+Order All Stories as Recommended, Unrecommended, Finished, then Locked. Within the Recommended and Unrecommended groups, show the highest scores first, including stories in progress. Keep scores internal. Readers see the fit labels and ordering. Show every locked story at the bottom with a grayscale cover, including any the learner previously finished. Finished and locked stories need only the access check.
+
+Rank explicit focus characters by the learner’s reading strength in this order: Struggling, Learning, then curriculum-appropriate Unseen. Strong and Perfect contribute zero. Compare each story’s two highest-priority distinct matches, best match first, then use distance from the learner’s level to break ties. Within the initial two-tenths window, one qualifying focus character earns the Recommended label.
+
+Judge an Unseen character against the learner’s curriculum position. Count characters covered through the learner’s current sublevel and introductions up to four tenths ahead, stopping at the end of the current HSK band. At 0.0 use the starter set.
+
+Rank qualifying stories within two tenths first. An easier story outside that window qualifies as Recommended if it explicitly targets a Struggling or Learning character. Rank these reinforcement stories after nearby recommendations and use them to fill remaining Home slots. An easier story with only Unseen matches and an unlocked story more than two tenths above the learner both receive Unrecommended. Apply these rules independently of the number of stories available.
+
+Before enabling recommendations, backfill every catalog story missing a decimal story level. Use the 90th percentile of known background character occurrences after excluding explicit focus characters and cast names. Keep the estimate inside the recorded audience band when available. With no usable background characters, use the start of that band, or 0.0 for a story without an audience. Preserve existing decimal levels. See the [reader ranking decision](adr/0010-rank-catalog-stories-in-the-reader.md).
 
 Show one circle per day in the weekly reading view. Fully color a day when the learner finishes at least one story. Use a lighter fill for a day when the learner reads without finishing a story. Leave inactive days empty. If a story spans two days, the earlier reading day keeps its lighter fill and the completion day gets full color.
 

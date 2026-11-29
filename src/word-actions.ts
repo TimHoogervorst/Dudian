@@ -3,7 +3,8 @@ import { recordStoryPoints } from './story-scoring.ts';
 import { completionFor } from './completion.ts';
 import { readingItems,seeItem } from './encounters.ts';
 import { ReadingStore,HttpError,type Token,type Story } from './store.ts';
-import { strengthFor } from './strength.ts';
+import { hskReadingProgress,strengthFor } from './strength.ts';
+import {bandAt,learnerStep} from './story-fit.ts';
 
 // Authored senses for the bundled chapter, including copies already saved by earlier versions.
 export const teaSenses: Record<string,string> = {
@@ -60,11 +61,15 @@ export async function recordAction(store:ReadingStore, action:WordAction, now=Da
 }
 
 export async function usageHistory(store:ReadingStore,char:string) {
-
-  return await Promise.all((await store.db.prepare(`SELECT * FROM word_actions WHERE kind='difficulty' AND strpos(word,$1)>0
-    ORDER BY at DESC`).all(char)).map(async row=>{
-    const story=await store.story(String(row.story_id));
-    const tokens=actionParagraph(story,Number(row.chapter),Number(row.paragraph))!;
-    return {word:String(row.word),at:Number(row.at),storyId:story.id,title:story.title,chapter:Number(row.chapter),sentence:sentenceText(tokens,Number(row.token))};
-  }));
+  const rows=await store.db.prepare(`SELECT a.*,s.title,(s.content->>'storyLevel')::numeric AS level,
+    CASE WHEN chapter=-1 THEN s.content#>'{cover,tokens}'
+      ELSE s.content->'chapters'->chapter->'paragraphs'->paragraph END AS tokens
+    FROM word_actions a JOIN stories s ON s.id=a.story_id WHERE kind='difficulty' AND strpos(word,$1)>0
+    ORDER BY at DESC`).all(char);
+  const band=rows.some(row=>row.level>=1)?bandAt(learnerStep(await hskReadingProgress(store.db))):1;
+  return rows.map(row=>{
+    const locked=bandAt(Math.round(Number(row.level)*10))>band;
+    return {word:String(row.word),at:Number(row.at),storyId:String(row.story_id),title:String(row.title),
+      ...(locked?{locked:true}:{}),chapter:Number(row.chapter),sentence:sentenceText(JSON.parse(row.tokens),Number(row.token))};
+  });
 }

@@ -1,10 +1,12 @@
 import { type ReadingStore } from './store.ts';
 import { storyFocusEntries } from './story-focus.ts';
+import {bandAt,compareFit,fitProfile,homePicks,storyFit} from './story-fit.ts';
+import {recordedStrengths} from './strength.ts';
 
 export async function openStory(store:ReadingStore,id:string,at=Date.now()) {
   await store.story(id);
 
-  await store.db.prepare('INSERT INTO opened_stories(story_id,at) VALUES($1,$2) ON CONFLICT(account_id,story_id) DO UPDATE SET at=excluded.at').run(id,at);
+  await store.db.prepare('INSERT INTO opened_stories(story_id,at) VALUES($1,$2) ON CONFLICT(account_id,story_id) DO UPDATE SET at=greatest(opened_stories.at,excluded.at)').run(id,at);
 }
 
 // Use exact-band shares, so HSK 1 vocabulary never contributes to a higher tag.
@@ -13,10 +15,30 @@ function storyTags(counts:number[]){
   return counts.flatMap((count,index)=>count>0 && count*10>=total?[index+1]:[]);
 }
 
-export async function history(store:ReadingStore,includeFocus=false) {
+export async function history(store:ReadingStore,includeFocus=false,home=false) {
+  // The banner, cached picks and cards must agree about which stories are open.
+  if(home)return store.db.readSnapshot(()=>readHistory(store,includeFocus,true));
+  return readHistory(store,includeFocus,false);
+}
+
+async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean) {
+  const shortlist=home?await homePicks(store.db):undefined;
+  const profile=shortlist?undefined:fitProfile(await recordedStrengths(store.db));
+  const picks=shortlist?.ids??[];
+  const band=bandAt(shortlist?.step??profile!.step);
+  const recent=await store.db.prepare(`WITH activity AS (
+    SELECT story_id,at FROM opened_stories UNION ALL SELECT story_id,updated_at FROM positions
+    UNION ALL SELECT story_id,at FROM word_actions UNION ALL SELECT story_id,"end" FROM reading_intervals
+    UNION ALL SELECT story_id,at FROM chapter_completions
+  ) SELECT story_id FROM activity JOIN stories ON stories.id=story_id
+    WHERE NOT EXISTS (SELECT FROM story_completions c WHERE c.story_id=activity.story_id)
+    AND (EXISTS (SELECT FROM opened_stories o WHERE o.story_id=activity.story_id)
+      OR EXISTS (SELECT FROM positions p WHERE p.story_id=activity.story_id))
+    AND coalesce((content->>'storyLevel')::numeric,0)<$1
+    ORDER BY at DESC,story_id LIMIT 1`).get(band===6?7:band);
 
   const rows=await store.db.prepare(`
-    SELECT s.id,s.title,s.created_at,l.counts,s.content->>'targetBand' target_band,s.content->>'difficulty' difficulty,(s.content->'cover') IS NOT NULL AS has_cover,coalesce(p.chapter,0) chapter,coalesce(p.paragraph,0) paragraph,
+    SELECT s.id,s.title,s.created_at,l.counts,s.focus_characters,(s.content->>'storyLevel')::numeric AS level,s.content->>'targetBand' target_band,s.content->>'difficulty' difficulty,(s.content->'cover') IS NOT NULL AS has_cover,coalesce(p.chapter,0) chapter,coalesce(p.paragraph,0) paragraph,
       s.content->'chapters'->coalesce(p.chapter,0)->>'title' chapter_title,
       ${includeFocus?"s.content->'preview' preview,":''}
       jsonb_array_length(s.content->'chapters') chapter_count,
@@ -27,15 +49,29 @@ export async function history(store:ReadingStore,includeFocus=false) {
     LEFT JOIN positions p ON p.story_id=s.id
     LEFT JOIN story_completions c ON c.story_id=s.id
     LEFT JOIN story_art a ON a.id=s.id
-    ORDER BY greatest(s.created_at,coalesce(o.at,0),coalesce(p.updated_at,0),coalesce(c.at,0)) DESC,s.id
-  `).all();
-  const stories=rows.map(row=>{
+    ${home?'WHERE s.id=ANY($1::text[])':''}
+  `).all(...(home?[[...picks,...(recent?[recent.story_id]:[])]]:[]));
+  const ranked=rows.map(row=>{
     const hskTags=row.target_band!=null?[Number(row.target_band)]:storyTags(JSON.parse(row.counts??'[]'));
-    return {
-    ...(includeFocus?{focus:storyFocusEntries(row.preview?JSON.parse(row.preview):undefined)}:{}),
-    id:String(row.id),createdAt:Number(row.created_at),title:String(row.title),hskTags,hskLevel:hskTags.at(-1)??null,difficulty:row.difficulty,hasCover:Boolean(row.has_cover),artStatus:row.art_status,chapter:Number(row.chapter),chapterTitle:String(row.chapter_title),
-    paragraph:Number(row.paragraph),chapterCount:Number(row.chapter_count),finished:Boolean(row.finished),opened:row.opened!==null
+    const fit=profile && !row.finished?storyFit(profile,Number(row.level),row.focus_characters):undefined;
+    const locked=bandAt(Math.round(Number(row.level)*10))>band;
+    const card={
+      fit:locked?'Locked':fit?.label??(picks.includes(row.id)?'Recommended':undefined),
+      ...(includeFocus?{focus:storyFocusEntries(row.preview?JSON.parse(row.preview):undefined)}:{}),
+      id:String(row.id),createdAt:Number(row.created_at),title:String(row.title),hskTags,
+      hskLevel:hskTags.at(-1)??null,difficulty:row.difficulty,hasCover:Boolean(row.has_cover),
+      artStatus:row.art_status,chapter:Number(row.chapter),chapterTitle:String(row.chapter_title),
+      paragraph:Number(row.paragraph),chapterCount:Number(row.chapter_count),finished:Boolean(row.finished),opened:row.opened!==null
     };
+    return {id:card.id,fit,card};
+  }).sort((a,b)=>{
+    if(home)return picks.indexOf(a.id)-picks.indexOf(b.id);
+    const lockOrder=Number(a.card.fit==='Locked')-Number(b.card.fit==='Locked');
+    if(lockOrder)return lockOrder;
+    if(a.fit && b.fit)return compareFit({id:a.id,fit:a.fit},{id:b.id,fit:b.fit});
+    return Number(a.card.finished)-Number(b.card.finished) || a.id.localeCompare(b.id);
   });
-  return {current:stories.filter(story=>story.opened&&!story.finished).sort((a,b)=>b.createdAt-a.createdAt)[0]??null,stories};
+  const cards=ranked.map(row=>row.card);
+  const current=cards.find(card=>card.id===recent?.story_id)??null;
+  return {current,stories:home?cards.filter(card=>picks.includes(card.id) && !card.opened && !card.finished && card.fit==='Recommended'):cards};
 }

@@ -154,7 +154,7 @@ export function setup(ui) {
     const section=el('section',null,'usage-history');section.append(el('h2','Marked in context'));
     for(const row of rows) {
       const item=el('p');item.append(el('strong',row.word+' · '),el('span',row.sentence),el('br'),
-        row.chapter===-1?link(row.title+' · Introduction','#/introduction/'+encodeURIComponent(row.storyId)):
+        row.locked?el('span',row.title+' · Locked'):row.chapter===-1?link(row.title+' · Introduction','#/introduction/'+encodeURIComponent(row.storyId)):
           link(row.title,'#/read/'+encodeURIComponent(row.storyId)+'/'+row.chapter));
       section.append(item);
     }
