@@ -30,6 +30,15 @@ test('accounts keep separate bookmarks and can resume on a second browser',async
   assert.equal((await page('/',tim)).status,200);
   assert.equal((await post('/api/stories/tea-shop/position',{chapter:0,paragraph:1},tim)).status,200);
   const another=await signin('/api/register','Other','other-password');
+  const profile=await (await page('/api/profile',tim)).json();
+  assert.equal(profile.avatar,'baobao');
+  assert.deepEqual(profile.badges,[]);
+  assert.deepEqual(profile.unlocked.map((item:{id:string})=>item.id),['baobao','tangyuan']);
+  assert.equal((await post('/api/profile',{avatar:'jiaozi'},tim)).status,400);
+  assert.equal((await post('/api/profile',{avatar:'tangyuan'},tim)).status,200);
+  assert.equal((await post('/api/profile',{avatar:'unknown'},tim)).status,400);
+  assert.equal((await (await page('/api/session',tim)).json()).avatar,'tangyuan');
+  assert.equal((await (await page('/api/profile',another)).json()).avatar,'baobao');
   const position=async(cookie:string)=>(await (await fetch(base+'/api/stories/tea-shop',{headers:{Cookie:cookie}})).json()).position;
   assert.deepEqual(await position(tim),{chapter:0,paragraph:1});
   assert.deepEqual(await position(another),{chapter:0,paragraph:0});

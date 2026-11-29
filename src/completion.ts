@@ -2,13 +2,14 @@ import { ReadingStore,HttpError } from './store.ts';
 import { readingItems,seeItem } from './encounters.ts';
 import { awardStory,recordStoryPoints,storyFocus,questionCharacters } from './story-scoring.ts';
 import { storyDifficulty } from './story-difficulty.ts';
+import {badges,localReadingTime,readingCounts} from './achievements.ts';
 
 export async function completionFor(store:ReadingStore,storyId:string) {
 
   const chapters=await store.db.prepare('SELECT chapter FROM chapter_completions WHERE story_id=$1 ORDER BY chapter').all(storyId);
   return {chapters:chapters.map(row=>Number(row.chapter)),finished:!!await store.db.prepare('SELECT 1 FROM story_completions WHERE story_id=$1').get(storyId)};
 }
-export async function finishChapter(store:ReadingStore,storyId:string,chapter:number,now=Date.now()) {
+export async function finishChapter(store:ReadingStore,storyId:string,chapter:number,now=Date.now(),zone?:string) {
   const story=await store.story(storyId);
   if(!Number.isInteger(chapter)||!story.chapters[chapter])throw new HttpError(400,'Choose a chapter in this story.');
   const words=story.chapters[chapter].paragraphs.flat().filter(t=>!t.cast).map(t=>t.text).filter(t=>/\p{Script=Han}/u.test(t));
@@ -45,8 +46,14 @@ export async function finishChapter(store:ReadingStore,storyId:string,chapter:nu
       }
       const completed=await db.prepare('SELECT COUNT(*) AS total FROM chapter_completions WHERE story_id=$1').get(storyId);
       if(Number(completed?.total)===story.chapters.length){
-        const finished=await db.prepare('INSERT INTO story_completions(story_id,at) VALUES($1,$2) ON CONFLICT DO NOTHING').run(storyId,now);
-        if(finished.changes)await awardStory(db,story,now);
+        const before=await readingCounts(db);
+        const {day,morning}=localReadingTime(now,zone);
+        const finished=await db.prepare('INSERT INTO story_completions(story_id,at,local_day,morning) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING').run(storyId,now,day,morning);
+        if(finished.changes){
+          const earned=badges(await readingCounts(db),before);
+          await db.prepare('UPDATE story_completions SET badges=$1 WHERE story_id=$2').run(JSON.stringify(earned),storyId);
+          await awardStory(db,story,now);
+        }
       }
     }
 

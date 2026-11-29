@@ -1,6 +1,7 @@
 import {ui,el,link,api,pageNavigation} from './ui.js';
 import {reader} from './reader.js';
-import {accountMenu} from './account.js';
+import {accountLink,profilePage} from './account.js';
+import {revealAvatars} from './avatar-unlocks.js';
 import {icon} from './icons.js';
 const root=document.querySelector('main');
 const nav=document.querySelector('#nav');
@@ -42,6 +43,7 @@ async function render() {
     const context={root:page,parts,...session};
     await draw(context);
     if(name!=='read')await ui.emit(name,context);
+    if(['summary','profile','progression','home'].includes(name) && !session.signal.aborted)void revealAvatars(page);
   } catch(e){ if(!session.signal.aborted) {page.replaceChildren(el('h1','Unable to open page'),el('p',e.message),link('Back to reading desk','#/home','text-link'));} }
 }
 window.addEventListener('unhandledrejection',e=>{ui.notice(e.reason?.message||'The action could not be completed.');});
@@ -52,7 +54,8 @@ try {
 } catch(e){ui.notice(e.message);}
 
 async function startReader(username) {
-  nav.after(accountMenu(username));
+  nav.after(accountLink(username));
+  pages.profile=context=>profilePage(context,username);
   const assets=await api('/api/features');
   for(const name of assets.css){ const l=document.createElement('link');l.rel='stylesheet';l.href='/features/'+encodeURIComponent(name);document.head.append(l); }
   for(const name of assets.js){const module=await import('/features/'+encodeURIComponent(name));await module.setup?.(ui);}

@@ -34,7 +34,7 @@ export function setup(ui) {
         await context.flushWordActions?.();
         await context.flushActiveTime?.();
         if(context.signal.aborted)return;
-        const result=await api(base+'/complete',{chapter:position.chapter});
+        const result=await api(base+'/complete',{chapter:position.chapter,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
         if(context.signal.aborted)return;
         show(result);
         await ui.emit('finished',{...context,completion:result});

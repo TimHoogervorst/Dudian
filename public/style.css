@@ -69,18 +69,6 @@ main:has(.reader-grid){padding-top:clamp(14px,1.4vw,22px)}
 
 /* The account control stays in the masthead when navigation moves to the mobile dock. */
 .mast-inner { gap:clamp(.75rem,2vw,2rem) }
-.account-menu { position:relative; flex:none; z-index:9; color:var(--red) }
-.account-menu summary { width:44px; height:44px; display:grid; place-items:center; cursor:pointer; list-style:none; border:1px solid var(--line); border-radius:50%; background:#fff9ef }
-.account-menu summary::-webkit-details-marker { display:none }
-.account-menu summary:hover,.account-menu[open] summary { background:var(--soft); border-color:var(--red) }
-.account-menu summary:focus-visible { outline:3px solid #af6c29; outline-offset:3px }
-.account-panel { position:absolute; right:0; top:calc(100% + .55rem); width:min(15rem,calc(100vw - 2rem)); padding:.4rem; border:1px solid var(--line); border-radius:.85rem; background:#fffaf0; box-shadow:0 .6rem 1.8rem #492a161c }
-.account-identity { padding:.65rem .7rem .8rem; margin-bottom:.3rem; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
-.account-identity small,.account-identity strong { display:block }
-.account-identity small { font:.8rem var(--sans); color:var(--muted) }
-.account-identity strong { margin-top:.2rem; font-size:1.35rem; color:var(--ink) }
-.account-panel a,.account-panel button { display:flex; align-items:center; gap:.7rem; width:100%; min-height:44px; padding:.6rem .7rem; border:0; border-radius:.45rem; background:transparent; font:600 .95rem var(--sans); color:var(--ink); text-decoration:none }
-.account-panel :is(a,button):hover { background:var(--paper); color:var(--red) }
 @media(min-width:641px){#nav{margin-left:auto}}
 @media(max-width:640px){.mast-inner{justify-content:space-between}}
 

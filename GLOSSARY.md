@@ -4,6 +4,42 @@ The learner reads Chinese stories and uses encounters with unfamiliar language t
 
 ## Language
 
+**Achievement**
+
+A learning goal that recognizes a particular activity over time. Each achievement has its own thresholds for bronze, silver, and gold.
+
+**Achievement badge**
+
+The emblem on a learner’s profile that shows the highest tier they have earned for an achievement.
+
+**Profile avatar**
+
+The food character a learner chooses to represent them on their profile. The starter avatars are Bāobāo (包包) and Tāngyuán (汤圆).
+
+**Early Bird**
+
+An achievement that counts distinct mornings on which the learner finishes a story. Several stories finished on the same morning count once.
+
+**Bookworm**
+
+An achievement that counts the distinct Books a learner finishes.
+
+**Little Lantern**
+
+An achievement that recognizes the distinct days of the week on which a learner finishes a reading. A learner can collect all seven weekdays across multiple weeks.
+
+**Conversation Partner**
+
+An achievement that counts the distinct Dialogues a learner finishes.
+
+**Page Explorer**
+
+An achievement that counts the distinct Articles a learner finishes.
+
+**Practice Makes Progress**
+
+An achievement that counts completed Library practice sessions. Each finished session counts once regardless of score.
+
 **Reader count**
 
 The total number of registered Dudian accounts. Each account counts once, beginning at registration.

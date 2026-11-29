@@ -112,7 +112,14 @@ export function progressForScores(scores:{kind:ItemKind,text:string,score:number
 // Recover thresholds crossed between visits, including on an upgraded database.
 export async function reachedLevel(db:LearnerDatabase,current:number){
   const state=(await db.prepare('SELECT reached,last_change FROM milestone_progress WHERE id=1').get())!;
-  let peak=current, cursor=current, last=Number(state.last_change);
+  const {peak,last}=await scoreHistorySince(db,current,Number(state.last_change));
+  const reached=Math.max(Number(state.reached),Math.min(6,Math.floor(peak+1e-10)));
+  await db.prepare('UPDATE milestone_progress SET reached=greatest(reached,$1),last_change=greatest(last_change,$2) WHERE id=1').run(reached,last);
+  return reached;
+}
+
+export async function scoreHistorySince(db:LearnerDatabase,current:number,last:number){
+  let peak=current, cursor=current;
   for(const row of await db.prepare('SELECT rowid,* FROM score_changes WHERE rowid>$1 ORDER BY rowid DESC').all(last)){
     last=Math.max(last,Number(row.rowid));
     const kind=row.kind as ItemKind;
@@ -123,7 +130,5 @@ export async function reachedLevel(db:LearnerDatabase,current:number){
       ((band.character.size+band.word.size)*statusScores.green);
     peak=Math.max(peak,cursor);
   }
-  const reached=Math.max(Number(state.reached),Math.min(6,Math.floor(peak+1e-10)));
-  await db.prepare('UPDATE milestone_progress SET reached=greatest(reached,$1),last_change=greatest(last_change,$2) WHERE id=1').run(reached,last);
-  return reached;
+  return {peak,start:cursor,last};
 }

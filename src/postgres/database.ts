@@ -32,7 +32,25 @@ export async function initializeDatabase(pool: Pool) {
     await client.query('CREATE TABLE IF NOT EXISTS dudian_schema_versions (version integer PRIMARY KEY)');
     const version = await client.query('SELECT max(version) AS version FROM dudian_schema_versions');
     const current=version.rows[0].version;
-    if(current===6)return;
+    if(current===8)return;
+    if(current!==7)await upgradeToSeven(client,current,sql);
+    await client.query(`ALTER TABLE reader_preferences DROP CONSTRAINT reader_preferences_avatar_check,
+      ADD COLUMN avatar_earned integer NOT NULL DEFAULT 0, ADD COLUMN avatar_seen integer,
+      ADD COLUMN avatar_cursor bigint NOT NULL DEFAULT 0;
+      UPDATE reader_preferences p SET avatar_cursor=coalesce((SELECT max(rowid) FROM score_changes s WHERE s.account_id=p.account_id),0);
+      INSERT INTO dudian_schema_versions VALUES (8)`);
+  });
+}
+
+async function upgradeToSeven(client:PoolClient,current:number|null,sql:string) {
+    if(current!==6)await upgradeToSix(client,current,sql);
+    await client.query(`ALTER TABLE reader_preferences ADD COLUMN avatar text NOT NULL DEFAULT 'baobao' CHECK (avatar IN ('baobao','tangyuan'));
+      ALTER TABLE story_completions ADD COLUMN local_day date, ADD COLUMN morning boolean, ADD COLUMN badges jsonb;
+      ALTER TABLE practice_sets ADD COLUMN badges jsonb;`);
+    await client.query('INSERT INTO dudian_schema_versions VALUES (7)');
+}
+
+async function upgradeToSix(client:PoolClient,current:number|null,sql:string) {
     if(current!==5)await upgradeToFive(client,current,sql);
     await client.query('LOCK TABLE stories IN SHARE ROW EXCLUSIVE MODE');
     const missing=await client.query("SELECT id,content FROM stories WHERE content->>'storyLevel' IS NULL FOR UPDATE");
@@ -42,7 +60,6 @@ export async function initializeDatabase(pool: Pool) {
     }
     await client.query(await readFile(new URL('./story-fit.sql',import.meta.url),'utf8'));
     await client.query('INSERT INTO dudian_schema_versions VALUES (6)');
-  });
 }
 
 async function upgradeToFive(client:PoolClient,current:number|null,sql:string){

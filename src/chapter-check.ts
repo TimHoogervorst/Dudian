@@ -93,7 +93,7 @@ export async function updateCheck(store:ReadingStore,id:string,index:number,inpu
         for(const text of readingItems([...questionWords(question.prompt),...questionWords(question.choices[input.choice])]))
           await seeItem(db,text,now);
         const answered=await db.prepare('SELECT count(choice) AS total FROM quiz_attempts WHERE story_id=$1 AND chapter=$2').get(id,index);
-        if(answered?.total===chapter.questions!.length)await finishChapter(store,id,index);
+        if(answered?.total===chapter.questions!.length)await finishChapter(store,id,index,now,input.zone);
       }
     }
 

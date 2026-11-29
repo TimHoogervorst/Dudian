@@ -56,7 +56,10 @@ export async function createApp(pool: Pool) {
       }
       if (path==='/api/session' && req.method==='GET') {
         const account=await sessionAccount(pool,req);
-        return json(200,{username:account?.username??null});
+        if(!account)return json(200,{username:null});
+        const db=new LearnerDatabase(pool,account.id);
+        const preferences=await db.prepare('SELECT avatar FROM reader_preferences WHERE id=1').get();
+        return json(200,{username:account.username,avatar:preferences?.avatar??'baobao'});
       }
       if (path==='/api/reader-count' && req.method==='GET') {
         const result = await pool.query('SELECT count(*) AS total FROM accounts');

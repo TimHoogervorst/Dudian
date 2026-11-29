@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {badges,practiceCount} from './achievements.ts';
 import type { LearnerDatabase } from './postgres/learner-database.ts';
 import { readSession,recordReview } from './flashcards.ts';
 import { candidates,checkExercise,exerciseView,planExercises,type Exercise,type PracticeRequest } from './practice-exercises.ts';
@@ -10,7 +11,7 @@ async function load(db:LearnerDatabase,id:string){
 
   const row=await db.prepare('SELECT * FROM practice_sets WHERE id=$1').get(id);
   if(!row)throw new HttpError(404,'Practice set not found.');
-  return {id,request:JSON.parse(String(row.request)) as PracticeRequest,exercises:JSON.parse(String(row.exercises)) as Exercise[],
+  return {id,badges:JSON.parse(row.badges??'[]'),request:JSON.parse(String(row.request)) as PracticeRequest,exercises:JSON.parse(String(row.exercises)) as Exercise[],
     excluded:JSON.parse(String(row.excluded)) as string[],answers:JSON.parse(String(row.answers)) as number[][]};
 }
 async function insert(db:LearnerDatabase,request:PracticeRequest,excluded:string[],parent:string|null){
@@ -38,7 +39,7 @@ export async function practiceView(db:LearnerDatabase,id:string){
   const remainingDue=!current&&!set.request.words?(await candidates(db,set.request.level??1,visited(set)))
     .filter(i=>Number.isFinite(i.due)&&(set.request.kind==='mixed'||set.request.kind===(Array.from(i.text).length===1?'character':'word'))).length:0;
   const testedTargets=current?[]:set.exercises.flatMap(ex=>ex.targets);
-  return {id,index,total:set.exercises.length,kind:set.request.kind,exercise,remainingDue,
+  return {id,index,total:set.exercises.length,kind:set.request.kind,exercise,remainingDue,...(!current?{badges:set.badges}:{}),
     results:current?undefined:(await readSession(db,id)).results?.map((row,i)=>({...row,pinyin:testedTargets[i].pinyin}))};
 }
 export function extendPractice(db:LearnerDatabase,id:string){
@@ -73,6 +74,11 @@ export function submitPractice(db:LearnerDatabase,id:string,index:number,answers
       }
       set.answers.push(answers);
       await db.prepare('UPDATE practice_sets SET answers=$1 WHERE id=$2').run(JSON.stringify(set.answers),id);
+      if(set.answers.length===set.exercises.length){
+        const count=await practiceCount(db);
+        const earned=badges({practice:count},{practice:count-1});
+        await db.prepare('UPDATE practice_sets SET badges=$1 WHERE id=$2').run(JSON.stringify(earned),id);
+      }
     }
     return {feedback,next:await practiceView(db,id)};
   });

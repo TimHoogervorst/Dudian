@@ -40,21 +40,22 @@ function hskScale(progress,filterButton){
 function nextUnlock(cards){
   const upcoming=el('section');
   const next=cards.find(card=>!card.unlocked);
-  const names=next?cards.filter(card=>card.threshold===next.threshold).map(card=>card.label):[];
-  upcoming.append(el('h2',next?'Next unlock · HSK '+next.threshold:'All formats unlocked'),
-    el('p',next?new Intl.ListFormat('en').format(names):cards.length+' of '+cards.length+' reading formats'));
+  const names=next?cards.filter(card=>!card.unlocked && card.threshold===next.threshold).map(card=>card.label):[];
+  upcoming.append(el('h2',next?'Next unlock · HSK '+next.threshold:'All unlocks earned'));
+  if(next)upcoming.append(el('p',new Intl.ListFormat('en').format(names)));
   return upcoming;
 }
 
 export function setup(ui){
   ui.route('progression',async({root,signal,parts})=>{
     const progress=await api('/api/progression',undefined,signal);
-    const {level,groups}=progress;
+    const {level,groups,characters}=progress;
     if(signal.aborted)return;
-    const cards=groups.flatMap(({type,cards})=>cards.map(card=>({...card,type})))
+    const formats=groups.flatMap(({type,cards})=>cards.map(card=>({...card,type})));
+    const cards=formats.concat(characters.map(card=>({...card,type:'character',label:'Unlock a character'})))
       .sort((a,b)=>a.threshold-b.threshold);
     const heading=el('header',null,'progression-heading');
-    heading.append(el('h1','Progression'),el('p',cards.filter(card=>card.unlocked).length+' of '+cards.length+' formats unlocked'));
+    heading.append(el('h1','Progression'),el('p',formats.filter(card=>card.unlocked).length+' of '+formats.length+' formats unlocked'));
     const filters=new Map();
     const summary=el('div',null,'roadmap-summary');
     const test=el('section',null,'roadmap-test');
@@ -82,9 +83,9 @@ export function setup(ui){
     const list=el('ol');
     const title=el('h2');
     title.setAttribute('aria-live','polite');
-    const empty=el('p','No reading formats unlock at this level.');
+    const empty=el('p','No unlocks at this level.');
     const extra=el('div',null,'roadmap-filters');
-    extra.append(filterButton(null,'All formats'));
+    extra.append(filterButton(null,'All unlocks'));
     for(const score of new Set(cards.map(card=>card.threshold).filter(n=>!Number.isInteger(n)))){
       extra.append(filterButton(score,'HSK '+score));
     }
@@ -101,7 +102,7 @@ export function setup(ui){
       else if(score===0)test.replaceChildren(el('h2','Milestone tests'),el('p','Reach HSK 1 to unlock your first test.'));
       else showTest(defaultLevel);
       for(const [value,button] of filters)button.setAttribute('aria-pressed',String(value===score));
-      title.textContent=score===null?'All reading formats':'Reading formats · HSK '+score;
+      title.textContent=score===null?'All unlocks':'Unlocks · HSK '+score;
       const matches=cards.filter(card=>score===null||card.threshold===score);
       list.replaceChildren(...matches.map(formatCard));
       empty.hidden=matches.length>0;
@@ -110,6 +111,12 @@ export function setup(ui){
     function formatCard(card){
       const item=el('li',null,card.unlocked?'unlocked':'locked');
       const top=el('div',null,'format-threshold');
+      if(card.type==='character'){
+        const rule=Number.isInteger(card.threshold)?'Pass the HSK '+card.threshold+' test':'Reach HSK '+card.threshold;
+        top.append(el('span','HSK '+card.threshold));
+        item.append(top,el('strong',card.label),el('small',card.unlocked?'✓ Unlocked':rule));
+        return item;
+      }
       top.append(icon(symbols[card.type]),el('span','HSK '+card.threshold));
       item.append(top,el('strong',card.label),el('small',card.unlocked?
         '✓ Unlocked'+(card.current?' · Current stage':''):'Locked · Reach HSK '+card.threshold));

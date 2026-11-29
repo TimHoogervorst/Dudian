@@ -62,7 +62,7 @@ export async function mountCheck(ui,context){
             await context.flushWordActions?.();
             await context.flushActiveTime?.();
           }
-          return api(endpoint,input);
+          return api(endpoint,{...input,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
         })();
         state=await pending;
         if(!signal.aborted){

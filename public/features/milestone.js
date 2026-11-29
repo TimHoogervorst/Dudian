@@ -1,4 +1,5 @@
 import {api,el,link} from '../ui.js';
+import {revealAvatars} from '../avatar-unlocks.js';
 import {choicePrompt,matching} from '../practice-exercises.js';
 import {comprehensionChoices,questionCard} from '../question-card.js';
 import {stopReading} from '../reader-audio.js';
@@ -58,7 +59,9 @@ export function setup(ui){
           panel.append(entry);
         }
         panel.append(button('Done',async()=>{await api(endpoint+'/discard',{});if(!signal.aborted)ui.navigate('/progression');}));
-        root.append(panel);return;
+        root.append(panel);
+        if(passed)void revealAvatars(panel);
+        return;
       }
       const frame=readerFrame(root,{title:'HSK '+state.level+' milestone test',
         back:link('← Progression','#/progression','text-link'),dictionary:false});

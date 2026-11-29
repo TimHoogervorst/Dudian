@@ -1,4 +1,5 @@
 import {summaryHeading} from '../summary-heading.js';
+import {showBadges} from '../badges.js';
 import {startWordReview} from './flashcards.js';
 import {icon} from '../icons.js';
 import {el} from '../ui.js';
@@ -62,6 +63,7 @@ export function setup(ui) {
     if(result.wordReview)metrics.push([result.wordReview.correct+'/'+result.wordReview.total,'Word cards correct']);
     root.append(summaryHeading('Story complete',result.title,metrics,storyTags(result,signal),
       {celebrate:!!result.award,points:result.award?.awarded}));
+    showBadges(root,result.badges);
     const gains=el('section',null,'summary-panel');
     const gainHeading=el('div',null,'summary-section-heading');
     const total=result.characterGains.highlights.length+result.characterGains.otherCount;

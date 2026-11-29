@@ -1,6 +1,8 @@
 import {el,api,link,ui} from '../ui.js';
 import {drawPractice} from '../practice-exercises.js';
 import {summaryHeading} from '../summary-heading.js';
+import {showBadges} from '../badges.js';
+import {revealAvatars} from '../avatar-unlocks.js';
 
 async function startReview(options) {
   const session = await api('/api/practice/sets',options);
@@ -35,6 +37,7 @@ function drawSummary(root,session){
   const hasTotal=session.results.every(item=>item.points!==null);
   const points=session.results.reduce((sum,item)=>sum+(item.points??0),0);
   page.append(summaryHeading('Practice complete',titles[session.kind],metrics,null,{celebrate:hasTotal,points}));
+  showBadges(page,session.badges);
   for(const [name,items] of groups){
     if(!items.length)continue;
     const section=el('section',null,'summary-panel');
@@ -67,6 +70,7 @@ function drawSummary(root,session){
   }
   actions.append(link('Back to Dictionary',session.kind==='mixed'?'#/library':'#/library/'+session.kind,'button'));
   page.append(actions);root.append(page);
+  void revealAvatars(page);
 }
 
 function draw(root,session) {

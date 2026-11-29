@@ -2,6 +2,7 @@ import { randomUUID,randomInt } from 'node:crypto';
 import type { LearnerDatabase } from './postgres/learner-database.ts';
 import { HttpError } from './store.ts';
 import { milestoneProgress } from './milestone-progress.ts';
+import {avatarCollection} from './avatars.ts';
 import { exerciseView,planMilestoneWordPractice,type Exercise } from './practice-exercises.ts';
 
 import { dictionaryTokens } from './cover-text.ts';
@@ -171,7 +172,10 @@ export async function submitTest(db:LearnerDatabase,id:string){
     if(a.status==='active'){
       const {reading,practice,mistakes,unanswered}=grade(a);
       const passed=unanswered===0&&reading.mistakes<=3&&practice.mistakes<=3;
+      // Settle score history under the old gate before opening the next band.
+      if(passed)await avatarCollection(db);
       await db.prepare('UPDATE milestone_tests SET status=$1,mistakes=$2 WHERE id=$3').run(passed?'passed':'failed',mistakes,id);
+      if(passed)await avatarCollection(db);
     }
     return await testView(db,id);
   });
