@@ -1,27 +1,42 @@
-import { testStore } from './postgres-fixture.ts';
+import {fillTranslations} from '../src/admin/stories.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paragraphTranslation } from '../src/paragraph-translation.ts';
-import { recordedStrengths } from '../src/strength.ts';
+import {testStore} from './postgres-fixture.ts';
+import {LearnerDatabase} from '../src/postgres/learner-database.ts';
+import {seedStory} from '../src/seed.ts';
+import {isTranslation} from '../src/paragraph-translation.ts';
 
-test('legacy paragraph translations share pending work and persist independently without awarding points',async t=>{
+test('the starter story supplies an English translation for every paragraph',()=>{
+  for(const chapter of seedStory.chapters){
+    assert.equal(chapter.translations?.length,chapter.paragraphs.length);
+    assert(chapter.translations?.every(isTranslation));
+  }
+});
+test('learner role can read catalog content and cannot change it or read provider keys',async()=>{
   const store=await testStore();
-  let calls=0;
-  const translate=async(input:string)=>{
-    calls++;
-    const {translateIndex}=JSON.parse(input);
-    return 'English for paragraph '+translateIndex;
+  const db=new LearnerDatabase(store.db.pool,store.db.accountId);
+  assert.equal((await db.prepare('SELECT id FROM stories').get())?.id,'tea-shop');
+  for(const sql of ["UPDATE stories SET title=title","DELETE FROM stories","SELECT key FROM art_settings",
+    "UPDATE story_levels SET level=1","INSERT INTO generation_job(stage) VALUES ('queued')"]){
+    await assert.rejects(db.prepare(sql).run(),{code:'42501'});
+  }
+});
+
+test('Admin fills legacy gaps, preserves saved English and skips complete chapters on retry',async()=>{
+  const store=await testStore();
+  const story=await store.story('tea-shop');
+  story.id='partial';
+  story.chapters[0].translations![1]=null;
+  await store.saveStory(story);
+  let requests=0;
+  const translate=async(prompt:string)=>{
+    assert.deepEqual(JSON.parse(prompt).missing,[1]);
+    requests++;
+    return JSON.stringify(['What would you like to drink?']);
   };
-  const get=(index:number)=>paragraphTranslation(store,'tea-shop',0,index,translate);
-  const before=await recordedStrengths(store.db);
-  await Promise.all([get(1),get(0),get(1)]);
-  assert.equal(calls,2);
-  assert.equal(await get(1),'English for paragraph 1');
-  assert.equal(calls,2);
-  assert.deepEqual((await store.story('tea-shop')).chapters[0].translations?.slice(0,2),['English for paragraph 0','English for paragraph 1']);
-  assert.deepEqual(await recordedStrengths(store.db),before);
-  assert.equal((await store.db.prepare('SELECT count(*) AS n FROM story_completions').get())?.n,0);
-  await assert.rejects(get(999),/Choose a paragraph/);
-  await assert.rejects(paragraphTranslation(store,'tea-shop',0,2,async()=>''),/No English translation/);
-  assert.equal(await get(2),'English for paragraph 2');
+  assert.deepEqual(await fillTranslations(store.db.pool,story.id,translate),{filled:1});
+  assert.deepEqual(await fillTranslations(store.db.pool,story.id,translate),{filled:0});
+  assert.equal(requests,1);
+  const saved=await store.story(story.id);
+  assert.deepEqual(saved.chapters[0].translations,[story.chapters[0].translations![0],'What would you like to drink?',...story.chapters[0].translations!.slice(2)]);
 });

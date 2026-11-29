@@ -28,6 +28,14 @@ A learner has coverage for a character when at least one unfinished story fits t
 
 The characters a story is designed to practice. Every learner sees the same focus characters alongside their own current status for each one.
 
+**Story level**
+
+The level selected for a catalog story, from 0 to 6 in tenths. It sets the range of characters the story can use as familiar reading material.
+
+**Character sublevel**
+
+The point on the story level scale at which a character becomes part of the familiar reading material. A story may introduce the character as a focus before that point.
+
 **Strong focus**
 
 The highest story focus tier, covering the words and characters selected for deliberate practice. A character can be a strong focus target at any story difficulty and at any learner reading strength.
@@ -38,7 +46,7 @@ The form of reading the learner chooses for a practice session. Book uses narrat
 
 **Reading subtype**
 
-A more specific form within a reading type, such as a children’s book or a recipe. The learner’s HSK progress guides which subtypes can appear.
+A more specific form within a reading type, such as a children’s book or a recipe. For catalog generation, the selected story level determines which subtypes are eligible.
 
 **Character**  
 A single written Chinese symbol, such as 东. Its Library entry links to words that contain it.
@@ -113,7 +121,7 @@ A Library practice exercise in which the learner pairs Chinese entries with thei
 
 **Milestone test**
 
-A generated assessment available once a learner has reached a whole HSK level. Passing it allows the progress bar to advance beyond that level.
+An assessment of a whole HSK level that combines chapters from the story catalog, their comprehension questions, and word practice. Passing it allows the learner’s progress bar to advance beyond that level.
 
 **Test section**
 

@@ -26,13 +26,13 @@ export const seedStory: Story = {
   id: 'tea-shop',
   title: 'At the tea shop',
   chapters: [
-    { title: 'A cup of tea', paragraphs: [
+    { title: 'A cup of tea', translations: ['This afternoon my friend and I went out for tea.', 'She asked me, “What would you like to drink?”', 'I said, “I’d like a cup of tea.”', 'She said, “All right. Here’s your tea.”'], paragraphs: [
       '今天 下午 ， 我 和 朋友 去 喝 茶 。',
       '她 问 我 ： “ 你 想 喝 什么 ？ ”',
       '我 说 ： “ 我 想 喝 一 杯 茶 。 ”',
       '她 说 ： “ 好 。 这 是 你 的 茶 。 ”',
     ].map(paragraph) },
-    { title: 'A rainy afternoon', paragraphs: [
+    { title: 'A rainy afternoon', translations: ['The tea was very hot. Outside, it had started to rain.', 'We sat here, drinking tea and watching the rain.', 'She asked, “Will you come tomorrow?”', 'I said, “Sure. See you tomorrow!”'], paragraphs: [
       '茶 很 热 。 外面 下雨 了 。',
       '我们 坐 在 这里 ， 喝 茶 ， 看 雨 。',
       '她 问 ： “ 明天 你 来 吗 ？ ”',

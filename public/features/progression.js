@@ -72,7 +72,7 @@ export function setup(ui){
         test.append(el('p','Next phase · Reach HSK '+score+' to take this test.'));
         return;
       }
-      test.append(el('p',passed?'Passed · Practice retakes are available.':'Milestone reached · Pass this test to continue.'),
+      test.append(el('p',passed?'Passed · Practice retake':'Milestone reached · Pass this test to continue.'),
         testActions(score,passed));
       for(const result of progress.summaries.filter(s=>s.level===score)){
         test.append(link('Review '+result.status+' test','#/milestone/'+result.id,'test-result-link'));

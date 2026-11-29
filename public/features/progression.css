@@ -33,7 +33,9 @@
 @media(max-width:600px){.roadmap-summary{grid-template-columns:1fr}.roadmap-summary section+section{border-left:0;border-top:1px solid var(--line);padding:.8rem 0 0}.milestone-group ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .reading-subtype,.message-author,.document-label{display:block;color:var(--muted);font:500 .8rem var(--sans)}
 .reading-subtype{margin-top:.2rem}
-.chapter-text.message-thread p{width:fit-content;max-width:82%;padding:.6rem 1rem;border-radius:1rem;background:#efe8da;margin:.75rem auto .1rem 0}
+.chapter-text.message-thread p{position:relative;width:max-content;max-width:70%;padding:.6rem 1rem;border-radius:1rem;background:#efe8da;margin:.75rem auto .1rem 0}
+.message-thread .reader-speaker{position:absolute;top:.6rem;right:1rem;margin:0}
+.message-thread .reader-speaker ~ .message-author{min-height:1.8rem;padding-right:2.3rem}
 .chapter-text.message-thread .outgoing{margin-left:auto;margin-right:0;background:#e1eddf}
 .message-thread .outgoing + details{margin-left:auto;width:fit-content}
 .message-author,.document-label{margin-bottom:.35rem}

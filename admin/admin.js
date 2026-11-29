@@ -2,7 +2,7 @@ import {focusDeck} from './focus-deck.js';
 import {icon} from '/icons.js';
 const main=document.querySelector('main'), nav=document.querySelector('nav'), logout=document.querySelector('#logout'), notice=document.querySelector('#notice');
 const tokenKey='dudian.admin.token';
-const pages=['Overview','Users','Characters','Stories','Settings'];
+const pages=['Overview','Users','Characters','Generate','Stories','Settings'];
 let data,revision=0,timer,cohort='active';
 function el(tag,text,cls){
   const node=document.createElement(tag);
@@ -62,7 +62,7 @@ logout.prepend(icon('logout'));
 document.addEventListener('pointerdown',event=>{if(!account.contains(event.target))account.open=false;});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&account.open){account.open=false;account.querySelector('summary').focus();}});
 document.querySelector('.skip').onclick=event=>{event.preventDefault();main.focus();};
-for(const [page,mark] of [['Overview','flag'],['Users','person'],['Characters','dictionary'],['Stories','book']]){
+for(const [page,mark] of [['Overview','flag'],['Users','person'],['Characters','dictionary'],['Generate','pencil'],['Stories','book']]){
   const tab=link(page,page.toLowerCase());tab.prepend(icon(mark));nav.append(tab);
 }
 function overview(){
@@ -99,10 +99,12 @@ function characters(selected){
   const detail=el('section',undefined,'sheet detail');detail.hidden=true;
   const search=input('search'),band=select([['','All HSK levels'],...levels()]),results=el('div');results.dataset.grid='yes';
   const controls=el('div',undefined,'controls');controls.append(field('Search character, pinyin or meaning',search),field('HSK level',band));
+  const sublevel=select([]);
+  controls.append(field('Character sublevel',sublevel));
   main.append(detail,controls,results);
   function open(c){
     detail.hidden=false;const list=data.stories.filter(s=>s.focus.includes(c.text));
-    detail.replaceChildren(el('span',c.text,'glyph'),el('strong',c.pinyin+' · HSK '+c.level),el('p',c.meaning),
+    detail.replaceChildren(el('span',c.text,'glyph'),el('strong',c.pinyin+' · HSK '+c.level+' · Sublevel '+c.sublevel.toFixed(1)),el('p',c.meaning),
       el('p',c.scored?'Average strength '+c.average.toFixed(2)+' · '+c.scored+' of '+data.all.count+' learners scored':'No recorded scores · '+data.all.count+' registered learners'),
       el('h3','Stories focused on '+c.text));
     if(!list.length)detail.append(el('p','No catalog stories focus on this character.'));
@@ -112,11 +114,16 @@ function characters(selected){
   const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   function draw(){
     const q=normalize(search.value.trim());
-    browse(data.characters.filter(c=>(!band.value||c.level===Number(band.value))&&normalize([c.text,c.pinyin,c.meaning].join(' ')).includes(q)),c=>{
+    browse(data.characters.filter(c=>(!band.value||c.level===Number(band.value))&&(!sublevel.value||c.sublevel===Number(sublevel.value))&&normalize([c.text,c.pinyin,c.meaning].join(' ')).includes(q)),c=>{
       const tile=button('',()=>open(c),'tile');tile.append(el('strong',c.text),el('small',c.pinyin),el('small',c.stories+' stories'));return tile;
     },results);
   }
-  search.oninput=band.onchange=draw;draw();
+  band.onchange=()=>{
+    const options=data.storyLevels.filter(s=>!band.value||s.band===Number(band.value)).map(s=>[s.level.toFixed(1),s.level.toFixed(1)]);
+    sublevel.replaceChildren(...select([['','All sublevels'],...options]).options);
+    draw();
+  };
+  search.oninput=sublevel.onchange=draw;band.onchange();
   const c=data.characters.find(c=>c.text===selected);if(c)open(c);
 }
 function upload(label,path){
@@ -145,13 +152,64 @@ function storyChoices(title,name,options,selected){
   }
   return group;
 }
-async function stories(version){
+async function storyList(version){
+  const rows=await api('stories');if(version!==revision)return;
+  const list=el('section',undefined,'story-list');
+  main.append(list);
+  browse(rows,s=>{
+    const id=encodeURIComponent(s.id),path='stories/'+id;
+    const row=el('article',undefined,'story-line');
+    const thumb=link('','story/'+id);thumb.className='story-thumb';
+    thumb.setAttribute('aria-label','Open '+s.title);thumb.append(icon('book'));
+    if(s.hasCover){
+      fetch('/api/'+path+'/art/image',{headers:{Authorization:'Bearer '+sessionStorage.getItem(tokenKey)}})
+        .then(async response=>{
+          if(!response.ok)return;
+          const blob=await response.blob();if(version!==revision||!thumb.isConnected)return;
+          const img=el('img');img.alt='';
+          const url=URL.createObjectURL(blob);img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+          img.src=url;thumb.replaceChildren(img);
+        }).catch(()=>{ /* Keep the book icon when artwork is unavailable. */ });
+    }
+    const details=el('div',undefined,'story-meta');
+    const format=s.format?.stage??(s.format?.type==='article'?[...new Set(s.format.documents)].join(', '):
+      s.format?.type==='dialogue'?'Dialogue':'Book');
+    details.append(link(s.title,'story/'+id),el('small',[s.band&&s.band<=6?'HSK '+s.band:'Unclassified',
+      s.storyLevel===undefined?'':'Level '+s.storyLevel.toFixed(1),format].filter(Boolean).join(' · ')));
+    const actions=el('div',undefined,'story-tools');
+    async function change(deleting){
+      const message=deleting?'Delete “'+s.title+'” for all readers? This removes the story and its reading records.':
+        'Regenerate word practice for “'+s.title+'”? Answers to the replaced review cards will be cleared.';
+      if(!window.confirm(message))return;
+      for(const b of actions.children)b.disabled=true;
+      try{
+        const result=await api(path+(deleting?'/delete':'/regenerate-practice'),{});
+        data=null;
+        if(version===revision){
+          await render();
+          notice.textContent=deleting?'Story deleted.':result.cards+' review cards generated. Focus: '+(result.focus.join(' · ')||'none')+'.';
+        }
+      }finally{for(const b of actions.children)b.disabled=false;}
+    }
+    if(s.missingTranslations)actions.append(button('Fill missing translations ('+s.missingTranslations+')',async()=>{
+      const {filled}=await api(path+'/fill-translations',{});
+      if(version===revision){await render();notice.textContent=filled+' translations saved.';}
+    }));
+    actions.append(button('Regenerate word practice',()=>change(false)),button('Delete',()=>change(true),'delete-story'));
+    row.append(thumb,details,actions);return row;
+  },list,12);
+}
+async function generateStories(version){
   const top=data.suggestions[0];
   const form=el('form',undefined,'story-options catalog-builder');
   const deck=focusDeck();
   const character=input('text');
   character.lang='zh-Hans';character.autocomplete='off';
-  const band=select(levels(),String(top?.band??1));
+  const slider=input('range');
+  slider.min='0';slider.max='6';slider.step='0.1';slider.value='0';slider.id='story-level';
+  const levelField=el('fieldset',undefined,'story-length'),levelLabel=el('label','Story level'),levelValue=el('output');
+  levelLabel.htmlFor=slider.id;levelValue.htmlFor.add(slider.id);levelField.append(levelLabel,levelValue,slider);
+  const profile=()=>data.storyLevels[Math.round(Number(slider.value)*10)];
   const types=storyChoices('Reading type','type',[
     ['book','Book','book'],['article','Article','newspaper'],['dialogue','Dialogue','conversation']
   ],'book');
@@ -164,14 +222,14 @@ async function stories(version){
   const length=el('fieldset',undefined,'story-length'),lengthValue=el('output');
   lengthValue.htmlFor.add(chapters.id);length.append(lengthLabel,lengthValue,chapters);
   const subjectSlot=el('div'),focusOptions=el('div',undefined,'focus-options');
-  const focus=el('fieldset');focus.append(el('legend','Character focus'),el('p','All cards start selected. Toggle a card to leave it out, or use ↻ to replace it.','focus-note'),focusOptions);
-  const overrides=el('div',undefined,'controls');overrides.append(field('Custom character',character),button('Include character',includeCustom),field('Audience',band));
+  const focus=el('fieldset');focus.append(el('legend','Character focus'),el('p','Toggle a focus card or use ↻ to replace it. New characters needed for its example word also use a slot.','focus-note'),focusOptions);
+  const overrides=el('div',undefined,'controls');overrides.append(field('Custom character',character),button('Include character',includeCustom));
   const plan=el('aside',undefined,'sheet plan-preview');
   plan.setAttribute('aria-label','Story preview');
   const jobList=el('section'),choices=el('div'),catalog=el('section'),ranks=el('details');
   ranks.append(el('summary','Browse ranked suggestions ('+data.suggestions.length+')'),choices);
   const generate=submit('Generate story');generate.append(icon('arrow'));
-  form.append(types,difficultyGroup,length,subjectSlot,focus,overrides,ranks,generate);
+  form.append(levelField,types,difficultyGroup,length,subjectSlot,focus,overrides,ranks,generate);
   const layout=el('div',undefined,'practice-layout');layout.append(form,plan);
   main.append(el('h2','Create a story'),layout,el('h2','Recent generation'),jobList,el('h2','Catalog coverage'),catalog);
   let requestId=crypto.randomUUID(),previousBand;
@@ -179,10 +237,11 @@ async function stories(version){
   const difficulty=()=>form.elements.namedItem('difficulty').value;
 
   function updateSubjects(){
-    if(previousBand===band.value)return;
-    previousBand=band.value;
+    const band=profile().band;
+    if(previousBand===band)return;
+    previousBand=band;
     const previous=form.elements.namedItem('subject')?.value??'';
-    const available=data.subjects.filter(s=>s.level<=Number(band.value)).sort((a,b)=>b.level-a.level).slice(0,5);
+    const available=data.subjects.filter(s=>s.level<=band).sort((a,b)=>b.level-a.level).slice(0,5);
     const options=[['','Any subject'],...available.map(s=>[s.zh,s.zh+' · '+s.en])];
     const group=storyChoices('Subject','subject',options,available.some(s=>s.zh===previous)?previous:'');
     group.lastChild.className='topic-options';
@@ -192,18 +251,27 @@ async function stories(version){
     requestId=crypto.randomUUID();updateSubjects();
     lengthValue.value=chapters.value+(chapters.value==='1'?' chapter':' chapters');
     chapters.setAttribute('aria-valuetext',lengthValue.value);
-    const audience=Number(band.value),task=difficulty();
-    const matching=data.suggestions.filter(s=>s.band===audience&&s.difficulty===task);
+    const {level,hskLabel:audience,focusPool}=profile(),task=difficulty();
+    levelValue.value=level.toFixed(1)+' · HSK '+audience;slider.setAttribute('aria-valuetext',levelValue.value);
+    const matching=data.suggestions.filter(s=>s.band===audience&&s.difficulty===task&&focusPool.includes(s.character));
     const demand=new Map(matching.map(s=>[s.character,s]));
     const bandDemand=new Map();
     for(const suggestion of data.suggestions){
       if(suggestion.band===audience)bandDemand.set(suggestion.character,(bandDemand.get(suggestion.character)??0)+suggestion.total);
     }
-    const curriculum=data.characters.filter(c=>c.level<=audience).sort((a,b)=>
+    const curriculum=data.characters.filter(c=>focusPool.includes(c.text)).sort((a,b)=>
       (bandDemand.get(b.text)??0)-(bandDemand.get(a.text)??0)||a.stories-b.stories||Number(b.level===audience)-Number(a.level===audience));
     const ranked=[...new Set([...demand.keys(),...curriculum.map(c=>c.text)])];
     const limit=data.focusBudgets[task][Number(chapters.value)-1];
-    const cards=deck.fill(audience+'/'+task,ranked,limit);
+    const examples=profile().examples;
+    function plannedCharacters(selected){
+      const planned=new Set(selected);
+      for(const c of selected)for(const companion of examples[c]??''){
+        if(entryByText.get(companion)?.sublevel>level)planned.add(companion);
+      }
+      return planned;
+    }
+    const cards=deck.fill(level+'/'+task,ranked.filter(c=>examples[c]),limit,selected=>plannedCharacters(selected).size);
     const previousFocus=document.activeElement?.dataset.focusControl;
     focusOptions.replaceChildren(...cards.map(({text,selected},index)=>{
       const item=entryByText.get(text),suggestion=demand.get(text);
@@ -223,33 +291,35 @@ async function stories(version){
       card.append(toggle,refresh,el('small',evidence));return card;
     }));
     if(previousFocus)focusOptions.querySelector('[data-focus-control="'+previousFocus+'"]')?.focus({preventScroll:true});
-    const selected=deck.selected();
-    generate.disabled=!selected.length;
+    const selected=deck.selected(),planned=plannedCharacters(selected);
+    generate.disabled=!selected.length||planned.size>limit||selected.some(c=>!examples[c]);
     const subject=form.elements.namedItem('subject').value;
     const readingType=form.elements.namedItem('type').value;
-    plan.replaceChildren(el('h3','Story preview'),el('p',[readingType,difficulty(),'HSK '+audience,lengthValue.value,subject].filter(Boolean).join(' · '),'plan-format'));
-    plan.append(el('h4','Requested focus · '+selected.length+' of '+limit));
+    plan.replaceChildren(el('h3','Story preview'),el('p',[readingType,difficulty(),levelValue.value,lengthValue.value,subject].filter(Boolean).join(' · '),'plan-format'));
+    plan.append(el('h4','Requested focus · '+planned.size+' of '+limit));
     const targets=el('div',undefined,'background-cards');
-    for(const text of selected){
+    for(const text of planned){
       const tile=el('span'),glyph=el('b',text);glyph.lang='zh-Hans';
-      tile.append(glyph,el('small',entryByText.get(text).pinyin));targets.append(tile);
+      tile.append(glyph,el('small',selected.includes(text)?examples[text]:'Companion'));targets.append(tile);
     }
+    if(planned.size>limit)plan.append(el('p','Companions count toward the limit. Remove or reroll a selected card.'));
     plan.append(selected.length?targets:el('p','Select at least one focus card.'));
     plan.append(el('h4','Available background vocabulary'));
-    const background=el('div',undefined,'background-cards');
-    for(const char of data.background.filter(c=>!selected.includes(c))){
-      const tile=el('span'),item=entryByText.get(char);
-      const glyph=el('b',char);glyph.lang='zh-Hans';tile.append(glyph,el('small',item?.pinyin));tile.title=item?.meaning??char;background.append(tile);
-    }
-    plan.append(background,el('p','The finished story is credited for the characters it actually practices.','focus-note'));
+    const background=el('details'),available=data.characters.filter(c=>c.sublevel<=level);
+    const glyphs=el('p',available.map(c=>c.text).join(' '));glyphs.lang='zh-Hans';
+    background.append(el('summary',available.length+' familiar characters'),glyphs);
+    plan.append(background);
   }
   function choose(s){
-    band.value=String(s.band);form.elements.namedItem('difficulty').value=s.difficulty;
+    const options=data.storyLevels.filter(p=>p.examples[s.character]);
+    const nearest=options.sort((a,b)=>Math.abs(a.hskLabel-s.band)-Math.abs(b.hskLabel-s.band) ||
+      Math.abs(a.level-profile().level)-Math.abs(b.level-profile().level))[0];
+    slider.value=String(nearest.level);form.elements.namedItem('difficulty').value=s.difficulty;
     preview();deck.include(s.character);preview();plan.scrollIntoView({block:'nearest'});
   }
   function includeCustom(){
     const text=character.value.trim(),item=entryByText.get(text);
-    if(!item||item.level>Number(band.value)){report(Error('Choose a dictionary character within the selected HSK band.'));return;}
+    if(!item||!profile().examples[text]){report(Error('Choose a focus character eligible at this story level.'));return;}
     deck.include(text);character.value='';notice.textContent='';preview();
   }
   character.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();includeCustom();}};
@@ -257,10 +327,10 @@ async function stories(version){
   browse(data.suggestions,s=>{
     const row=el('div',undefined,'row');row.append(el('strong',s.character),el('span','HSK '+s.band+' · '+s.difficulty),el('small',s.review+' review · '+s.first+' first exposure'),button('Include suggestion',()=>choose(s)));return row;
   },choices,10);
-  const filter=select([['all','All characters'],['gaps','No focus stories'],['covered','Has focus stories']]),coverage=el('div'),library=el('details'),titles=el('div');
+  const filter=select([['all','All characters'],['gaps','No focus stories'],['covered','Has focus stories']]),coverage=el('div');
   const audience=select([['','All HSK bands'],...levels()]),task=select([['','All difficulties'],...['easy','medium','hard'].map(v=>[v,v])]);
   const filters=el('div',undefined,'controls');filters.append(field('Coverage',filter),field('Story audience',audience),field('Story difficulty',task));
-  library.append(el('summary','Browse catalog stories'),titles);catalog.append(filters,coverage,library);
+  catalog.append(filters,coverage);
   function coverageTable(){
     const matching=data.stories.filter(s=>(!audience.value||s.band===Number(audience.value))&&(!task.value||s.difficulty===task.value));
     const counts=new Map();
@@ -268,7 +338,6 @@ async function stories(version){
     const chars=data.characters.filter(c=>(!audience.value||c.level<=Number(audience.value))&&(filter.value==='all'||(filter.value==='covered')===counts.has(c.text)));
     chars.sort((a,b)=>(counts.get(b.text)??0)-(counts.get(a.text)??0));
     browse(chars,c=>{const row=el('div',undefined,'row');row.append(link(c.text,'characters/'+encodeURIComponent(c.text)),el('span',c.pinyin),el('small',(counts.get(c.text)??0)+' focus stories'));return row;},coverage,12);
-    browse(matching,storyRow,titles,12);
   }
   filter.onchange=audience.onchange=task.onchange=coverageTable;coverageTable();
   async function jobs(){
@@ -276,19 +345,21 @@ async function stories(version){
     jobList.replaceChildren();
     if(!rows.length)jobList.append(el('p','No catalog generation requests yet.','empty'));
     for(const j of rows){
-      const row=el('div',undefined,'row');row.append(el('strong',j.stage),el('span','Requested '+(j.request.characters??[j.request.character]).join(' · ')));
+      const row=el('div',undefined,'row');row.append(el('strong',j.stage),el('span','Requested '+(j.request.plannedCharacters??j.request.characters??[j.request.character]).join(' · ')));
       if(j.story_id)row.append(link(j.title,'story/'+j.story_id),el('span','Verified '+j.focus.map(c=>c.text).join(' ')));
+      if(j.stage==='failed')row.append(button(j.resumable?'Resume':'Retry',async()=>{await api('jobs/'+j.id+'/retry',{});await jobs();}));
+      if(j.fallbacks?.length)row.append(el('small','General meanings · '+j.fallbacks.map(f=>f.form+' ('+f.location+')').join(', ')));
       if(j.error)row.append(el('span',j.error));jobList.append(row);
     }
     if(rows.some(j=>j.story_id&&!data.stories.some(story=>story.id===j.story_id))){
       data=null;await render();return;
     }
     clearTimeout(timer);
-    if(rows.some(j=>!['published','failed'].includes(j.stage)))timer=setTimeout(()=>jobs().catch(report),1500);
+    if(rows.some(j=>!['published','failed','deleted'].includes(j.stage)))timer=setTimeout(()=>jobs().catch(report),1500);
     else if(jobList.dataset.waiting){data=null;await render();}
-    jobList.dataset.waiting=rows.some(j=>!['published','failed'].includes(j.stage))?'yes':'';
+    jobList.dataset.waiting=rows.some(j=>!['published','failed','deleted'].includes(j.stage))?'yes':'';
   }
-  formAction(form,async()=>{await api('jobs',{id:requestId,characters:deck.selected(),band:Number(band.value),difficulty:difficulty(),type:form.elements.namedItem('type').value,chapterCount:Number(chapters.value),subject:form.elements.namedItem('subject').value});requestId=crypto.randomUUID();await jobs();});
+  formAction(form,async()=>{await api('jobs',{id:requestId,characters:deck.selected(),storyLevel:profile().level,difficulty:difficulty(),type:form.elements.namedItem('type').value,chapterCount:Number(chapters.value),subject:form.elements.namedItem('subject').value});requestId=crypto.randomUUID();await jobs();});
   await jobs();
 }
 async function render(){
@@ -300,13 +371,14 @@ async function render(){
   const title=pages.find(p=>p.toLowerCase()===page)??'Story';
   main.replaceChildren(el('h1',title),el('p','Loading…'));document.title=title+' · Dudian';
   try{
-    if(['overview','characters','stories'].includes(page)&&!data){const latest=await api('insights');if(version!==revision)return;data=latest;}
+    if(['overview','characters','generate'].includes(page)&&!data){const latest=await api('insights');if(version!==revision)return;data=latest;}
     if(version!==revision)return;
     const heading=el('div',undefined,'page-heading');heading.append(el('h1',title));main.replaceChildren(heading);
-    if(['overview','characters','stories'].includes(page))heading.append(button('Refresh data',async()=>{data=null;await render();}));
+    if(['overview','characters','generate','stories'].includes(page))heading.append(button('Refresh data',async()=>{data=null;await render();}));
     if(page==='overview')overview();
     else if(page==='characters')characters(decodeURIComponent(part??''));
-    else if(page==='stories')await stories(version);
+    else if(page==='generate')await generateStories(version);
+    else if(page==='stories')await storyList(version);
     else if(page==='users'){
       const users=await api('users');if(version!==revision)return;
       const search=input('search'),list=el('section');main.append(field('Find a username',search),list);

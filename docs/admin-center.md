@@ -11,7 +11,7 @@ Give the administrator enough evidence to decide which story to add next. The pu
 - Ship a second app in this repository, with its own frontend, server entry point, and Docker service. Both services use the existing PostgreSQL database and can share domain code.
 - Expose the reader over the public HTTPS route. Bind the admin service to host loopback and reach it remotely through an SSH tunnel. Both admin pages and admin API operations belong to the private service.
 - Require a separate login after opening the tunnel. Provision one administrator through deployment configuration, with the credential supplied outside version control. Learner registration and reader sessions grant access only to the reader.
-- Move the story-generation action and its API off the reader. Preserve access to existing stories, bookmarks, personal progress, practice, on-demand translations, and milestone tests. The reader retains its AI connection for those learning features.
+- Move the story-generation action and its API off the reader. Admin publishes complete paragraph translations. The reader uses stored chapters for milestone tests. See [ADR 0009](adr/0009-serve-shared-learning-content-read-only.md).
 
 ## Admin pages
 
@@ -22,7 +22,8 @@ Use the reader’s logo, masthead, icons, typography, and paper-and-red color pa
 | Overview | See registered accounts, learners active in the last 30 days, average learning progress, and a chart of the observed HSK level distribution. The charts default to active learners and offer an all-learners view. Group learners by the HSK milestone they are working toward, with a separate group for those who passed the final supported level. |
 | Users | Browse a username directory. Learning scores, HSK levels, and reading histories appear only in aggregate insights. Email and account-management actions are future work. |
 | Characters | Browse and search using the reader dictionary’s interaction pattern. Open a character to see its average recorded reading strength across all learners and the number with a score out of the total. An unscored learner contributes to the total population only. If nobody has a score, show “No recorded scores.” |
-| Stories | Inspect verified character focus coverage by HSK band and Easy, Medium, or Hard difficulty. Show which characters have multiple practice stories, which have none, and where active learners still need a suitable unfinished story. Open manual generation from a ranked suggestion or choose a custom focus. |
+| Stories | Browse published readings with cover thumbnails, levels and formats. Regenerate word practice or delete a story from the shared catalog. |
+| Generate | Inspect verified character focus coverage by HSK band and Easy, Medium, or Hard difficulty. Show which characters have multiple practice stories, which have none, and where active learners still need a suitable unfinished story. Open manual generation from a ranked suggestion or choose a custom focus. |
 
 Use existing learner records to calculate aggregate insights. The user directory needs no duplicate learning profile. Label each metric with its population so an all-learner character average and a 30-day recommendation count can be interpreted together.
 
@@ -42,10 +43,10 @@ The builder preselects a set of character cards. One chapter starts with two car
 Fill slots from ranked suggestions for the selected audience and difficulty first. When those run out, use unmet need across the audience’s other difficulties, then curriculum characters with the least catalog coverage. Publication credits the verified focus of the finished story.
 
 1. Present the highest-ranked suggestion and alternatives. Let the administrator select any suggestion or enter a character and difficulty. Show the target HSK band, expected audience, and existing coverage before generation. Custom generation remains available when the ranking is empty.
-2. Use the selected character as a writing target. Validate the finished text and derive the credited focus from the practice it actually provides. Allow supporting words and their chapter placement to differ from the original plan.
-3. Keep dictionary checks, readable chapter structure, the existing unfamiliar-character ceiling, and the focus budget for the selected difficulty and length. Repair a story with no credible focus. Apply relaxed focus validation only to catalog stories.
-4. Publish automatically after successful validation. Show the requested focus, verified focus, and finished story in the admin result. A failed attempt must leave the shared catalog and its coverage counts intact.
-5. Use the published focus for subsequent rankings. If a request for 火 produces verified practice for 灯 alone, credit 灯. The request itself earns no coverage for 火.
+2. Show example words and count required companion characters within the focus budget. Assign the targets and their companions to chapters.
+3. Verify every assigned character in eligible chapter words. Repair missing focus or unplanned introductions. Each chapter may contain one general dictionary gloss.
+4. Publish automatically after successful validation. Show requested and verified focus in the result. Failed jobs retain their draft for repair and resume.
+5. Use published chapter evidence for subsequent coverage rankings. See [chapter verification](catalog-chapter-verification.md).
 
 ## Acceptance checks
 
@@ -63,7 +64,7 @@ Fill slots from ranked suggestions for the selected audience and difficulty firs
 - Hidden and finished stories cannot cover that learner. Require matching difficulty and an accessible vocabulary band. For older stories, use the highest known HSK band in the chapter text. Unclassified vocabulary or missing difficulty prevents automatic coverage credit.
 - Use a learner’s saved difficulty preference where available. Otherwise split progress through their current HSK band into thirds for Easy, Medium, and Hard. For first encounters, start with the five reader starter characters, then consider the next twelve unseen characters in curriculum order for the current band. Weak characters and overdue non-perfect items are eligible for review.
 - Break ranking ties by review count, HSK band, character, then difficulty. The administrator can override the audience, reading type, and chapter count.
-- Verified characters must occur in distinct sentences and appear independently or in multiple distinct words. Prefer the requested character, then characters in the target band, then frequency. Apply the existing difficulty and length focus budget.
+- A selected character counts on its first appearance. An incidental character above the familiar range also counts when it falls within the validation ceiling. The [story level spec](story-levels.md) defines the focus window, validation ceilings and published HSK labels.
 - The private admin service manages artwork and the shared AI installation. Refresh-token rotation is coordinated between services. Jobs and catalog publication are persisted in PostgreSQL.
 
 ## Deferred work

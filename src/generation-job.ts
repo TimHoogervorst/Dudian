@@ -12,7 +12,6 @@ export async function latestGeneration(store: ReadingStore) {
   return await store.db.prepare(`SELECT j.id,j.difficulty,j.minutes,j."chapterCount",j.stage,j.detail,j."failedStage",j."storyId",j.error,s.title,
     (s.content->'cover') IS NOT NULL AS "hasCover",a.status AS "artStatus"
     FROM generation_job j LEFT JOIN stories s ON s.id=j."storyId" LEFT JOIN story_art a ON a.id=s.id
-    WHERE NOT EXISTS (SELECT 1 FROM hidden_stories h WHERE h.story_id=j."storyId")
     ORDER BY j.id DESC LIMIT 1`).get() ?? null;
 }
 
@@ -43,7 +42,7 @@ export function generationWorker(pool: Pool, write: CandidateWriter = generateTe
             WHERE (account_id,id)=(SELECT account_id,id FROM generation_job WHERE stage='queued' ORDER BY queued_at,id LIMIT 1)
             RETURNING id,account_id,plan`)).rows[0];
           if (!job) break;
-          const store = new ReadingStore(new LearnerDatabase(pool,job.account_id));
+          const store = new ReadingStore(new LearnerDatabase(pool,job.account_id,true));
           // Preserve stage order even when the generator reports two stages before its next await.
           let progress = Promise.resolve();
           const report = (stage: string,detail?: string) => {

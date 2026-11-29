@@ -1,5 +1,7 @@
+import {untranslated} from '../paragraph-translation.ts';
 import {focusBudget} from '../story-difficulty.ts';
-import type { Pool } from 'pg';
+import {storyLevels,sublevels} from '../story-levels.ts';
+import type { Pool,PoolClient } from 'pg';
 import {storySubjects} from '../practice-subjects.ts';
 import {catalogBackground} from './jobs.ts';
 import { transaction } from '../postgres/database.ts';
@@ -14,7 +16,7 @@ const month=30*86400000;
 const characters=catalog.list('character').filter(item=>/^\p{Script=Han}$/u.test(item.text));
 export const dictionary=characters.map(item=>{
   const sense=catalog.studySense(item.text);
-  return {...item,pinyin:sense?.pinyin??'',meaning:sense?.meaning??''};
+  return {...item,sublevel:sublevels.get(item.text),pinyin:sense?.pinyin??'',meaning:sense?.meaning??''};
 });
 
 function catalogStory(story:Story){
@@ -24,7 +26,15 @@ function catalogStory(story:Story){
   const vocabulary=new Set(story.chapters.flatMap(ch=>ch.paragraphs.flat()).flatMap(t=>t.cast?[]:[...(t.entry??t.text)].filter(c=>/\p{Script=Han}/u.test(c))));
   const levels=[...vocabulary].map(c=>catalog.characterLevel(c)??7);
   const band=story.targetBand??(levels.length?Math.max(...levels):null);
-  return {id:story.id,title:story.title,focus,band,difficulty:story.difficulty??null};
+  const missingTranslations=story.chapters.reduce((n,c)=>n+untranslated(c).length,0);
+  return {id:story.id,title:story.title,missingTranslations,format:story.format,storyLevel:story.storyLevel,hasCover:!!story.cover,focus,band,difficulty:story.difficulty??null};
+}
+
+import {focusExamples} from '../catalog-chapters.ts';
+
+export async function listCatalogStories(db:Pool|PoolClient){
+  const {rows}=await db.query('SELECT content FROM stories ORDER BY created_at DESC,id');
+  return rows.map(row=>catalogStory(row.content));
 }
 
 export async function insights(pool:Pool,now=Date.now()){
@@ -64,9 +74,9 @@ export async function insights(pool:Pool,now=Date.now()){
       return groups;
     }
     const seen=await groups('SELECT account_id,text AS value FROM milestone_characters');
-    const unavailable=await groups('SELECT account_id,story_id AS value FROM story_completions UNION SELECT account_id,story_id FROM hidden_stories');
+    const unavailable=await groups('SELECT account_id,story_id AS value FROM story_completions');
     const due=await groups('SELECT account_id,text AS value FROM item_encounters WHERE due_at<=$1',[now]);
-    const stories=(await db.query('SELECT content FROM stories ORDER BY created_at DESC,id')).rows.map(row=>catalogStory(row.content));
+    const stories=await listCatalogStories(db);
     const storyIndex=new Map<string,typeof stories>();
     for(const story of stories)for(const char of story.focus){
       const list=storyIndex.get(char)??[];list.push(story);storyIndex.set(char,list);
@@ -109,7 +119,7 @@ export async function insights(pool:Pool,now=Date.now()){
     }
     for(const group of [all,active])if(group.count)group.progress/=group.count;
     const focusBudgets=Object.fromEntries(difficulties.map(d=>[d,Array.from({length:6},(_,i)=>focusBudget(d,i+1))]));
-    return {all,active,stories,focusBudgets,subjects:storySubjects,background:catalogBackground,characters:dictionary.map(item=>{
+    return {all,active,stories,storyLevels:storyLevels.map(profile=>({...profile,examples:focusExamples(profile.level)})),focusBudgets,subjects:storySubjects,background:catalogBackground,characters:dictionary.map(item=>{
       const avg=averages.get(item.text);
       return {...item,average:avg?avg.sum/avg.count:null,scored:avg?.count??0,stories:storyIndex.get(item.text)?.length??0};
     }),suggestions:[...suggestions.values()].sort((a,b)=>b.total-a.total||b.review-a.review||a.band-b.band||a.character.localeCompare(b.character)||a.difficulty.localeCompare(b.difficulty))};

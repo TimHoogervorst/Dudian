@@ -46,5 +46,5 @@ export function articleSectionsValid(kind:ArticleKind,roles:unknown,count:number
 }
 export function bookWithCast(plan:StoryPlan){
   return (!plan.format || (plan.format.type==='book' && plan.format.stage!=='Chapter book'))&&
-    (plan.hskLimit===undefined||catalog.usesCharactersThrough('包包',plan.hskLimit));
+    (plan.storyLevel!==undefined||plan.hskLimit===undefined||catalog.usesCharactersThrough('包包',plan.hskLimit));
 }

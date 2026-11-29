@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PlanConnection } from '../src/provider.ts';
-import { createSignInServer, passage } from '../src/features/provider.ts';
+import { createSignInServer, passage } from '../src/admin/provider.ts';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { request, type IncomingMessage } from 'node:http';
 

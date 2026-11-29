@@ -8,7 +8,7 @@ export function coverTemplate({format,title,chapters}:Pick<Story,'format'|'title
   let direction:string;
   if(reference){
     direction='Create a warm ink-and-gouache children’s picture-book cover. Match 包包 in the supplied reference: cream pleated bun, rosy cheeks, tiny limbs and green crossbody satchel.';
-    const scene=chapters.flatMap(chapter=>chapter.paragraphs).find(tokens=>tokens.some(token=>token.cast));
+    const scene=chapters.flatMap(chapter=>chapter.paragraphs).find(tokens=>tokens.some(token=>token.cast==='baobao'));
     if(scene)passage=[scene];
   }else if(format.type==='article'){
     direction='Create a natural-light editorial photograph for the first document. Frame its subject in its everyday setting.';

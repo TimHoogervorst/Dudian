@@ -13,7 +13,7 @@ export async function generateQuestions(chapter:Chapter,plan:StoryPlan,words:str
   const assigned=chapter.focus?new Set(chapter.focus):null;
   const targetChars=new Set([...plan.newCharacters,...plan.reviewCharacters??[]].filter(c=>!assigned||assigned.has(c)));
   const source=chapter.paragraphs.map((tokens,i)=>
-    'Paragraph '+i+(chapter.names && chapter.speakers?' (speaker '+chapter.names[chapter.speakers[i]]+')':'')+(chapter.sections?' ('+chapter.sections[i]+')':'')+': '+tokens.map((t,j)=>j+'='+t.text).join(' '));
+    'Paragraph '+i+(chapter.names && chapter.speakers?' (speaker '+chapter.names[chapter.speakers[i]]+')':'')+(chapter.sections?' ('+chapter.sections[i]+')':'')+': '+tokens.map((t,j)=>j+'='+t.text+(t.generalMeaning?' (general meaning only; cannot cite)':'')).join(' '));
   const instructions=[
     'Write a chapter comprehension check. Return JSON {"questions":[...]} only.',
     'Write exactly '+count+' factual comprehension question(s) about this chapter. Test a different detail in each, drawing on different sentences and teaching targets where possible. Use three plausible distinct choices per question, exactly one supported by the cited sentence. Vary correct answer positions.',

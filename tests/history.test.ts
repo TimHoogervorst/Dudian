@@ -47,7 +47,6 @@ test('story tags count occurrences by band and replace legacy highest-word badge
   for(const {id,counts} of fixtures){
     const tokens=counts.flatMap((count,i)=>Array.from({length:count},()=>({text:['我','问','银行','火'][i]})));
     await store.saveStory({id,title:id,chapters:[{title:id,paragraphs:[[...tokens,{text:'。'},{text:'火',cast:'baobao'},{text:'某某甲'}]]}]});
-    await store.db.prepare('INSERT INTO story_levels (id) VALUES($1)').run(id);
   }
   for(const {id,tags} of fixtures){
     const story=(await history(store)).stories.find(s=>s.id===id)!;

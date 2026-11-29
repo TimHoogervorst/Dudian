@@ -3,15 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Pool, PoolClient } from 'pg';
 import { accountInput, createAccount, verifyPassword } from './accounts.ts';
 import { transaction } from './database.ts';
-import { seedStory } from '../seed.ts';
 import { HttpError } from '../store.ts';
 
 export async function initializeAccount(client: PoolClient, id: string) {
-  await client.query('INSERT INTO stories VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
-    [seedStory.id,seedStory.title,JSON.stringify(seedStory),Date.now()]);
-  await client.query("INSERT INTO art_settings(id,enabled,key) VALUES(1,1,'') ON CONFLICT DO NOTHING");
-  await client.query("INSERT INTO art_provider VALUES(1,'subscription') ON CONFLICT DO NOTHING");
-  await client.query("INSERT INTO cover_models VALUES(1,'gpt-image-2.5-sunburst','') ON CONFLICT DO NOTHING");
+  await client.query("SELECT set_config('dudian.account_id',$1,true)",[id]);
   await client.query('INSERT INTO reader_preferences(account_id,id,pinyin) VALUES($1,1,0) ON CONFLICT DO NOTHING',[id]);
   await client.query('INSERT INTO score_tracking(account_id,id,started_at) VALUES($1,1,$2) ON CONFLICT DO NOTHING',[id,Date.now()]);
   await client.query('INSERT INTO milestone_progress(account_id,id,reached,last_change) VALUES($1,1,0,0) ON CONFLICT DO NOTHING',[id]);

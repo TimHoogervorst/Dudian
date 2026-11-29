@@ -12,25 +12,35 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
-  reader:
+  provision:
     build: .
     depends_on:
       postgres:
         condition: service_healthy
-    ports:
-      - "3000:3000"
+    command: ["node", "--experimental-strip-types", "src/postgres/provision-reader.ts"]
     environment:
-      DATA_DIR: /data
       PGHOST: postgres
       PGUSER: dudian
       PGDATABASE: dudian
       PGPASSWORD: ${POSTGRES_PASSWORD:-dudian-local}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      SIWC_BIND: 0.0.0.0
-      DUDIAN_COVER_JOBS: /cover-jobs
+      READER_CREDENTIAL_PATH: /reader-auth/password
     volumes:
-      - reader-data:/data
-      - ./.work/cover-jobs:/cover-jobs
+      - reader-auth:/reader-auth
+  reader:
+    build: .
+    depends_on:
+      provision:
+        condition: service_completed_successfully
+    ports:
+      - "3000:3000"
+    environment:
+      PGHOST: postgres
+      PGUSER: dudian_reader
+      PGDATABASE: dudian
+      READER_PASSWORD_FILE: /reader-auth/password
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - reader-auth:/reader-auth:ro
   admin:
     build: .
     command: ["node", "--experimental-strip-types", "src/admin/server.ts"]
@@ -58,3 +68,4 @@ services:
 volumes:
   reader-data: {}
   postgres-data: {}
+  reader-auth: {}

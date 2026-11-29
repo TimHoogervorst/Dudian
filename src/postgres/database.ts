@@ -1,10 +1,13 @@
+import {prepareCover,vocabularyCounts} from '../catalog-metadata.ts';
+import {readFileSync} from 'node:fs';
+import {seedStory} from '../seed.ts';
 import { readFile } from 'node:fs/promises';
 import { Pool, type PoolClient } from 'pg';
 
 export function database() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString && !process.env.PGHOST) throw Error('Set DATABASE_URL or PGHOST to the Dudian PostgreSQL database.');
-  return new Pool({ connectionString });
+  return new Pool({connectionString,...(process.env.READER_PASSWORD_FILE?{password:readFileSync(process.env.READER_PASSWORD_FILE,'utf8').trim()}:{})});
 }
 
 export async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>) {
@@ -28,12 +31,37 @@ export async function initializeDatabase(pool: Pool) {
     await client.query('SELECT pg_advisory_xact_lock(128014, 1)');
     await client.query('CREATE TABLE IF NOT EXISTS dudian_schema_versions (version integer PRIMARY KEY)');
     const version = await client.query('SELECT max(version) AS version FROM dudian_schema_versions');
-    if (version.rows[0].version === 2) return;
-    if (version.rows[0].version === 1) { await addCatalogJobs(client); return; }
-    if (version.rows[0].version !== null) throw Error('Unsupported Dudian schema version.');
-    await client.query(sql);
-    await client.query('INSERT INTO dudian_schema_versions VALUES (1)');
-    await addCatalogJobs(client);
+    const current=version.rows[0].version;
+    if(current===5)return;
+    if(current!==4){
+      if(current!==null && ![1,2,3].includes(current))throw Error('Unsupported Dudian schema version.');
+      if(current===null){
+        await client.query(sql);
+        await client.query('INSERT INTO dudian_schema_versions VALUES (1)');
+      }
+      if(current===null||current===1)await addCatalogJobs(client);
+      if(current!==3){
+        await client.query('ALTER TABLE catalog_jobs ADD COLUMN checkpoint jsonb, ADD COLUMN fallbacks jsonb');
+        await client.query('INSERT INTO dudian_schema_versions VALUES (3)');
+      }
+      await client.query('INSERT INTO stories VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
+        [seedStory.id,seedStory.title,JSON.stringify(seedStory),Date.now()]);
+      await client.query('INSERT INTO dudian_schema_versions VALUES (4)');
+    }
+    await client.query(await readFile(new URL('./reader-access.sql',import.meta.url),'utf8'));
+    const legacy=await client.query(`SELECT s.content,l.counts FROM stories s LEFT JOIN story_levels l ON l.id=s.id
+      WHERE (s.content ? 'cover' AND s.content#>'{cover,tokens}' IS NULL)
+         OR (s.content->>'targetBand' IS NULL AND l.counts IS NULL) FOR UPDATE OF s`);
+    for(const {content:story,counts} of legacy.rows){
+      if(story.cover && !story.cover.tokens){
+        prepareCover(story);
+        await client.query("UPDATE stories SET content=jsonb_set(content,'{cover,tokens}',$1) WHERE id=$2",[JSON.stringify(story.cover.tokens),story.id]);
+      }
+      if(story.targetBand==null && counts==null)
+        await client.query('INSERT INTO story_levels(id,counts) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET counts=excluded.counts',
+          [story.id,JSON.stringify(vocabularyCounts(story))]);
+    }
+    await client.query('INSERT INTO dudian_schema_versions VALUES (5)');
   });
 }
 

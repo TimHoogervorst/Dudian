@@ -1,35 +1,29 @@
 import {api,el,link,ui} from './ui.js';
 export function testActions(level,retake){
   const row=el('div',null,'test-actions');
-  const meter=el('progress');
-  meter.setAttribute('aria-label','Test preparation');
   const label=el('span','Checking test…');
   label.setAttribute('role','status');
-  const preparation=el('div',null,'test-preparation');
-  preparation.append(label,meter);
-  row.append(preparation);
+  row.append(label);
   async function refresh(){
-    if(!row.isConnected)return;
     try{
       const next=await api('/api/milestone-tests/preparation?level='+level);
       if(!row.isConnected)return;
       if(next.attempt){ready(next.attempt);return;}
-      if(next.failed){retry();return;}
-      meter.max=next.total;meter.value=next.completed;
-      label.textContent='Preparing test · '+next.completed+' of '+next.total+' passages ready';
-      row.replaceChildren(preparation);
-      setTimeout(refresh,1200);
-    }catch(error){if(row.isConnected){ui.notice(error.message);retry();}}
-  }
-  function retry(){
-    const b=el('button','Retry preparation');
-    b.onclick=()=>{
-      label.textContent='Preparing test…';meter.removeAttribute('value');
-      row.replaceChildren(preparation);
-      void api('/api/milestone-tests',{level}).catch(error=>{if(row.isConnected)ui.notice(error.message);});
-      setTimeout(refresh,300);
-    };
-    row.replaceChildren(el('span','Test preparation failed.'),b);
+      if(!next.available){
+        label.textContent='Waiting for more reading material for this milestone.';
+        row.replaceChildren(label);
+        return;
+      }
+      const start=el('button',retake?'Retake test':'Take test');
+      start.onclick=async()=>{
+        start.disabled=true;
+        try{
+          const {id}=await api('/api/milestone-tests',{level});
+          if(row.isConnected)location.hash='#/milestone/'+id;
+        }catch(error){ui.notice(error.message);await refresh();}
+      };
+      row.replaceChildren(start);
+    }catch(error){if(row.isConnected)label.textContent=error.message;}
   }
   function ready(test){
     const start=test.status==='ready';

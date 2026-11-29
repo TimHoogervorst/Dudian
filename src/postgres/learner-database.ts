@@ -17,7 +17,9 @@ export class LearnerDatabase {
   readonly pool: Pool;
   readonly accountId: string;
   private readonly active = new AsyncLocalStorage<Scope>();
-  constructor(pool: Pool, accountId: string) {
+  private readonly catalogWriter:boolean;
+  constructor(pool: Pool, accountId: string,catalogWriter=false) {
+    this.catalogWriter=catalogWriter;
     this.pool = pool;
     this.accountId = accountId;
   }
@@ -29,7 +31,7 @@ export class LearnerDatabase {
   private async scoped<T>(work: () => Promise<T>, lockAccount: boolean): Promise<T> {
     if (this.active.getStore()) return work();
     return transaction(this.pool, async client => {
-      await client.query('SET LOCAL ROLE dudian_learner');
+      await client.query(this.catalogWriter?'SET LOCAL ROLE dudian_catalog_writer':'SET LOCAL ROLE dudian_learner');
       await client.query("SELECT set_config('dudian.account_id',$1,true)", [this.accountId]);
       // Grade and advance operations can read several rows before recording their result.
       if (lockAccount) await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[this.accountId]);

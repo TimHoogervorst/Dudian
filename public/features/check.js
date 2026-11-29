@@ -32,7 +32,7 @@ export async function mountCheck(ui,context){
           close.setAttribute('aria-label','Close dictionary');
           close.onclick=()=>aside.classList.remove('has-word');
           definition.replaceChildren(el('strong',token.text,'dictionary-word'),el('p',token.pinyin,'dictionary-reading'),
-            el('p',token.meaning,'dictionary-meaning'),close);
+            el('p',(token.generalMeaning?'General meaning · ':'')+token.meaning,'dictionary-meaning'),close);
           aside.classList.add('has-word');
         };
         word.className='quiz-word';

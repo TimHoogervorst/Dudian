@@ -1,0 +1,3 @@
+# Use fixed character sublevels for catalog stories
+
+Each curriculum character has a shared sublevel so an administrator can inspect which characters a given story level treats as familiar and use that same vocabulary boundary across catalog stories. Each whole-number interval contains one HSK band, starting with HSK 1 at 0.0 through 0.9 and ending with HSK 6 at 5.0 through 5.9. Level 6.0 reinforces the full curriculum. The selected focus count replaces the separate unfamiliar-character ceiling described in [ADR 0007](0007-manage-the-catalog-from-a-private-admin-center.md), so every selection offered by the picker fits the verifier’s budget. See the [story level spec](../story-levels.md) for the assignments and boundary examples.

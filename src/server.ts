@@ -1,5 +1,5 @@
 import { createServer,type IncomingMessage,type ServerResponse } from 'node:http';
-import { existsSync,mkdirSync,readdirSync,readFileSync,statSync } from 'node:fs';
+import { existsSync,readdirSync,readFileSync,statSync } from 'node:fs';
 import { join,extname,resolve,sep } from 'node:path';
 import { fileURLToPath,pathToFileURL } from 'node:url';
 import { ReadingStore,HttpError } from './store.ts';
@@ -7,8 +7,7 @@ import { readerChapters } from './chapter-check.ts';
 import { strengthFor } from './strength.ts';
 import { storyFocusEntries } from './story-focus.ts';
 import { markAdvance } from './activity.ts';
-import { prepareMilestones } from './milestone-test.ts';
-import { database,initializeDatabase } from './postgres/database.ts';
+import { database } from './postgres/database.ts';
 import { LearnerDatabase } from './postgres/learner-database.ts';
 import { authenticate,sessionAccount } from './postgres/session.ts';
 import type { Pool } from 'pg';
@@ -37,9 +36,7 @@ export async function body(req: IncomingMessage) {
   catch { throw new HttpError(400,'Expected a JSON request.'); }
 }
 export async function createApp(pool: Pool) {
-  await initializeDatabase(pool);
   const stores=new Map<string,ReadingStore>();
-  const scores=new Map<string,number>();
   const features: Handler[] = [];
   for (const file of files('src/features').filter(f=>f.endsWith('.ts'))) {
     const feature = await import(pathToFileURL(join(root,'src/features',file)).href);
@@ -80,13 +77,6 @@ export async function createApp(pool: Pool) {
         const reply=(status:number,value:unknown)=>{response={status,value};};
         const ctx = {req,res,url,store,json:reply,body:()=>body(req)};
         for (const feature of features) if (await feature(ctx)) {
-          if (response && (req.method==='POST'||!scores.has(account.id))) {
-            const count=Number((await store.db.prepare('SELECT coalesce(max(rowid),0) AS n FROM score_changes').get()).n);
-            if(count!==scores.get(account.id)||/milestone-tests.*(submit|discard)/.test(path)){
-              scores.set(account.id,count);
-              await prepareMilestones(store.db);
-            }
-          }
           if(response) json(response.status,response.value);
           return;
         }
@@ -143,8 +133,6 @@ export async function createApp(pool: Pool) {
   return server;
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
-  const dir = process.env.DATA_DIR ?? join(root,'runtime');
-  mkdirSync(dir,{recursive:true});
   const app = await createApp(database());
   const port = Number(process.env.PORT ?? 3000);
   app.listen(port,process.env.HOST ?? '0.0.0.0',()=>console.log('Dudian is listening on port '+port));

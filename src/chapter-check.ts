@@ -56,21 +56,26 @@ export async function chapterCheck(store:ReadingStore,id:string,index:number) {
     return {prompt:display(q.prompt),choices:q.choices.map(display),english,choice:row?.choice??null,
       correct:answered?q.correct:undefined,evidence:answered?sentenceText(chapter.paragraphs[q.paragraph],q.token):undefined};
   });
-  return {title:chapter.title,questions,completion,next:story.chapters.findIndex((_,i)=>!completion.chapters.includes(i))};
+  return {reviewVersion:story.reviewVersion,title:chapter.title,questions,completion,next:story.chapters.findIndex((_,i)=>!completion.chapters.includes(i))};
 }
 
 export async function updateCheck(store:ReadingStore,id:string,index:number,input:any) {
-  const story=await store.story(id),chapter=story.chapters[index];
-  const question=chapter?.questions?.[input?.question];
-  if(!Number.isInteger(input?.question)||!question)throw new HttpError(400,'Choose a chapter question.');
-  if(question.reviewRound && input.action==='english')throw new HttpError(400,'Choose the English meaning.');
-  if(input.action!=='english' && (input.action!=='answer'||!Number.isInteger(input.choice)||!question.choices[input.choice]))
-    throw new HttpError(400,'Choose a valid answer.');
   const {db}=store;
-  await completionFor(store,id);
-  const key=[id,index,input.question];
   await db.transaction(async () => {
+    await db.prepare("SELECT pg_advisory_xact_lock_shared(128015,hashtext($1))").get(id);
+    const current=await db.prepare("SELECT content->>'reviewVersion' AS version FROM stories WHERE id=$1").get(id);
+    if(!current)throw new HttpError(404,'Story not found.');
+    const story=await store.story(id),chapter=story.chapters[index];
+    const question=chapter?.questions?.[input?.question];
+    if(!Number.isInteger(input?.question)||!question)throw new HttpError(400,'Choose a chapter question.');
+    if(question.reviewRound && input.action==='english')throw new HttpError(400,'Choose the English meaning.');
+    if(input.action!=='english' && (input.action!=='answer'||!Number.isInteger(input.choice)||!question.choices[input.choice]))
+      throw new HttpError(400,'Choose a valid answer.');
+    await completionFor(store,id);
+    const key=[id,index,input.question];
     if(question.reviewRound){
+      if((current.version??null)!==(input.reviewVersion??null))
+        throw new HttpError(409,'Word practice has changed. Reopen this review.');
       const first=chapter.questions!.findIndex(q=>q.reviewRound===question.reviewRound);
       const prior=await db.prepare('SELECT count(choice) AS n FROM quiz_attempts WHERE story_id=$1 AND chapter=$2 AND question<$3').get(id,index,first);
       if(Number(prior?.n)!==first)throw new HttpError(409,'Finish the preceding cards first.');

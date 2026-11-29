@@ -20,7 +20,7 @@ export function coverImage(story,className='') {
   return img;
 }
 export function showCover({root},story,article) {
-  root.append(coverImage(story,'cover-scene'),article,link('Start reading','#/read/'+encodeURIComponent(story.id),'button'));
+  root.append(coverImage(story,'cover-scene'),article);
 }
 export function setup(ui){
   ui.route('cast',({root})=>{

@@ -81,3 +81,12 @@ main > label { width:max-content; max-width:100% }
 .focus-toggle[aria-pressed=true] strong::after { content:' ✓'; font:.8rem var(--sans); color:var(--red) }
 .focus-toggle small { font-weight:400; overflow-wrap:anywhere }
 .focus-toggle span { font-weight:400 }
+
+.story-line {display:grid;grid-template-columns:3.5rem minmax(0,1fr) auto;align-items:center;gap:1rem;padding:.7rem 0;border-bottom:1px solid #dacdb8}
+.story-thumb {width:3.5rem;height:3rem;display:grid;place-items:center;background:#eadcc3;border-radius:.3rem;overflow:hidden}
+.story-thumb img {width:100%;height:100%;object-fit:cover}
+.story-meta {display:grid;gap:.2rem}
+.story-meta a {font-weight:650}
+.story-tools {display:flex;gap:.5rem;flex-wrap:wrap}
+.story-tools .delete-story {color:#963f30}
+@media(max-width:640px){.story-line{grid-template-columns:3.5rem 1fr}.story-tools{grid-column:2}}

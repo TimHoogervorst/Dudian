@@ -6,7 +6,7 @@ import { ReadingStore,HttpError,type Token,type Story } from './store.ts';
 import { strengthFor } from './strength.ts';
 
 // Authored senses for the bundled chapter, including copies already saved by earlier versions.
-const teaSenses: Record<string,string> = {
+export const teaSenses: Record<string,string> = {
   今天:'4df075e22a7e4cbb',下午:'bd60c3f80086e1a5',我:'350bfd651845a649',和:'96723babf40888b6',
   朋友:'2a66f321946986b7',去:'5e100133697198bf',喝:'cb94c4ab9b0db262',茶:'d423c3186aee9d3c',
   她:'101344d44bc856d3',问:'11c608013904bfe3',你:'11949d02379b509f',想:'b13e04d8144d766e',
@@ -37,10 +37,10 @@ export async function recordAction(store:ReadingStore, action:WordAction, now=Da
   const occurrence=actionParagraph(story,action.chapter,action.paragraph)?.[action.token];
   if (!occurrence || !/\p{Script=Han}/u.test(occurrence.text)) throw new HttpError(400,'Select a Chinese word.');
   const {text}=occurrence;
-  if(occurrence.cast)return {text,cast:occurrence.cast,pinyin:occurrence.pinyin,meaning:occurrence.meaning,sense:undefined};
+  if(occurrence.cast)return {text,cast:occurrence.cast,personId:occurrence.personId,pinyin:occurrence.pinyin,meaning:occurrence.meaning,sense:undefined};
   const sense=occurrence.sense ?? (story.id==='tea-shop' ? teaSenses[text] : undefined);
   const item=catalog.get('word',occurrence.entry??text);
-  const selected=item?.senses.find(candidate=>candidate.id===sense);
+  const selected=occurrence.generalMeaning?(catalog.studySense(text)??item?.senses[0]):item?.senses.find(candidate=>candidate.id===sense);
   if (!selected) throw new HttpError(422,'The dictionary sense for this word is unavailable.');
 
   await db.transaction(async () => {
@@ -56,7 +56,7 @@ export async function recordAction(store:ReadingStore, action:WordAction, now=Da
     }
 
   });
-  return {text,...(action.kind==='difficulty'?{color:(await strengthFor(db,'word',text)).color}:{}),sense:selected.id,pinyin:selected.pinyin,meaning:selected.meaning};
+  return {text,...(action.kind==='difficulty'?{color:(await strengthFor(db,'word',text)).color}:{}),generalMeaning:occurrence.generalMeaning,sense:occurrence.generalMeaning?undefined:selected.id,pinyin:occurrence.generalMeaning?occurrence.pinyin:selected.pinyin,meaning:selected.meaning};
 }
 
 export async function usageHistory(store:ReadingStore,char:string) {

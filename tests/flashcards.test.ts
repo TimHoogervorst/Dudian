@@ -18,17 +18,16 @@ test('mixed practice pairs struggling compounds with their characters and grades
   assert.equal(reviews.find(r=>r.text==='朋友')?.points,3);
 });
 
-test('examples reuse story sentences, cache new examples, and leave the score and cursor alone',async t=>{
+test('examples reuse story sentences, read saved examples, and leave the score and cursor alone',async t=>{
   const store=await testStore();
   const session=await startSession(store.db,{kind:'word',words:['朋友','银行']});
-  assert.deepEqual(await flashcardExample(store.db,session.id,0,async()=>{throw Error('Unexpected generation');}),
+  assert.deepEqual(await flashcardExample(store.db,session.id,0),
     {before:'今天下午，我和',target:'朋友',after:'去喝茶。'});
   assert.equal((await strengthFor(store.db,'word','朋友')).score,null);
   await gradeCard(store.db,session.id,0,'correct');
-  let calls=0;
-  const write=async()=>{calls++;return JSON.stringify({before:'我去',after:'取钱。'});};
-  for(let i=0;i<2;i++)assert.equal((await flashcardExample(store.db,session.id,1,write)).after,'取钱。');
-  assert.equal(calls,1);
+  await assert.rejects(flashcardExample(store.db,session.id,1),/No saved example/);
+  await store.db.prepare('INSERT INTO flashcard_examples VALUES($1,$2,$3)').run('银行','我去','取钱。');
+  assert.equal((await flashcardExample(store.db,session.id,1)).after,'取钱。');
   assert.equal((await readSession(store.db,session.id)).index,1);
 });
 

@@ -8,9 +8,10 @@ import {LearnerDatabase} from '../postgres/learner-database.ts';
 import {HttpError,ReadingStore} from '../store.ts';
 import {body} from '../server.ts';
 import {generationWorker} from '../generation-job.ts';
-import {provider} from '../features/provider.ts';
-import {catalogArt as art} from '../features/art.ts';
-import {insights} from './insights.ts';
+import {provider} from './provider.ts';
+import {catalogArt as art} from './art.ts';
+import {deleteCatalogStory,regeneratePractice,fillTranslations} from './stories.ts';
+import {insights,listCatalogStories} from './insights.ts';
 import {catalogWorker,enqueue} from './jobs.ts';
 import type {CandidateWriter} from '../story-generation.ts';
 
@@ -25,7 +26,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
   if(!username || !password)throw Error('Set ADMIN_USERNAME and ADMIN_PASSWORD before starting the admin center.');
   await initializeDatabase(pool);
   // Shared artwork helpers access catalog tables only. This scope has no learner account.
-  const store=new ReadingStore(new LearnerDatabase(pool,'00000000-0000-0000-0000-000000000000'));
+  const store=new ReadingStore(new LearnerDatabase(pool,'00000000-0000-0000-0000-000000000000',true));
   await pool.query("UPDATE story_art SET status='failed',error='Drawing was interrupted. Retry the illustration.' WHERE status='drawing'");
   const stop=catalogWorker(pool,store,write);
   const legacy=generationWorker(pool,write);
@@ -34,7 +35,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
     const json=(code:number,value:unknown)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     try{
       const url=new URL(req.url??'/','http://localhost');
       const file=assets.get(url.pathname);
@@ -54,12 +55,27 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       const token=req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]??'';
       if((sessions.get(token)??0)<=Date.now())throw new HttpError(401,'Administrator sign-in required.');
       if(req.method==='POST' && url.pathname==='/api/logout'){sessions.delete(token);json(200,{});return;}
+      if(req.method==='GET' && url.pathname==='/api/stories'){json(200,await listCatalogStories(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/insights'){json(200,await insights(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/users'){json(200,(await pool.query('SELECT username FROM accounts ORDER BY lower(username)')).rows);return;}
       if(req.method==='POST' && url.pathname==='/api/jobs'){json(202,await enqueue(pool,await body(req)));return;}
+      const retry=/^\/api\/jobs\/([a-f0-9-]{36})\/retry$/.exec(url.pathname);
+      if(req.method==='POST' && retry){
+        const result=await pool.query("UPDATE catalog_jobs SET stage='queued',error=NULL WHERE id=$1 AND stage='failed' RETURNING id",[retry[1]]);
+        if(!result.rowCount)throw new HttpError(409,'Only a failed job can be retried.');
+        json(202,result.rows[0]);return;
+      }
       if(req.method==='GET' && url.pathname==='/api/jobs'){
-        json(200,(await pool.query(`SELECT j.id,j.request,j.stage,j.error,j.story_id,s.title,s.content->'preview'->'characters' AS focus
+        json(200,(await pool.query(`SELECT j.id,j.request,j.stage,j.error,j.fallbacks,(j.checkpoint ? 'candidate') AS resumable,j.story_id,s.title,s.content->'preview'->'characters' AS focus
           FROM catalog_jobs j LEFT JOIN stories s ON s.id=j.story_id ORDER BY j.created_at DESC,j.id LIMIT 30`)).rows);return;
+      }
+      const manage=/^\/api\/stories\/([^/]+)\/(delete|regenerate-practice|fill-translations)$/.exec(url.pathname);
+      if(req.method==='POST' && manage){
+        const id=decodeURIComponent(manage[1]);
+        if(manage[2]==='delete'){await deleteCatalogStory(pool,id);json(200,{deleted:true});}
+        else if(manage[2]==='fill-translations')json(200,await fillTranslations(pool,id,write));
+        else json(200,await regeneratePractice(pool,id));
+        return;
       }
       if(req.method==='GET' && url.pathname==='/api/story'){
         const story=await pool.query('SELECT content FROM stories WHERE id=$1',[url.searchParams.get('id')]);

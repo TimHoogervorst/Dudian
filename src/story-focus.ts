@@ -6,6 +6,7 @@ export function storyFocusEntries(preview:Story['preview']) {
   const entries=new Map<string,PreviewItem & {strong:boolean}>();
   function add(item:PreviewItem,strong:boolean) {
     const entry=entries.get(item.text)??{text:item.text,strong};
+    if(item.generalMeaning)entry.generalMeaning=true;
     entry.pinyin||=item.pinyin;
     entry.meaning||=item.meaning;
     entry.example||=item.example;

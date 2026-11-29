@@ -31,7 +31,7 @@ export function setup(ui) {
     if(story)frame.append(statusBadge(story));
     return frame;
   }
-  function listing(stories,manage=false,onHide) {
+  function listing(stories,manage=false) {
     const list=el('ul',null,'story-shelf');
     for(const story of stories) {
       const item=el('li');
@@ -64,24 +64,6 @@ export function setup(ui) {
           copy.append(preview);
         }
         item.append(cover,copy);
-        const menu=el('details',null,'story-menu');
-        menu.name='story-actions';
-        const toggle=el('summary','•••');
-        toggle.setAttribute('aria-label','Actions for '+story.title);
-        const remove=el('button','Delete story');
-        remove.onclick=async()=>{
-          if(!window.confirm('Hide “'+story.title+'” from your stories? Your learning progress will be kept.'))return;
-          remove.disabled=true;
-          try{
-            await api('/api/stories/'+encodeURIComponent(story.id)+'/hide',{});
-            const next=item.nextElementSibling??item.previousElementSibling;
-            item.remove();
-            onHide?.(story.id);
-            next?.querySelector('summary')?.focus();
-          }catch(error){ui.notice(error.message);remove.disabled=false;}
-        };
-        menu.onkeydown=e=>{if(e.key==='Escape'){menu.open=false;toggle.focus();}};
-        menu.append(toggle,remove);item.append(menu);
       }else{
         const a=link('',href,'shelf-item');
         const copy=el('span',null,'shelf-copy');
@@ -141,7 +123,7 @@ export function setup(ui) {
     }
     function refresh(stories){
       byId=new Map(stories.map(story=>[story.id,story]));
-      list=listing(stories,true,id=>{byId.delete(id);filter();});
+      list=listing(stories,true);
       filter();
       return list;
     }

@@ -27,11 +27,11 @@ ssh -N -L 3001:127.0.0.1:3001 -L 14551:127.0.0.1:14551 user@docker-host
 
 Point the public HTTPS proxy at the reader on port 3000. In Admin Settings, connect the AI provider for both apps. An existing installation reuses its saved connection. Use **Stories** to inspect suggestions, choose an audience, and publish a new reading. [Connection and cover artwork setup](docs/chatgpt-connection.md)
 
-To stop the app, run `docker compose down`. PostgreSQL keeps stories and progress in the `postgres-data` volume. The `reader-data` volume holds the host’s provider connection.
+To stop the app, run `docker compose down`. PostgreSQL keeps stories and progress in the `postgres-data` volume. Only Admin mounts the `reader-data` provider volume. Compose provisions a separate database login for the reader and mounts its credential read-only.
 
 ## Development
 
-The reader uses `public/` and `src/server.ts`. The private admin service uses `admin/` and `src/admin/server.ts` and processes catalog generation jobs. Compose keeps the database on its internal network. For native development, set `DATABASE_URL` to a PostgreSQL database whose setup user can create the tables and the `dudian_learner` role.
+The reader uses `public/` and `src/server.ts`. The private admin service uses `admin/` and `src/admin/server.ts` and processes catalog generation jobs. Compose keeps the database on its internal network. For native development, run `node --experimental-strip-types src/postgres/provision-reader.ts` with an owner database connection and `READER_CREDENTIAL_PATH`. Start the reader with `PGUSER=dudian_reader`, `PGHOST`, `PGDATABASE` and `READER_PASSWORD_FILE` pointing to that file. Use the owner connection for Admin.
 
 Run `npm ci` and `npm run typecheck`. Set `TEST_DATABASE_URL` to a PostgreSQL test database and run `npm test`. Integration tests create and remove isolated schemas.
 

@@ -1,16 +1,11 @@
 import { randomUUID,randomInt } from 'node:crypto';
 import type { LearnerDatabase } from './postgres/learner-database.ts';
-import { catalog } from './catalog.ts';
 import { HttpError } from './store.ts';
-import { generateText } from './provider.ts';
 import { milestoneProgress } from './milestone-progress.ts';
 import { exerciseView,planMilestoneWordPractice,type Exercise } from './practice-exercises.ts';
 
-import { generateReading } from './story-generation.ts';
-import { readingSize } from './story-plan.ts';
-import { articleDocuments,milestones,readingOptions,type ReadingFormat } from './reading-types.ts';
 import { dictionaryTokens } from './cover-text.ts';
-import type { QuizText,Token } from './store.ts';
+import type { QuizText,Token,Story } from './store.ts';
 
 type Word=Pick<Token,'text'|'pinyin'>;
 type Line=Word & {tokens?:Word[]};
@@ -23,40 +18,34 @@ function readingLine(tokens:Word[]):Line{
   return {text:tokens.map(t=>t.text).join(''),tokens:tokens.map(({text,pinyin})=>({text,pinyin}))};
 }
 
-function sample(words:string[],count:number){
-  const pool=[...words];
-  return Array.from({length:Math.min(count,pool.length)},()=>pool.splice(randomInt(pool.length),1)[0]);
+const passageKinds=['book','dialogue','article','book','dialogue'] as const;
+
+type Candidate={kind:string;chapter:number;content?:string};
+
+async function eligibleChapters(db:LearnerDatabase,level:number,selectPassages=false):Promise<Candidate[]>{
+  if(!Number.isInteger(level)||level<1||level>6)throw new HttpError(400,'Choose an HSK level from 1 to 6.');
+  // Coverage and assembly use the same eligibility rules. Only assembly reads passage text.
+  const order=selectPassages?'random()':'s.id,c.n';
+  return db.prepare(`WITH candidates AS (
+    SELECT s.id,s.content#>>'{format,type}' AS kind,c.n-1 AS chapter,
+      row_number() OVER (PARTITION BY s.content#>>'{format,type}' ORDER BY ${order}) AS rank
+    FROM stories s CROSS JOIN LATERAL jsonb_array_elements(content->'chapters') WITH ORDINALITY c(value,n)
+    WHERE content->'storyLevel' IN (to_jsonb($1::numeric),to_jsonb($2::numeric))
+      AND content#>>'{format,type}' IN ('book','article','dialogue')
+      AND jsonb_array_length(c.value->'paragraphs')>0
+      AND (SELECT count(*) FROM jsonb_array_elements(c.value->'questions') q
+           WHERE q->>'reviewRound' IS NULL)>=2)
+    SELECT kind,chapter${selectPassages?',s.content':''} FROM candidates
+    ${selectPassages?'JOIN stories s USING(id)':''}
+    WHERE rank<=CASE WHEN kind='article' THEN 1 ELSE 2 END ORDER BY kind,rank`).all((level*10-2)/10,(level*10-1)/10) as Promise<Candidate[]>;
 }
 
-const passageKinds=['Book','Dialogue','Article','Book','Dialogue'] as const;
+function covered(chapters:Candidate[]){
+  return chapters.length===passageKinds.length;
+}
 
-async function generateSections(level:number,generate:typeof generateText,report:(completed:number)=>void){
-  const targets=sample(catalog.list('word',level).map(w=>w.text),passageKinds.length*2);
-  // Keep common function words available and the sense-numbered glossary within a single chapter prompt.
-  const background=catalog.list('word',1).map(w=>w.text);
-  for(let band=2;band<=level;band++)background.push(...sample(catalog.list('word',band).map(w=>w.text),40));
-  const strongCharacters=new Set(catalog.list('character').filter(c=>c.level<=level).map(c=>c.text)).size;
-  const formatLevel=Math.max(...Object.values(milestones).flat().map(([,threshold])=>threshold).filter(n=>n<level));
-  const sections:Section[]=[];
-  const nextWordPractice=planMilestoneWordPractice(level);
-  for(const [i,kind] of passageKinds.entries()){
-    const {stage,people}=readingOptions(formatLevel);
-    const format:ReadingFormat=kind==='Book'?{type:'book',stage}:kind==='Dialogue'?{type:'dialogue',people}:
-      {type:'article',documents:articleDocuments(formatLevel,1)};
-    const focus=targets.slice(i*2,i*2+2);
-    const plan={...readingSize('hard',1),format,hskLimit:level,background:[...new Set([...background,...focus])],newWords:focus,
-      strongCharacters,newCharacters:[],reviewWords:[],ceiling:0};
-    const story=await generateReading(plan,generate,[],undefined,focus);
-    const chapter=story.chapters[0];
-    const display=(part:QuizText)=>readingLine(dictionaryTokens(story,part.zh,part.words));
-    sections.push({title:chapter.title,kind,lines:chapter.paragraphs.map(readingLine),
-      names:chapter.names,speakers:chapter.speakers,sections:chapter.sections,
-      questions:chapter.questions!.map(q=>({prompt:display(q.prompt),choices:q.choices.map(display),correct:q.correct})),exercises:[]});
-    sections.push({title:'Word practice',kind:'Practice',lines:[],questions:[],
-      exercises:nextWordPractice()});
-    report(i+1);
-  }
-  return sections;
+function draw<T>(items:T[]):T{
+  return items.splice(randomInt(items.length),1)[0];
 }
 
 function displayLine(line:Line){
@@ -80,44 +69,38 @@ function displayLine(line:Line){
   return readingLine(words);
 }
 
-type PreparationJob={completed:number;work:Promise<string>};
-const jobs=new WeakMap<LearnerDatabase,Map<number,PreparationJob>>();
-const failures=new WeakMap<LearnerDatabase,Set<number>>();
 async function active(db:LearnerDatabase,level:number){
-  return await db.prepare("SELECT id,status FROM milestone_tests WHERE level=$1 AND status IN ('ready','active')").get(level);
+  return db.prepare("SELECT id,status FROM milestone_tests WHERE level=$1 AND status IN ('ready','active')").get(level);
 }
-export async function generateTest(db:LearnerDatabase,level:number,generate=generateText){
-  if(!Number.isInteger(level)||level<1||level>6)throw new HttpError(400,'Choose an HSK level from 1 to 6.');
-  const progress=await milestoneProgress(db);
-  if(level>progress.passed&&progress.milestone!==level)throw new HttpError(409,'Complete the milestone requirements first.');
-  const current=await active(db,level);
-  if(current)return String(current.id);
-  const pending=jobs.get(db)??new Map<number,PreparationJob>();
-  jobs.set(db,pending);
-  const running=pending.get(level);
-  if(running)return running.work;
-  const failed=failures.get(db)??new Set<number>();
-  failures.set(db,failed);
-  failed.delete(level);
-  const work=generateSections(level,generate,completed=>{job.completed=completed;}).then(async sections=>{
-    await db.prepare("INSERT INTO milestone_tests(id,level,status,sections) VALUES($1,$2,'ready',$3) ON CONFLICT DO NOTHING").run(randomUUID(),level,JSON.stringify(sections));
-    return String((await active(db,level))!.id);
-  }).catch(error=>{failed.add(level);throw error;}).finally(()=>pending.delete(level));
-  const job:PreparationJob={completed:0,work};
-  pending.set(level,job);
-  return work;
-}
-export async function prepareMilestones(db:LearnerDatabase,generate=generateText){
-  const progress=await milestoneProgress(db);
-  const levels=Array.from({length:progress.passed},(_,i)=>i+1);
-  if(progress.milestone)levels.push(progress.milestone);
-  for(const level of levels){
-    if(!await active(db,level)&&!jobs.get(db)?.has(level)&&!failures.get(db)?.has(level))void generateTest(db,level,generate).catch(()=>{});
-  }
+export function generateTest(db:LearnerDatabase,level:number){
+  return db.transaction(async()=>{
+    const progress=await milestoneProgress(db);
+    if(level>progress.passed&&progress.milestone!==level)throw new HttpError(409,'Complete the milestone requirements first.');
+    const current=await active(db,level);
+    if(current)return String(current.id);
+    const candidates=await eligibleChapters(db,level,true);
+    if(!covered(candidates))throw new HttpError(409,'Waiting for more milestone reading material.');
+    const sections:Section[]=[];
+    const practice=planMilestoneWordPractice(level);
+    for(const kind of passageKinds){
+      const [selected]=candidates.splice(candidates.findIndex(c=>c.kind===kind),1);
+      const story:Story=JSON.parse(selected.content!);
+      const chapter=story.chapters[selected.chapter];
+      const questions=chapter.questions!.filter(q=>!q.reviewRound);
+      const display=(part:QuizText)=>readingLine(dictionaryTokens(story,part.zh,part.words));
+      sections.push({title:chapter.title,kind:kind[0].toUpperCase()+kind.slice(1),lines:chapter.paragraphs.map(readingLine),
+        names:chapter.names,speakers:chapter.speakers,sections:chapter.sections,
+        questions:[draw(questions),draw(questions)].map(q=>({prompt:display(q.prompt),choices:q.choices.map(display),correct:q.correct})),exercises:[]});
+      sections.push({title:'Word practice',kind:'Practice',lines:[],questions:[],exercises:practice()});
+    }
+    const id=randomUUID();
+    await db.prepare("INSERT INTO milestone_tests(id,level,status,sections) VALUES($1,$2,'ready',$3)").run(id,level,JSON.stringify(sections));
+    return id;
+  });
 }
 export async function preparation(db:LearnerDatabase,level:number){
-  const job=jobs.get(db)?.get(level);
-  return {completed:job?.completed??0,total:passageKinds.length,attempt:await active(db,level),failed:failures.get(db)?.has(level)??false};
+  const attempt=await active(db,level);
+  return {attempt,available:!!attempt||covered(await eligibleChapters(db,level))};
 }
 async function load(db:LearnerDatabase,id:string){
   const row=await db.prepare('SELECT * FROM milestone_tests WHERE id=$1').get(id);

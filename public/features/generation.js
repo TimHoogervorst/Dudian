@@ -33,7 +33,7 @@ export function setup(ui) {
         const card=el('li',null,'focus-card');
         card.dataset.wordCard=item.text;
         const hanzi=el('strong',item.text);hanzi.lang='zh-Hans';
-        card.append(focusState(item.color),hanzi,el('span',item.pinyin),el('span',item.meaning,'focus-meaning'));
+        card.append(focusState(item.color),hanzi,el('span',item.pinyin),el('span',(item.generalMeaning?'General meaning · ':'')+(item.meaning??''),'focus-meaning'));
         if(item.example && item.example!==item.text)card.append(el('small','In '+item.example));
         list.append(card);
       }

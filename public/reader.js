@@ -2,26 +2,13 @@ import {ui,el,link,api} from './ui.js';
 import {trackParagraph} from './paragraph-scroll.js';
 import {reviewPage} from './review-page.js';
 import {readerLayout,reviewHref} from './reader-layout.js';
-function translationToggle(saved,load,signal){
+function translationToggle(english){
+  if(!english)return document.createDocumentFragment();
   const details=el('details',null,'paragraph-translation');
   details.lang='en';
   const toggle=el('summary','Show translation');
-  const content=el('div');
-  content.setAttribute('role','status');
-  details.append(toggle,content);
-  let translation=saved,loading=false;
-  details.ontoggle=async()=>{
-    toggle.textContent=details.open?'Hide translation':'Show translation';
-    if(!details.open||loading)return;
-    if(translation){content.textContent=translation;return;}
-    loading=true;content.textContent='Translating...';
-    try{
-      translation=(await load()).translation;
-      content.textContent=translation;
-    }catch(error){
-      if(!signal.aborted)content.textContent=error.message+' Close and reopen to retry.';
-    }finally{loading=false;}
-  };
+  details.append(toggle,el('div',english));
+  details.ontoggle=()=>{toggle.textContent=details.open?'Hide translation':'Show translation';};
   return details;
 }
 
@@ -56,8 +43,7 @@ export async function reader({root,parts,signal,onLeave}) {
   const baby=story.format?.stage==='Baby book';
   const {article,paragraphs,unit}=frame.chapter(chapter,{
     label:'Chapter '+(position.chapter+1)+' of '+story.chapters.length,baby,signal,
-    translation:index=>translationToggle(chapter.translations?.[index],()=>api(endpoint+'/translation',
-      {chapter:position.chapter,paragraph:index},signal),signal)
+    translation:index=>translationToggle(chapter.translations?.[index])
   });
   const controls=el('div',null,'reader-controls');
   const cursor=el('div',null,'paragraph-nav');

@@ -48,14 +48,15 @@ export function setup(ui) {
       mark.append(icon('flag'));
       mark.disabled=isMarked;mark.onclick=()=>{mark.disabled=true;write(word,'difficulty').catch(()=>{mark.disabled=false;});};
       const entryKind=Array.from(meaning.text).length===1?'character':'word';
-      const entry=link('','#/library/'+entryKind+'/entry/'+encodeURIComponent(meaning.text)+'/'+meaning.sense);
+      const entry=link('','#/library/'+entryKind+'/entry/'+encodeURIComponent(meaning.text)+(meaning.sense?'/'+meaning.sense:''));
       entry.title='View '+entryKind+' in Dictionary';
       entry.setAttribute('aria-label',entry.title);
       entry.append(icon('books'));
       const actions=el('div',null,'dictionary-actions');
       actions.append(mark,entry);
-      if(meaning.cast)actions.replaceChildren(link('Meet 包包','#/cast','text-link'));
-      definition.replaceChildren(form,el('p',meaning.pinyin,'dictionary-reading'),el('p',meaning.meaning,'dictionary-meaning'),actions);
+      if(meaning.cast==='person')actions.replaceChildren();
+      if(meaning.cast==='baobao')actions.replaceChildren(link('Meet 包包','#/cast','text-link'));
+      definition.replaceChildren(form,el('p',meaning.pinyin,'dictionary-reading'),el('p',(meaning.generalMeaning?'General meaning · ':'')+meaning.meaning,'dictionary-meaning'),actions);
       aside.classList.add('has-word');
       const dismiss=el('button','×','dictionary-close');
       dismiss.setAttribute('aria-label','Close dictionary');

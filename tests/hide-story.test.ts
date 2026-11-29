@@ -9,7 +9,7 @@ import { history,openStory } from '../src/history.ts';
 import { recordedStrengths } from '../src/strength.ts';
 import { latestGeneration } from '../src/generation-job.ts';
 
-test('hiding finished and in-progress stories preserves learning and removes dashboard suggestions',async t=>{
+test('previously hidden stories reappear with progress and the reader cannot hide or translate them',async t=>{
   const store=await testStore();
   const server=await createApp(store.db.pool);
   server.listen(0,'127.0.0.1');await once(server,'listening');
@@ -20,12 +20,13 @@ test('hiding finished and in-progress stories preserves learning and removes das
   await finishChapter(store,'tea-shop',0);await finishChapter(store,'tea-shop',1);
   const before=await recordedStrengths(store.db);
   await store.db.prepare("INSERT INTO generation_job(id,stage,\"storyId\") VALUES(1,'ready','reading')").run();
-  for(const id of ['tea-shop','reading','reading']){
-    assert.equal((await store.fetch(base+'/api/stories/'+id+'/hide',{method:'POST'})).status,200);
+  await store.db.prepare("INSERT INTO hidden_stories(story_id) VALUES ('reading'),('tea-shop')").run();
+  for(const action of ['hide','delete','translation']){
+    assert.equal((await store.fetch(base+'/api/stories/reading/'+action,{method:'POST'})).status,404);
   }
-  assert.deepEqual(await history(store),{current:null,stories:[]});
-  assert.equal(await latestGeneration(store),null);
-  assert.deepEqual(await store.stories(),[]);
+  assert.equal((await history(store)).stories.length,2);
+  assert.equal((await latestGeneration(store)).storyId,'reading');
+  assert.equal((await store.stories()).length,2);
   assert.deepEqual(await recordedStrengths(store.db),before);
   assert.equal((await completionFor(store,'tea-shop')).finished,true);
   assert.deepEqual(await store.position('reading'),{chapter:1,paragraph:1});

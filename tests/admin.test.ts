@@ -19,7 +19,7 @@ test('population counts, score denominators and personal catalog coverage',async
   }
   await testStore(pool);
   await first.saveStory({id:'sample',title:'You',difficulty:'easy',targetBand:1,preview:{characters:[{text:'你'}],review:[]},chapters:[]});
-  await first.db.prepare("INSERT INTO hidden_stories(story_id) VALUES('sample')").run();
+  await first.db.prepare("INSERT INTO story_completions(story_id,at) VALUES('sample',0)").run();
   const result=await insights(pool,now);
   assert.equal(result.all.count,3);assert.equal(result.active.count,2);assert.equal(result.active.levels[0],2);
   const char=result.characters.find(c=>c.text==='你')!;
@@ -67,6 +67,8 @@ test('private manual generation publishes the verified focus and preserves reade
   assert.deepEqual(published.focus.map(item=>item.text),['你']);
   const story=await store.story(job.story_id);
   assert.deepEqual(story.preview?.characters.map(c=>c.text),['你']);
+  assert.deepEqual(story.preview?.wordReview?.map(item=>item.text),['你']);
+  assert.equal(story.chapters[0].questions?.find(q=>q.reviewRound===1)?.word,'你');
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM catalog_jobs')).rows[0].n,1);
   failWriting=true;
   const failedId=randomUUID();
@@ -79,6 +81,21 @@ test('private manual generation publishes the verified focus and preserves reade
   assert.deepEqual((await pool.query('SELECT stage,story_id FROM catalog_jobs WHERE id=$1',[failedId])).rows[0],{stage:'failed',story_id:null});
   assert.equal((await store.stories()).length,2);
   assert.throws(()=>catalogPlan({...request,band:0}));
+  const list=await fetch(base(admin)+'/api/stories',{headers:{Authorization:'Bearer '+token}});
+  assert.ok((await list.json()).some((item:any)=>item.id===story.id && item.format.type==='book'));
+  const manage='/api/stories/'+story.id;
+  assert.equal((await post(manage+'/delete',{})).status,401);
+  await store.db.prepare('INSERT INTO quiz_attempts(story_id,chapter,question,choice) VALUES($1,0,0,1)').run(story.id);
+  const practice=await post(manage+'/regenerate-practice',{},token);
+  assert.equal(practice.status,200);
+  assert.deepEqual((await practice.json()).focus,['你']);
+  const refreshed=await store.story(story.id);
+  assert.deepEqual(refreshed.chapters[0].paragraphs,story.chapters[0].paragraphs);
+  assert.deepEqual(refreshed.chapters[0].questions![0],story.chapters[0].questions![0]);
+  assert.equal((await store.db.prepare('SELECT choice FROM quiz_attempts WHERE story_id=$1').get(story.id))?.choice,1);
+  assert.equal((await post(manage+'/delete',{},token)).status,200);
+  assert.equal((await pool.query('SELECT stage FROM catalog_jobs WHERE id=$1',[request.id])).rows[0].stage,'deleted');
+  assert.equal((await store.stories()).length,1);
   await post('/api/logout',{},token);
   assert.equal((await fetch(base(admin)+'/api/users',{headers:{Authorization:'Bearer '+token}})).status,401);
 });
@@ -89,12 +106,54 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   // Restore the earlier schema shape inside this test's disposable schema.
   await pool.query('DROP TABLE catalog_jobs');
   await pool.query('ALTER TABLE score_tracking DROP COLUMN last_milestone_practice');
-  await pool.query('DELETE FROM dudian_schema_versions WHERE version=2');
+  await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,2);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,5);
   const result=await insights(pool);
   assert.equal(result.all.count,1);
   assert.equal(result.characters.find(c=>c.text==='你')?.average,4);
   assert.ok(result.stories.some(s=>s.id==='tea-shop'));
   assert.equal((await pool.query('SELECT id FROM catalog_jobs')).rowCount,0);
+});
+
+test('retrying a failed catalog job resumes its saved draft and publishes once',async t=>{
+  const store=await testStore(),pool=store.db.pool;
+  await pool.query('UPDATE art_settings SET enabled=0');
+  let failQuestions=true,drafts=0;
+  const sentence=['我:1','是:1','包包:1','。'];
+  const chapter={title:'Hello',paragraphs:[[sentence]],translations:['I am Baobao.']};
+  const bilingual=(zh:string,en:string)=>({zh:[zh],en});
+  const admin=await createAdmin(pool,'operator','test-password',async prompt=>{
+    if(prompt.startsWith('Write a chapter comprehension')){
+      if(failQuestions)throw Error('Provider interruption');
+      return JSON.stringify({questions:[{prompt:bilingual('我','Who?'),choices:[
+        bilingual('我','Me'),bilingual('你','You'),bilingual('是','Yes')],correct:0,paragraph:0,token:0,word:'我',characters:['我']}]});
+    }
+    drafts++;
+    return JSON.stringify({title:'Hello',teaser:sentence,chapters:[chapter]});
+  });
+  admin.listen(0,'127.0.0.1');await once(admin,'listening');t.after(()=>admin.close());
+  const base='http://127.0.0.1:'+(admin.address() as {port:number}).port;
+  const post=(path:string,input:unknown,token='')=>fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(input)});
+  const {token}=await (await post('/api/login',{username:'operator',password:'test-password'})).json();
+  const id=randomUUID();
+  async function waitFor(stage:string){
+    for(let i=0;i<100;i++){
+      const {rows}=await pool.query('SELECT stage,checkpoint,story_id FROM catalog_jobs WHERE id=$1',[id]);
+      if(rows[0]?.stage===stage)return rows[0];
+      await delay(100);
+    }
+    assert.fail('Job did not reach '+stage);
+  }
+  assert.equal((await post('/api/jobs',{id,characters:['我'],storyLevel:0,type:'book',difficulty:'easy',chapterCount:1},token)).status,202);
+  assert.deepEqual((await waitFor('failed')).checkpoint.candidate.chapters,[chapter]);
+  failQuestions=false;
+  const retry='/api/jobs/'+id+'/retry';
+  const responses=await Promise.all([post(retry,{},token),post(retry,{},token)]);
+  assert.deepEqual(responses.map(r=>r.status).sort(),[202,409]);
+  const published=await waitFor('published');
+  assert.ok(published.story_id);
+  assert.equal(published.checkpoint,null);
+  assert.equal(drafts,1);
+  assert.equal((await store.stories()).length,2);
 });

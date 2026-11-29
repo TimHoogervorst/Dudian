@@ -6,6 +6,7 @@ import type { StoryPlan } from './story-plan.ts';
 
 const starter = '我是你好吗';
 export interface PracticeCharacters {
+  extra?:string;
   passed:number;
   familiar:string;
   available:string;

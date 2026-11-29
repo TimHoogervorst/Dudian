@@ -5,14 +5,15 @@ export function focusDeck(){
     return candidates.find(text=>!showing.has(text)&&!used.has(text))
       ??candidates.find(text=>!showing.has(text));
   }
-  function fill(key,ranked,limit){
+  function fill(key,ranked,limit,selectionSize=texts=>texts.length){
     if(key!==audienceKey){cards=[];used=new Set();audienceKey=key;}
     candidates=ranked;
     cards.length=Math.min(cards.length,limit);
     while(cards.length<limit){
       const text=next();
       if(!text)break;
-      cards.push({text,selected:true});used.add(text);
+      const selected=cards.filter(card=>card.selected).map(card=>card.text);
+      cards.push({text,selected:selectionSize([...selected,text])<=limit});used.add(text);
     }
     return cards;
   }

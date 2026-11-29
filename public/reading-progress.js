@@ -23,7 +23,7 @@ export function readingProgress(level,projected,state={}){
   panel.append(heading,track);
   if(state.milestone){
     const note=el('div',null,'hsk-milestone milestone-link');
-    note.append(el('span','HSK '+state.milestone+' milestone reached'),link('Take test →','#/progression/'+state.milestone));
+    note.append(el('span','HSK '+state.milestone+' milestone reached'),link('View milestone →','#/progression/'+state.milestone));
     panel.append(note);
   }else{
     panel.append(labels);

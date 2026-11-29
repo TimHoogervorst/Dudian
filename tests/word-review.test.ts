@@ -2,11 +2,53 @@ import { testStore } from './postgres-fixture.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPlan } from '../src/story-plan.ts';
-import { reviewBoundaries,planWordReviews,wordReviewCards } from '../src/word-review.ts';
+import { catalogWordReviews,reviewBoundaries,planWordReviews,wordReviewCards } from '../src/word-review.ts';
+import { catalogPlan } from '../src/admin/jobs.ts';
 import { catalog } from '../src/catalog.ts';
 import { chapterCheck,updateCheck,readerChapters } from '../src/chapter-check.ts';
 import { storySummary } from '../src/story-summary.ts';
 import { setStrength,strengthFor } from '../src/strength.ts';
+import {sublevels} from '../src/story-levels.ts';
+import {deleteCatalogStory,regeneratePractice} from '../src/admin/stories.ts';
+
+test('catalog reviews cover distinct focus characters, exact sublevel and wider band before background words',()=>{
+  const at=(n:number)=>[...sublevels].find(([,level])=>level===n)![0];
+  const words=['爸爸',at(1.0),at(1.1),'送','送给','考试'];
+  const chapters=[{title:'A gift',paragraphs:[words.map(text=>({text,entry:text,meaning:text}))]}];
+  const [round]=catalogWordReviews({difficulty:'medium',chapterCount:1,newCharacters:['送','试'],storyLevel:1.1},chapters);
+  assert.deepEqual(new Set(round.words.slice(0,2)),new Set(['考试','送给']));
+  assert.deepEqual(round.words.slice(2),['送',at(1.1),at(1.0)]);
+});
+
+test('regeneration updates saved practice and coverage, rejects stale answers and deletion survives a signup',async()=>{
+  const store=await testStore(),pool=store.db.pool;
+  const id='tea-shop';
+  const original=await store.story(id);
+  const {cards,focus}=await regeneratePractice(pool,id);
+  assert.equal(cards,2);assert.ok(focus.length);
+  const story=await store.story(id);
+  assert.equal(story.title,original.title);
+  assert.equal(story.chapters.length,original.chapters.length);
+  const question=story.chapters[1].questions![0];
+  const answer={action:'answer',question:0,choice:question.correct};
+  await assert.rejects(updateCheck(store,id,1,answer),/changed/);
+  await updateCheck(store,id,1,{...answer,reviewVersion:story.reviewVersion});
+  await regeneratePractice(pool,id);
+  assert.equal((await chapterCheck(store,id,1)).questions[0].choice,null);
+  await deleteCatalogStory(pool,id);
+  await testStore(pool);
+  assert.equal((await pool.query('SELECT id FROM stories WHERE id=$1',[id])).rowCount,0);
+});
+
+test('catalog rounds use verified vocabulary available at each chapter break',()=>{
+  const plan=catalogPlan({storyLevel:6,difficulty:'easy',type:'book',chapterCount:4,characters:['天']});
+  const chapters=[['我','今天'],['明天'],['下雨'],['天气']].map(words=>({
+    title:'Weather',paragraphs:[words.map(text=>({text,entry:text,meaning:catalog.studySense(text)!.meaning}))]
+  }));
+  assert.deepEqual(catalogWordReviews(plan,chapters),[
+    {chapter:1,words:['今天','明天']},{chapter:3,words:['天气','下雨']}
+  ]);
+});
 
 test('reader highlights follow Library status for words and their individual characters',async t=>{
   const store=await testStore();
