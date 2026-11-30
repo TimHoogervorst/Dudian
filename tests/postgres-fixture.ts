@@ -46,3 +46,9 @@ export async function testStore(pool?:Pool) {
   };
   return Object.assign(store,{fetch:authenticatedFetch});
 }
+
+export async function publishRequiredLevels(pool:Pool){
+  await pool.query(`INSERT INTO stories(id,title,content,created_at)
+    SELECT 'fixture-'||step,title,content||jsonb_build_object('id','fixture-'||step,'storyLevel',step/2.0),created_at
+    FROM stories CROSS JOIN generate_series(1,12) AS step WHERE id='tea-shop'`);
+}

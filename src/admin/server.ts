@@ -12,7 +12,7 @@ import {provider} from './provider.ts';
 import {catalogArt as art} from './art.ts';
 import {deleteCatalogStory,regeneratePractice,fillTranslations} from './stories.ts';
 import {insights,listCatalogStories} from './insights.ts';
-import {catalogWorker,enqueue} from './jobs.ts';
+import {catalogWorker,enqueue,fillCatalog,startupStatus} from './jobs.ts';
 import type {CandidateWriter} from '../story-generation.ts';
 
 const assets=new Map([
@@ -74,6 +74,21 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
         json(result.status,await result.json());return;
       }
       if(req.method==='POST' && url.pathname==='/api/jobs'){json(202,await enqueue(pool,await body(req)));return;}
+      if(url.pathname==='/api/generation-settings'){
+        if(req.method==='GET'){
+          json(200,(await pool.query('SELECT concurrency FROM catalog_generation_settings WHERE id=1')).rows[0]);return;
+        }
+        if(req.method==='POST'){
+          const concurrency=(await body(req))?.concurrency;
+          if(!Number.isInteger(concurrency)||concurrency<1||concurrency>12)
+            throw new HttpError(400,'Choose a whole number from 1 to 12.');
+          json(200,(await pool.query('UPDATE catalog_generation_settings SET concurrency=$1 WHERE id=1 RETURNING concurrency',[concurrency])).rows[0]);return;
+        }
+      }
+      if(url.pathname==='/api/catalog-readiness'){
+        if(req.method==='GET'){json(200,await startupStatus(pool));return;}
+        if(req.method==='POST'){json(202,await fillCatalog(pool));return;}
+      }
       const retry=/^\/api\/jobs\/([a-f0-9-]{36})\/retry$/.exec(url.pathname);
       if(req.method==='POST' && retry){
         const result=await pool.query("UPDATE catalog_jobs SET stage='queued',error=NULL WHERE id=$1 AND stage='failed' RETURNING id",[retry[1]]);

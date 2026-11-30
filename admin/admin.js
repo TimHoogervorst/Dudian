@@ -175,7 +175,7 @@ async function storyList(version){
     const format=s.format?.stage??(s.format?.type==='article'?[...new Set(s.format.documents)].join(', '):
       s.format?.type==='dialogue'?'Dialogue':'Book');
     details.append(link(s.title,'story/'+id),el('small',[s.band&&s.band<=6?'HSK '+s.band:'Unclassified',
-      s.storyLevel===undefined?'':'Level '+s.storyLevel.toFixed(1),format].filter(Boolean).join(' · ')));
+      s.storyLevel==null?'':'Level '+s.storyLevel.toFixed(1),format].filter(Boolean).join(' · ')));
     const actions=el('div',undefined,'story-tools');
     async function change(deleting){
       const message=deleting?'Delete “'+s.title+'” for all readers? This removes the story and its reading records.':
@@ -200,6 +200,9 @@ async function storyList(version){
   },list,12);
 }
 async function generateStories(version){
+  const banner=el('section',undefined,'sheet');
+  banner.setAttribute('aria-label','Reader setup');
+  main.append(banner);
   const top=data.suggestions[0];
   const form=el('form',undefined,'story-options catalog-builder');
   const deck=focusDeck();
@@ -340,8 +343,38 @@ async function generateStories(version){
     browse(chars,c=>{const row=el('div',undefined,'row');row.append(link(c.text,'characters/'+encodeURIComponent(c.text)),el('span',c.pinyin),el('small',(counts.get(c.text)??0)+' focus stories'));return row;},coverage,12);
   }
   filter.onchange=audience.onchange=task.onchange=coverageTable;coverageTable();
+  let lastStatus='';
+  function showReadiness(status){
+    const snapshot=JSON.stringify(status);
+    if(snapshot===lastStatus)return;
+    lastStatus=snapshot;
+    const count=status.total-status.missing.length;
+    const progress=el('progress');progress.max=status.total;progress.value=count;
+    progress.setAttribute('aria-label','Ready story levels');
+    banner.replaceChildren(el('h2',count+' of '+status.total+' levels ready'),progress);
+    if(!status.ready){
+      const active=status.pending.filter(job=>job.stage!=='failed');
+      const failed=status.pending.filter(job=>job.stage==='failed');
+      const action=button('Generate missing stories',async()=>{
+        action.disabled=true;
+        try{await api('catalog-readiness',{});lastStatus='';await jobs();}catch(error){action.disabled=false;throw error;}
+      },'primary');
+      action.disabled=status.missing.length===active.length;
+      banner.append(el('p','Missing levels: '+status.missing.map(level=>level.toFixed(1)).join(', ')));
+      if(active.length)banner.append(el('p','Queued or generating: '+active.map(job=>job.level.toFixed(1)).join(', ')));
+      if(failed.length)banner.append(el('p','Ready to retry: '+failed.map(job=>job.level.toFixed(1)).join(', ')));
+      banner.append(action);
+    }
+  }
+  function pollJobs(delay){
+    clearTimeout(timer);
+    timer=setTimeout(()=>jobs().catch(error=>{
+      if(version===revision){report(error);pollJobs(10000);}
+    }),delay);
+  }
   async function jobs(){
-    const rows=await api('jobs');if(version!==revision)return;
+    const [rows,status]=await Promise.all([api('jobs'),api('catalog-readiness')]);if(version!==revision)return;
+    showReadiness(status);
     jobList.replaceChildren();
     if(!rows.length)jobList.append(el('p','No catalog generation requests yet.','empty'));
     for(const j of rows){
@@ -355,8 +388,9 @@ async function generateStories(version){
       data=null;await render();return;
     }
     clearTimeout(timer);
-    if(rows.some(j=>!['published','failed','deleted'].includes(j.stage)))timer=setTimeout(()=>jobs().catch(report),1500);
+    if(status.pending.some(job=>job.stage!=='failed')||rows.some(j=>!['published','failed','deleted'].includes(j.stage)))pollJobs(1500);
     else if(jobList.dataset.waiting){data=null;await render();}
+    else pollJobs(10000);
     jobList.dataset.waiting=rows.some(j=>!['published','failed','deleted'].includes(j.stage))?'yes':'';
   }
   formAction(form,async()=>{await api('jobs',{id:requestId,characters:deck.selected(),storyLevel:profile().level,difficulty:difficulty(),type:form.elements.namedItem('type').value,chapterCount:Number(chapters.value),subject:form.elements.namedItem('subject').value});requestId=crypto.randomUUID();await jobs();});
@@ -421,6 +455,15 @@ async function render(){
       }
       for(const c of s.chapters){main.append(el('h2',c.title));for(const p of c.paragraphs)main.append(el('p',p.map(t=>t.text).join('')));}
     }else if(page==='settings'){
+      const generation=await api('generation-settings');if(version!==revision)return;
+      const queueForm=el('form'),limit=input('number',generation.concurrency);
+      limit.min='1';limit.max='12';limit.step='1';limit.required=true;
+      queueForm.append(field('Maximum simultaneous stories (1–12)',limit),submit('Save generation setting'));
+      main.append(el('h2','Story generation'),el('p','Applies to startup and manually queued stories. Stories already running can finish.'),queueForm);
+      formAction(queueForm,async()=>{
+        await api('generation-settings',{concurrency:limit.valueAsNumber});
+        notice.textContent='Generation setting saved.';
+      });
       const registration=await api('registration');if(version!==revision)return;
       const signup=el('form'),allow=input('checkbox');allow.checked=registration.enabled;
       signup.append(field('Allow self-service registration',allow),submit('Save registration setting'));

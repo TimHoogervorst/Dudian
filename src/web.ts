@@ -27,9 +27,9 @@ export function createWeb(upstream:string){
       if(path.includes('\\') || path.includes('//') || path.split('/').some(segment=>segment==='.'||segment==='..')){
         res.writeHead(404);res.end();return;
       }
-      const asset=async()=>{
+      const asset=async(waiting=false)=>{
         const artwork=path==='/art/tea-shop.png'?'Street Talk reading week dashboard-2.png':path==='/art/dudian-logo.png'?'dudian-logo.png':null;
-        const page=path==='/'?'/index.html':path==='/login'?'/login.html':path==='/setup'?'/setup.html':path;
+        const page=waiting?'/catalog-setup.html':path==='/'?'/index.html':path==='/login'?'/login.html':path==='/setup'?'/setup.html':path;
         const file=artwork?resolve(root,'docs',artwork):resolve(assets,'.'+page);
         if((!artwork&&!file.startsWith(assets+sep)) || !(await stat(file).catch(()=>null))?.isFile()){
           res.writeHead(404);res.end();return;
@@ -50,6 +50,9 @@ export function createWeb(upstream:string){
         const value=req.headers[name];if(typeof value==='string')headers[name]=value;
       }
       const proxy=forward(backend,{method:req.method,path:url.pathname+url.search,headers},up=>{
+        if(protectedPages.has(path)&&up.headers['x-catalog-setup']==='required'){
+          up.resume();res.setHeader('Cache-Control','no-store');void asset(true).catch(unavailable);return;
+        }
         if(protectedPages.has(path)&&up.statusCode===204){
           up.resume();res.setHeader('Cache-Control','no-store');void asset().catch(unavailable);return;
         }

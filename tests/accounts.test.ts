@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { testPool } from './postgres-fixture.ts';
+import { publishRequiredLevels,testPool } from './postgres-fixture.ts';
 import { createApp } from '../src/server.ts';
 
 test('accounts keep separate bookmarks and can resume on a second browser',async t=>{
   const pool=await testPool();
+  await publishRequiredLevels(pool);
   const server=await createApp(pool);
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));

@@ -104,7 +104,7 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   const store=await testStore(),pool=store.db.pool;
   await store.db.prepare("INSERT INTO reading_strength(kind,text,score) VALUES('character','你',4)").run();
   // Restore the earlier schema shape inside this test's disposable schema.
-  await pool.query('DROP TABLE reader_registration, password_setup, practice_showings');
+  await pool.query('DROP TABLE reader_registration, password_setup, practice_showings, catalog_generation_settings');
   await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar_earned, DROP COLUMN avatar_seen, DROP COLUMN avatar_cursor');
   await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar, DROP COLUMN appearance');
   await pool.query('ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job');
@@ -121,13 +121,61 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   await pool.query('ALTER TABLE score_tracking DROP COLUMN last_milestone_practice');
   await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,13);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,14);
   assert.equal((await store.story('tea-shop')).storyLevel,0.8);
   const result=await insights(pool);
   assert.equal(result.all.count,1);
   assert.equal(result.characters.find(c=>c.text==='你')?.average,4);
   assert.ok(result.stories.some(s=>s.id==='tea-shop'));
   assert.equal((await pool.query('SELECT id FROM catalog_jobs')).rowCount,0);
+});
+
+test('admin concurrency changes take effect while catalog stories are running',async t=>{
+  const {db:{pool}}=await testStore();
+  const releases:Array<()=>void>=[];
+  let closing=false;
+  const admin=await createAdmin(pool,'operator','test-password',async()=>{
+    if(!closing)await new Promise<void>(resolve=>releases.push(resolve));
+    throw Error('Test writer finished');
+  });
+  admin.listen(0,'127.0.0.1');await once(admin,'listening');
+  t.after(async()=>{
+    closing=true;
+    for(const release of releases)release();
+    await new Promise<void>(resolve=>admin.close(()=>resolve()));
+  });
+  const base='http://127.0.0.1:'+(admin.address() as {port:number}).port;
+  const post=(path:string,input:unknown,token='')=>fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(input)});
+  const settings='/api/generation-settings';
+  assert.equal((await post(settings,{concurrency:2})).status,401);
+  const {token}=await (await post('/api/login',{username:'operator',password:'test-password'})).json();
+  const getLimit=async()=>(await (await fetch(base+settings,{headers:{Authorization:'Bearer '+token}})).json()).concurrency;
+  assert.equal(await getLimit(),1);
+  for(const concurrency of [0,13,1.5,'2'])assert.equal((await post(settings,{concurrency},token)).status,400);
+  for(let i=0;i<4;i++){
+    const result=await post('/api/jobs',{id:randomUUID(),character:'好',band:1,difficulty:'easy',chapterCount:1,type:'book'},token);
+    assert.equal(result.status,202);
+  }
+  async function waitForStarts(count:number){
+    for(let i=0;i<150 && releases.length<count;i++)await delay(100);
+    assert.equal(releases.length,count);
+  }
+  await waitForStarts(1);
+  assert.equal((await post(settings,{concurrency:3},token)).status,200);
+  assert.equal(await getLimit(),3);
+  await waitForStarts(3);
+  assert.equal((await post(settings,{concurrency:1},token)).status,200);
+  releases[0]();releases[1]();
+  await delay(1200);
+  assert.equal(releases.length,3);
+  releases[2]();
+  await waitForStarts(4);
+  releases[3]();
+  for(let i=0;i<100;i++){
+    if((await pool.query("SELECT id FROM catalog_jobs WHERE stage='failed'")).rowCount===4)return;
+    await delay(100);
+  }
+  assert.fail('Every claimed job should finish independently.');
 });
 
 test('retrying a failed catalog job resumes its saved draft and publishes once',async t=>{

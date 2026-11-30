@@ -18,7 +18,11 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Open [Dudian](http://localhost:3000) and create an account with a username and password. Sign in with the same account on another device to resume reading. All learners share the story catalog. Bookmarks, word strength, practice sessions, and reading history belong to each account. The private admin center handles catalog generation.
+On a fresh installation, sign in to the admin center, connect the AI provider in **Settings**, then choose **Generate → Generate missing stories**. The progress bar counts published levels. The reader opens automatically once a story is available at each half-level from 0.5 through 6.0. Use the same action to retry failed levels or fill a gap after deleting a story.
+
+Under **Settings → Story generation**, choose how many catalog stories can run at once (1–12, default 1). Raising the limit lets queued stories start on the next worker check. Lowering it lets active stories finish before the queue uses the smaller limit.
+
+Open [Dudian](http://localhost:3000) and create an account with a username and password. Sign in with the same account on another device to resume reading. All learners share the story catalog. Bookmarks, word strength, practice sessions, and reading history belong to each account.
 
 Open [Admin center](http://127.0.0.1:3001) and sign in with `ADMIN_USERNAME` (default `admin`) and `ADMIN_PASSWORD`. The admin service requires a password to start. For remote access, forward the admin and provider sign-in ports on your workstation:
 

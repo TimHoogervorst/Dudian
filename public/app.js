@@ -73,6 +73,10 @@ async function render() {
   positionNavPill();
   try {
     await session.ready;
+    if(!(await api('/api/catalog-readiness',undefined,session.signal)).ready){
+      if(!session.signal.aborted)location.reload();
+      return;
+    }
     if(session.signal.aborted)return;
     const draw=ui.routes.get(name)??(Object.hasOwn(pages,name)?pages[name]:null);
     if(!draw)throw Error('Page not found.');

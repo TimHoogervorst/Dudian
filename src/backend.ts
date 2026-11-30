@@ -8,6 +8,7 @@ import { join,resolve } from 'node:path';
 import { fileURLToPath,pathToFileURL } from 'node:url';
 import { ReadingStore,HttpError } from './store.ts';
 import { database } from './postgres/database.ts';
+import {catalogReadiness} from './catalog-readiness.ts';
 import { LearnerDatabase } from './postgres/learner-database.ts';
 import { authenticate,sessionAccount,setupAccount,manageAccount } from './postgres/session.ts';
 import type { Pool } from 'pg';
@@ -37,7 +38,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('*',(_request,stream,done)=>done(null,stream));
   const publicLimits=new Map(Object.entries({
-    'GET /api/session':120,'GET /api/reader-count':120,'GET /api/registration':120,
+    'GET /api/session':120,'GET /api/reader-count':120,'GET /api/registration':120,'GET /api/catalog-readiness':600,
     'POST /api/login':20,'POST /api/register':10,'POST /api/logout':60,
     'POST /api/setup-info':20,'POST /api/setup':10
   }));
@@ -90,6 +91,10 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
         return json(200,await manageAccount(pool,path.slice('/internal/admin/'.length),await body(req)));
       }
       if(operation==='GET /api/registration')return json(200,(await pool.query('SELECT enabled FROM reader_registration WHERE id=1')).rows[0]);
+      if(operation==='GET /api/catalog-readiness'){
+        const {ready}=await catalogReadiness(pool);
+        return json(200,{ready});
+      }
       if(operation==='POST /api/setup-info'){
         const account=await setupAccount(pool,(await body(req))?.token);
         return json(200,{username:account.username,signedInAs:(await sessionAccount(pool,req))?.username??null});
@@ -126,6 +131,10 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
       if (req.method!=='GET' && req.method!=='HEAD') return json(405,{error:'Method unavailable.'});
       const loginPage = path==='/login' || path==='/login.html';
       if (loginPage || path==='/' || path==='/index.html') {
+        if(!(await catalogReadiness(pool)).ready){
+          res.writeHead(409,{'X-Catalog-Setup':'required','Cache-Control':'no-store'});
+          return res.end();
+        }
         const account = await sessionAccount(pool,req);
         res.setHeader('Cache-Control','no-store');
         if ((loginPage && account) || (!loginPage && !account)) {

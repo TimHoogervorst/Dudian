@@ -60,6 +60,10 @@ A learner who has read or practiced in the past 30 days.
 
 The collection of stories available to all learners. Each story has a common text and character focus, and each learner has their own reading history with it.
 
+**Catalog readiness**
+
+The condition for opening the reader. The story catalog must contain at least one available story at each exact half-level from 0.5 through 6.0. Removing the last qualifying story at any required level closes the reader until every required level has a story again.
+
 **Story suggestion**
 
 A proposed character focus for a new catalog story, ranked by learner need and the practice material already available.

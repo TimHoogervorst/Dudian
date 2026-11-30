@@ -1,5 +1,8 @@
 import {untranslated} from '../paragraph-translation.ts';
-import type { Pool } from 'pg';
+import type { Pool,PoolClient } from 'pg';
+import {randomUUID,randomInt} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
+import {catalogReadiness} from '../catalog-readiness.ts';
 import {storySubjects} from '../practice-subjects.ts';
 import { catalog } from '../catalog.ts';
 import { generateReading,type CandidateWriter } from '../story-generation.ts';
@@ -46,57 +49,113 @@ export function catalogPlan(input:any):StoryPlan {
     characters:{available,extra:vocabulary?.extra,passed:level===6?6:band-1,beginner:storyLevel===0,familiar:''}};
 }
 
-export async function enqueue(pool:Pool,input:any){
+export async function enqueue(pool:Pool|PoolClient,input:any,startup=false){
   const plan=catalogPlan(input);
   if(typeof input.id!=='string'||!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(input.id))
     throw new HttpError(400,'A generation request ID is required.');
   const {character,band,difficulty,type,chapterCount}=input;
-  const request=JSON.stringify({...(plan.chapterPlan?{plannedCharacters:plan.catalogTargets}:{}),...(input.characters?{characters:input.characters}:{character}),...(plan.storyLevel===undefined?{band}:{storyLevel:plan.storyLevel}),difficulty,type,chapterCount,...(input.subject?{subject:input.subject}:{})});
+  const request=JSON.stringify({...(startup?{startup:true}:{}),...(plan.chapterPlan?{plannedCharacters:plan.catalogTargets}:{}),...(input.characters?{characters:input.characters}:{character}),...(plan.storyLevel===undefined?{band}:{storyLevel:plan.storyLevel}),difficulty,type,chapterCount,...(input.subject?{subject:input.subject}:{})});
   const result=await pool.query(`INSERT INTO catalog_jobs(id,request,checkpoint) VALUES($1,$2,$3)
     ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request WHERE (catalog_jobs.request-'plannedCharacters')=(excluded.request-'plannedCharacters') RETURNING id`,[input.id,request,plan.chapterPlan?JSON.stringify({plan}):null]);
   if(!result.rowCount)throw new HttpError(409,'This request ID belongs to another story.');
   return {id:input.id};
 }
 
+export function startupBook(storyLevel:number){
+  const candidates=Object.keys(focusExamples(storyLevel));
+  const characters:string[]=[];
+  const desired=randomInt(2,4);
+  const chapterCount=2,difficulty='medium';
+  while(candidates.length && characters.length<desired){
+    const index=randomInt(candidates.length);
+    const candidate=candidates[index];
+    candidates[index]=candidates[candidates.length-1];
+    candidates.pop();
+    const plan=planChapters(storyLevel,[...characters,candidate],chapterCount,2);
+    if(plan.focus.flat().length<=focusBudget(difficulty,chapterCount))characters.push(candidate);
+  }
+  if(characters.length<2)throw new HttpError(409,'Too few eligible focus characters at level '+storyLevel+'.');
+  return {id:randomUUID(),storyLevel,characters,type:'book',chapterCount,difficulty};
+}
+
+export async function startupStatus(db:Pool|PoolClient){
+  const status=await catalogReadiness(db);
+  const jobs=await db.query(`SELECT DISTINCT ON (request->'storyLevel') id,request->'storyLevel' AS level,stage
+    FROM catalog_jobs WHERE stage NOT IN ('published','deleted')
+      AND (stage<>'failed' OR request->'startup'='true'::jsonb)
+    ORDER BY request->'storyLevel',stage='failed',created_at DESC,id`);
+  const pending=jobs.rows.filter(j=>status.missing.includes(j.level));
+  return {...status,pending};
+}
+
+export async function fillCatalog(pool:Pool){
+  return transaction(pool,async db=>{
+    // Serialize the gap check with other submissions and job publication.
+    await db.query('LOCK TABLE catalog_jobs IN SHARE ROW EXCLUSIVE MODE');
+    const {missing,pending}=await startupStatus(db);
+    for(const level of missing){
+      const job=pending.find(j=>j.level===level);
+      if(!job)await enqueue(db,startupBook(level),true);
+      else if(job.stage==='failed')await db.query("UPDATE catalog_jobs SET stage='queued',error=NULL WHERE id=$1",[job.id]);
+    }
+    return startupStatus(db);
+  });
+}
+
+type ClaimedJob={id:string,request:unknown,checkpoint:{plan?:StoryPlan,candidate?:unknown}|null};
+
 export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter=generateText){
   let closed=false;
   let pending:Promise<void>|undefined;
+  async function runJob(job:ClaimedJob){
+    let progress=Promise.resolve();
+    try{
+      const plan:StoryPlan=job.checkpoint?.plan??catalogPlan(job.request);
+      if(plan.chapterPlan && !job.checkpoint)await pool.query('UPDATE catalog_jobs SET checkpoint=$1 WHERE id=$2',[JSON.stringify({plan}),job.id]);
+      const story=await generateReading(plan,write,undefined,stage=>{
+        progress=progress.then(async()=>{await pool.query('UPDATE catalog_jobs SET stage=$1 WHERE id=$2',[stage,job.id]);});
+        void progress.catch(()=>{});
+      },undefined,plan.chapterPlan?{candidate:job.checkpoint?.candidate,save:async(candidate,fallbacks)=>{
+        await pool.query('UPDATE catalog_jobs SET checkpoint=$1,fallbacks=$2 WHERE id=$3',[JSON.stringify({plan,candidate}),JSON.stringify(fallbacks),job.id]);
+      }}:undefined);
+      if(story.chapters.some(chapter=>untranslated(chapter).length))throw Error("Every paragraph needs an English translation before publication.");
+      await progress;
+      assignStoryLevel(story);
+      await transaction(pool,async db=>{
+        await db.query('INSERT INTO stories VALUES($1,$2,$3,$4)',[story.id,story.title,JSON.stringify(story),Date.now()]);
+        await db.query("UPDATE catalog_jobs SET stage='published',checkpoint=NULL,story_id=$1 WHERE id=$2",[story.id,job.id]);
+      });
+      if((await pool.query('SELECT enabled FROM art_settings WHERE id=1')).rows[0]?.enabled)
+        await queueArtwork(store,story.id);
+    }catch(error){
+      await progress.catch(()=>{});
+      await pool.query("UPDATE catalog_jobs SET stage='failed',error=$1 WHERE id=$2 AND stage<>'published'",[(error as Error).message,job.id]);
+    }
+  }
   async function drain(){
     const client=await pool.connect();
     let locked=false;
+    const running=new Set<Promise<void>>();
     try {
       locked=(await client.query('SELECT pg_try_advisory_lock(128014,4) AS locked')).rows[0].locked;
       if(!locked)return;
       await client.query("UPDATE catalog_jobs SET stage='failed',error='Generation was interrupted. Generate again to retry.' WHERE stage NOT IN ('queued','published','failed','deleted')");
       while(!closed){
-        const job=(await client.query(`UPDATE catalog_jobs SET stage='writing' WHERE id=(
-          SELECT id FROM catalog_jobs WHERE stage='queued' ORDER BY created_at,id LIMIT 1) RETURNING id,request,checkpoint`)).rows[0];
-        if(!job)break;
-        let progress=Promise.resolve();
-        try{
-          const plan:StoryPlan=job.checkpoint?.plan??catalogPlan(job.request);
-          if(plan.chapterPlan && !job.checkpoint)await client.query('UPDATE catalog_jobs SET checkpoint=$1 WHERE id=$2',[JSON.stringify({plan}),job.id]);
-          const story=await generateReading(plan,write,undefined,stage=>{
-            progress=progress.then(async()=>{await client.query('UPDATE catalog_jobs SET stage=$1 WHERE id=$2',[stage,job.id]);});
-            void progress.catch(()=>{});
-          },undefined,plan.chapterPlan?{candidate:job.checkpoint?.candidate,save:async(candidate,fallbacks)=>{
-            await client.query('UPDATE catalog_jobs SET checkpoint=$1,fallbacks=$2 WHERE id=$3',[JSON.stringify({plan,candidate}),JSON.stringify(fallbacks),job.id]);
-          }}:undefined);
-          if(story.chapters.some(chapter=>untranslated(chapter).length))throw Error("Every paragraph needs an English translation before publication.");
-          await progress;
-          assignStoryLevel(story);
-          await transaction(pool,async db=>{
-            await db.query('INSERT INTO stories VALUES($1,$2,$3,$4)',[story.id,story.title,JSON.stringify(story),Date.now()]);
-            await db.query("UPDATE catalog_jobs SET stage='published',checkpoint=NULL,story_id=$1 WHERE id=$2",[story.id,job.id]);
-          });
-          if((await client.query('SELECT enabled FROM art_settings WHERE id=1')).rows[0]?.enabled)
-            await queueArtwork(store,story.id);
-        }catch(error){
-          await progress.catch(()=>{});
-          await client.query("UPDATE catalog_jobs SET stage='failed',error=$1 WHERE id=$2 AND stage<>'published'",[(error as Error).message,job.id]);
+        const jobs=await client.query<ClaimedJob>(`WITH next_jobs AS MATERIALIZED (
+          SELECT id FROM catalog_jobs WHERE stage='queued' ORDER BY created_at,id
+          LIMIT (SELECT greatest(0,concurrency-$1::int) FROM catalog_generation_settings WHERE id=1)
+        ) UPDATE catalog_jobs SET stage='writing' FROM next_jobs
+          WHERE catalog_jobs.id=next_jobs.id AND stage='queued'
+          RETURNING catalog_jobs.id,request,checkpoint`,[running.size]);
+        for(const job of jobs.rows){
+          const task=runJob(job).catch(console.error).finally(()=>running.delete(task));
+          running.add(task);
         }
+        if(!running.size)break;
+        await delay(1000);
       }
     }finally{
+      await Promise.all(running);
       try{if(locked)await client.query('SELECT pg_advisory_unlock(128014,4)');}finally{client.release();}
     }
   }
