@@ -2,6 +2,8 @@ import {readerFeature} from '../reader-feature.ts';
 import {HttpError} from '../store.ts';
 import {badges,practiceCount,readingCounts} from '../achievements.ts';
 import {avatarCollection} from '../avatars.ts';
+import {recordedStrengths,strength} from '../strength.ts';
+import {catalog} from '../catalog.ts';
 
 export default readerFeature(store=>({
   update:(avatar:unknown,through:unknown,reveal:boolean)=>store.db.transaction(async()=>{
@@ -17,10 +19,20 @@ export default readerFeature(store=>({
       return {avatar:avatar??collection.avatar};
     }),
   read:async(reveal:boolean)=>{
-    const {avatar,unlocked,pending}=await avatarCollection(store.db);
+    const {avatar,unlocked,pending,level}=await avatarCollection(store.db);
     if(reveal)return {pending};
-    return {avatar,unlocked,badges:await store.db.readSnapshot(async()=>
-      badges({...await readingCounts(store.db),practice:await practiceCount(store.db)}))};
+    return store.db.readSnapshot(async()=>{
+      const stats=await store.db.prepare(`SELECT started_at AS "joinedAt",
+        (SELECT count(*) FROM story_completions) AS "storiesFinished"
+        FROM score_tracking WHERE id=1`).get();
+      const scores=new Map((await recordedStrengths(store.db)).map(item=>[item.text,item.score]));
+      let strongEntries=0;
+      for(const [text,score] of scores){
+        if(strength(score).color==='green' && (catalog.characterLevel(text) || catalog.wordLevel(text)))strongEntries++;
+      }
+      return {avatar,unlocked,stats:{...stats,level,strongEntries},
+        badges:badges({...await readingCounts(store.db),practice:await practiceCount(store.db)})};
+    });
   }
 }),async function profile({req,url,body,json},operations){
   const reveal=url.pathname==='/api/profile/unlocks';

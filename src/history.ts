@@ -1,6 +1,6 @@
 import { type ReadingStore } from './store.ts';
 import { storyFocusEntries } from './story-focus.ts';
-import {bandAt,compareFit,fitProfile,homePicks,storyFit} from './story-fit.ts';
+import {bandAt,compareFit,fitProfile,homePicks,homeShelfSize,startedStoryIds,storyFit} from './story-fit.ts';
 import {recordedStrengths} from './strength.ts';
 
 export async function openStory(store:ReadingStore,id:string,at=Date.now()) {
@@ -26,14 +26,14 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
   const profile=shortlist?undefined:fitProfile(await recordedStrengths(store.db));
   const picks=shortlist?.ids??[];
   const band=bandAt(shortlist?.step??profile!.step);
-  const recent=await store.db.prepare(`WITH activity AS (
+  const recent=await store.db.prepare(`WITH started AS (${startedStoryIds}), activity AS (
+    SELECT story_id,0 AS at FROM started UNION ALL
     SELECT story_id,at FROM opened_stories UNION ALL SELECT story_id,updated_at FROM positions
     UNION ALL SELECT story_id,at FROM word_actions UNION ALL SELECT story_id,"end" FROM reading_intervals
     UNION ALL SELECT story_id,at FROM chapter_completions
   ) SELECT story_id FROM activity JOIN stories ON stories.id=story_id
     WHERE NOT EXISTS (SELECT FROM story_completions c WHERE c.story_id=activity.story_id)
-    AND (EXISTS (SELECT FROM opened_stories o WHERE o.story_id=activity.story_id)
-      OR EXISTS (SELECT FROM positions p WHERE p.story_id=activity.story_id))
+    AND story_id IN (SELECT story_id FROM started)
     AND coalesce((content->>'storyLevel')::numeric,0)<$1
     ORDER BY at DESC,story_id LIMIT 1`).get(band===6?7:band);
 
@@ -42,10 +42,9 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
       s.content->'chapters'->coalesce(p.chapter,0)->>'title' chapter_title,
       ${includeFocus?"s.content->'preview' preview,":''}
       jsonb_array_length(s.content->'chapters') chapter_count,
-      coalesce(o.at,p.updated_at) opened, c.story_id IS NOT NULL finished,a.status AS art_status
+      s.id IN (${startedStoryIds}) AS started, c.story_id IS NOT NULL finished,a.status AS art_status
     FROM stories s
     LEFT JOIN story_levels l ON l.id=s.id
-    LEFT JOIN opened_stories o ON o.story_id=s.id
     LEFT JOIN positions p ON p.story_id=s.id
     LEFT JOIN story_completions c ON c.story_id=s.id
     LEFT JOIN story_art a ON a.id=s.id
@@ -61,7 +60,7 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
       id:String(row.id),createdAt:Number(row.created_at),title:String(row.title),hskTags,
       hskLevel:hskTags.at(-1)??null,difficulty:row.difficulty,hasCover:Boolean(row.has_cover),
       artStatus:row.art_status,chapter:Number(row.chapter),chapterTitle:String(row.chapter_title),
-      paragraph:Number(row.paragraph),chapterCount:Number(row.chapter_count),finished:Boolean(row.finished),opened:row.opened!==null
+      paragraph:Number(row.paragraph),chapterCount:Number(row.chapter_count),finished:Boolean(row.finished),started:Boolean(row.started)
     };
     return {id:card.id,fit,card};
   }).sort((a,b)=>{
@@ -73,5 +72,5 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
   });
   const cards=ranked.map(row=>row.card);
   const current=cards.find(card=>card.id===recent?.story_id)??null;
-  return {current,stories:home?cards.filter(card=>picks.includes(card.id) && !card.opened && !card.finished && card.fit==='Recommended'):cards};
+  return {current,stories:home?cards.filter(card=>picks.includes(card.id) && card.id!==current?.id && !card.finished && card.fit==='Recommended').slice(0,homeShelfSize):cards};
 }

@@ -61,9 +61,11 @@ test('the reading desk resumes a started story and retains finished history on r
   const original=await store.story('tea-shop');
   await openStory(store,'tea-shop',1000);
   await store.move('tea-shop',1,2);
+  assert.equal((await history(store)).current,null);
+  assert.equal((await history(store)).stories.find(s=>s.id==='tea-shop')?.started,false);
+  await finishChapter(store,'tea-shop',0);
   assert.equal((await history(store)).current?.chapterTitle,'A rainy afternoon');
   assert.equal((await history(store)).current?.paragraph,2);
-  await finishChapter(store,'tea-shop',0);
   await finishChapter(store,'tea-shop',1);
   await openStory(store,'tea-shop',2000);
   const shelf=await history(store);

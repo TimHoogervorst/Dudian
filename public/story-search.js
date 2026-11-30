@@ -2,7 +2,7 @@ import {icon} from './icons.js';
 import {el} from './ui.js';
 
 export const storyStatuses={new:'Not started',reading:'In progress',finished:'Finished'};
-export const storyStatus=story=>story.finished?'finished':story.opened?'reading':'new';
+export const storyStatus=story=>story.finished?'finished':story.started?'reading':'new';
 export const storyPageSizes=[10,20,50];
 
 export function storyPage(stories,filters,requestedPage,size){

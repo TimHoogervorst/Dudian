@@ -12,7 +12,9 @@ test('morning uses local completion time, including both ends of the window and 
   assert.deepEqual(tokyo('20:00'),{day:'2026-11-30',morning:true});
   assert.deepEqual(tokyo('01:00'),{day:'2026-11-29',morning:false});
   assert.deepEqual(localReadingTime(0),{day:null,morning:null});
-  assert.deepEqual(badges({book:9}),[]);
+  assert.deepEqual(badges({book:9})[0],{id:'book',count:9,tier:0,next:10});
+  assert.deepEqual(badges({book:9},{book:8}),[]);
+  assert.equal(badges({book:104})[0].count,104);
   assert.equal(badges({book:50},{book:49})[0].upgraded,true);
   assert.deepEqual(badges({book:101},{book:100}),[]);
 });

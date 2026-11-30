@@ -16,7 +16,7 @@ Progression lists the thresholds as text. Passing a test can reveal multiple cha
 
 ## Badge collection
 
-Earned badges appear below the avatar. Before the learner earns bronze in any achievement, show a single empty-state message, “Your first badge will appear here when you earn it.” Each achievement enters the collection at bronze and keeps one place as it advances to silver and gold. The artwork takes inspiration from embroidered patches and red envelopes.
+Each achievement has a permanent place below the avatar. Before bronze, a pin slot shows progress toward the first tier. Earning bronze reveals the embroidered patch and its title. Select any slot to see the badge, what counts toward it, the current tier, and the exact progress.
 
 | Achievement | Unit of progress | Bronze | Silver | Gold |
 | --- | --- | ---: | ---: | ---: |
@@ -26,6 +26,10 @@ Earned badges appear below the avatar. Before the learner earns bronze in any ac
 | Early Bird | One distinct local date with a reading finished from 5:00 a.m. up to, but excluding, 10:00 a.m. | 5 | 20 | 50 |
 | Little Lantern | One distinct local weekday with a finished reading, collected across weeks | 3 | 5 | 7 |
 | Practice Makes Progress | One completed Library practice session, regardless of score | 10 | 50 | 100 |
+
+## Stats
+
+Below Badges, Stats shows words and characters that reached Strong, net reading points, and the reading points chart for the selected week, month, or year.
 
 ## Reading and Library practice results
 

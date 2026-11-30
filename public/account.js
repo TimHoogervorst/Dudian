@@ -1,6 +1,6 @@
 import {api,el,link,ui} from './ui.js';
 import {icon} from './icons.js';
-import {showBadges} from './badges.js';
+import {showBadgeCollection} from './badges.js';
 
 export function portrait(id){
   const img=el('img');
@@ -9,29 +9,54 @@ export function portrait(id){
   return img;
 }
 
-export function accountLink(username){
-  const open=link('','#/profile','profile-link');
-  open.setAttribute('aria-label','Profile for '+username);
-  open.title='Your profile';
-  open.append(icon('person'));
-  return open;
+export function accountMenu(username){
+  const menu=el('div',null,'account-menu');
+  const toggle=el('button',null,'profile-link');
+  toggle.setAttribute('aria-label','Account menu for '+username);
+  toggle.title='Account menu';
+  toggle.append(icon('person'));
+  const links=el('div',null,'account-menu-links');
+  links.id='account-menu-links';
+  toggle.setAttribute('aria-controls',links.id);
+  function setOpen(open){
+    links.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+  }
+  setOpen(false);
+  toggle.onclick=()=>setOpen(links.hidden);
+  for(const [name,route,mark] of [['Profile','profile','person'],['Settings','settings','settings'],['Log out','settings','logout']]){
+    const item=link(name,'#/'+route);
+    item.prepend(icon(mark));
+    item.onclick=()=>{setOpen(false);toggle.focus();};
+    links.append(item);
+  }
+  menu.onkeydown=event=>{
+    if(event.key==='Escape' && !links.hidden){setOpen(false);toggle.focus();}
+  };
+  menu.onfocusout=event=>{if(!menu.contains(event.relatedTarget))setOpen(false);};
+  document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))setOpen(false);});
+  window.addEventListener('hashchange',()=>setOpen(false));
+  menu.append(toggle,links);
+  return menu;
+}
+
+function membershipAge(timestamp,today=new Date()){
+  const joined=new Date(timestamp);
+  const day=date=>Date.UTC(date.getFullYear(),date.getMonth(),date.getDate());
+  const days=Math.max(0,(day(today)-day(joined))/86400000);
+  if(!days)return 'Today';
+  let months=(today.getFullYear()-joined.getFullYear())*12+today.getMonth()-joined.getMonth();
+  const endOfMonth=new Date(today.getFullYear(),today.getMonth()+1,0).getDate();
+  if(today.getDate()<Math.min(joined.getDate(),endOfMonth))months--;
+  const [count,unit]=months>=12?[Math.floor(months/12),'year']:months>=1?[months,'month']:
+    days>=7?[Math.floor(days/7),'week']:[days,'day'];
+  return count+' '+unit+(count===1?'':'s')+' ago';
 }
 
 export async function profilePage({root,signal},username){
   const profile=await api('/api/profile',undefined,signal);
   if(signal.aborted)return;
   const names=Object.fromEntries(profile.unlocked.map(a=>[a.id,a.name]));
-  const actions=el('div',null,'profile-actions');
-  const settings=link('Settings','#/settings');
-  settings.prepend(icon('settings'));
-  const logout=el('button','Log out');
-  logout.prepend(icon('logout'));
-  logout.onclick=async()=>{
-    logout.disabled=true;
-    try{await api('/api/logout',{});sessionStorage.removeItem('dudian.reader');location.replace('/login');}
-    catch(error){logout.disabled=false;ui.notice(error.message);}
-  };
-  actions.append(settings,logout);
   const hero=el('section',null,'profile-hero');
   const stage=el('div',null,'avatar-stage');
   const avatar=el('div',null,'avatar-portrait');
@@ -73,9 +98,28 @@ export async function profilePage({root,signal},username){
     stage.append(arrow('Next avatar',1));
   }
   hero.append(stage,el('h1',username));
+  const stats=el('dl',null,'profile-totals');
+  const {level,strongEntries,storiesFinished,joinedAt}=profile.stats;
+  for(const [label,value] of [['HSK level',level.toFixed(1)],['Strong characters',strongEntries.toLocaleString()],
+    ['Stories finished',storiesFinished.toLocaleString()],['Joined',membershipAge(joinedAt)]]){
+    const card=el('div');
+    card.append(el('dt',label),el('dd',value));
+    stats.append(card);
+  }
+  hero.append(stats);
   const collection=el('section',null,'profile-collection');
-  collection.append(el('h2','Your badges'));
-  if(profile.badges.length)showBadges(collection,profile.badges,{compact:true});
-  else collection.append(el('p','Your first badge will appear here when you earn it.','badge-empty'));
-  root.append(actions,hero,collection);
+  collection.append(el('h2','Badges'));
+  showBadgeCollection(collection,profile.badges);
+  root.append(hero,collection);
+}
+
+export function logoutButton(){
+  const logout=el('button','Log out');
+  logout.prepend(icon('logout'));
+  logout.onclick=async()=>{
+    logout.disabled=true;
+    try{await api('/api/logout',{});sessionStorage.removeItem('dudian.reader');location.replace('/login');}
+    catch(error){logout.disabled=false;ui.notice(error.message);}
+  };
+  return logout;
 }

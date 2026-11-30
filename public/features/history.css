@@ -20,7 +20,7 @@
 .draft-copy progress{width:100%;height:.5rem;accent-color:var(--red)}
 .page-stories .draft-story{display:block;border-radius:clamp(1rem,1.8vw,1.75rem)}
 .page-stories .draft-art{width:100%;aspect-ratio:1.05;display:block}
-.story-shelf:has(.draft-story)>.empty-shelf,.page-home .story-shelf:has(.draft-story)>li:nth-child(n+5){display:none}
+.story-shelf:has(.draft-story)>.empty-shelf,.page-home .story-shelf:has(.draft-story)>li:nth-child(n+9){display:none}
 .story-shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:1rem;padding:0;list-style:none}
 .shelf-item{display:flex;align-items:center;gap:1rem;border:1px solid var(--line);border-radius:14px;background:#fff6e8;overflow:hidden;min-height:80px;padding-right:1rem}
 .shelf-art{align-self:stretch;flex:0 0 80px;background-size:auto 310%;background-position:27% 32%}

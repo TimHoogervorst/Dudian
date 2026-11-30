@@ -45,7 +45,12 @@ export function compareFit(a:Ranked,b:Ranked){
     a.fit.distance-b.fit.distance || a.id.localeCompare(b.id);
 }
 
+// Both Home's ranking and its status labels use recorded progress for this learner.
+export const startedStoryIds=`SELECT story_id FROM quiz_attempts WHERE choice IS NOT NULL
+  UNION SELECT story_id FROM chapter_completions`;
+
 const shortlists=new WeakMap<LearnerDatabase,{key:string,step:number,ids:string[]}>();
+export const homeShelfSize=8;
 export async function homePicks(db:LearnerDatabase){
   const revision=await db.prepare(`SELECT revision,fit_revision FROM catalog_revision CROSS JOIN score_tracking`).get();
   const key=JSON.stringify(revision);
@@ -54,20 +59,22 @@ export async function homePicks(db:LearnerDatabase){
   const profile=fitProfile(await recordedStrengths(db));
   async function candidates(min:number,max:number,characters:string[]){
     if(min>max || !characters.length)return [];
-    const rows=await db.prepare(`SELECT id,(content->>'storyLevel')::numeric AS level,focus_characters FROM stories s
+    const rows=await db.prepare(`SELECT id,(content->>'storyLevel')::numeric AS level,focus_characters,
+      s.id IN (${startedStoryIds}) AS started
+      FROM stories s
       WHERE (content->>'storyLevel')::numeric BETWEEN $1 AND $2 AND focus_characters && $3::text[]
-      AND NOT EXISTS (SELECT FROM opened_stories WHERE story_id=s.id)
-      AND NOT EXISTS (SELECT FROM positions WHERE story_id=s.id)
       AND NOT EXISTS (SELECT FROM story_completions WHERE story_id=s.id)`).all(min/10,max/10,characters);
-    return rows.map(row=>({id:String(row.id),fit:storyFit(profile,row.level,row.focus_characters)}))
-      .sort(compareFit).slice(0,4).map(row=>row.id);
+    return rows.map(row=>({id:String(row.id),started:Boolean(row.started),fit:storyFit(profile,row.level,row.focus_characters)}));
   }
   const ceiling=bandAt(profile.step)===6?60:bandAt(profile.step)*10-1;
-  const ids=await candidates(Math.max(0,profile.step-2),Math.min(ceiling,profile.step+2),[...profile.needs.keys()]);
-  if(ids.length<4){
+  const matches=await candidates(Math.max(0,profile.step-2),Math.min(ceiling,profile.step+2),[...profile.needs.keys()]);
+  if(matches.filter(match=>!match.started).length<homeShelfSize){
     const review=[...profile.needs].filter(([,need])=>need>=2).map(([char])=>char);
-    ids.push(...(await candidates(0,profile.step-3,review)).slice(0,4-ids.length));
+    matches.push(...await candidates(0,profile.step-3,review));
   }
+  // One spare lets Home exclude the current story even when the banner changes.
+  const ids=matches.sort((a,b)=>Number(a.started)-Number(b.started) || compareFit(a,b))
+    .slice(0,homeShelfSize+1).map(match=>match.id);
   const result={key,ids,step:profile.step};
   shortlists.set(db,result);
   return result;

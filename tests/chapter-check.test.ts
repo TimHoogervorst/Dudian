@@ -48,12 +48,15 @@ test('chapter answers persist once, translations affect credit, and final comple
   const answer=async (question:number,choice:number)=>await updateCheck(store,'quiz',0,{action:'answer',question,choice});
   await assert.rejects(()=>finishChapter(store,'quiz',0),/Answer the chapter/);
   assert.equal((await chapterCheck(store,'quiz',0)).questions[0].correct,undefined);
+  assert.equal((await history(store,false,true)).current,null);
   assert.equal((await answer(0,0)).questions[0].evidence,'椅子茶水');
+  assert.equal((await history(store,false,true)).current?.id,'quiz');
   assert.equal((await answer(0,1)).questions[0].choice,0);
   await updateCheck(store,'quiz',0,{question:1,action:'english'});
   assert.equal((await chapterCheck(store,'quiz',0)).questions[1].choices[0].en,'Chair');
   assert.equal((await answer(1,1)).completion.finished,false);
   assert.equal((await answer(2,0)).completion.finished,true);
+  assert.equal((await history(store,false,true)).current,null);
   assert.equal((await answer(2,2)).questions[2].choice,0);
   assert.equal((await strengthFor(store.db,'word','椅子')).score,0.2);
   assert.equal((await strengthFor(store.db,'character','椅')).score,0.2);
@@ -82,3 +85,4 @@ test('invalid question vocabulary is rejected before a chapter check can be save
   }),/approved words/);
   assert.equal(calls,3);
 });
+import {history} from '../src/history.ts';

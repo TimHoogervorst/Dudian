@@ -1,6 +1,6 @@
 import {ui,el,link,api,pageNavigation} from './ui.js';
 import {reader} from './reader.js';
-import {accountLink,profilePage} from './account.js';
+import {accountMenu,logoutButton,profilePage} from './account.js';
 import {revealAvatars} from './avatar-unlocks.js';
 import {icon} from './icons.js';
 const root=document.querySelector('main');
@@ -20,6 +20,8 @@ async function settingsPage(context) {
   root.append(el('h1','Settings'));
   const group=el('section',null,'settings-group'),slot=el('div',null,'settings-card');
   group.append(el('h2','Your preferences'),slot);root.append(group);
+  const account=el('section',null,'settings-group');
+  account.append(el('h2','Account'),logoutButton());root.append(account);
   await ui.emit('settings-reading',{...context,root:slot});
 }
 const pages={read:reader,settings:settingsPage};
@@ -59,7 +61,7 @@ try {
 
 async function startReader(username) {
   sessionStorage.setItem('dudian.reader',username);
-  nav.after(accountLink(username));
+  nav.after(accountMenu(username));
   pages.profile=context=>profilePage(context,username);
   const assets=await api('/api/features');
   for(const name of assets.css){ const l=document.createElement('link');l.rel='stylesheet';l.href='/features/'+encodeURIComponent(name);document.head.append(l); }

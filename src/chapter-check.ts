@@ -73,7 +73,6 @@ export async function updateCheck(store:ReadingStore,id:string,index:number,inpu
       throw new HttpError(400,'Choose a valid answer.');
     await completionFor(store,id);
     const key=[id,index,input.question];
-    await db.prepare('UPDATE opened_stories SET at=greatest(at,$2) WHERE story_id=$1').run(id,Date.now());
     if(question.reviewRound){
       if((current.version??null)!==(input.reviewVersion??null))
         throw new HttpError(409,'Word practice has changed. Reopen this review.');
@@ -89,6 +88,8 @@ export async function updateCheck(store:ReadingStore,id:string,index:number,inpu
         .get(input.choice,...key);
       if(row){
         const now=Date.now();
+        await db.prepare(`INSERT INTO opened_stories(story_id,at) VALUES($1,$2)
+          ON CONFLICT(account_id,story_id) DO UPDATE SET at=greatest(opened_stories.at,excluded.at)`).run(id,now);
         await recordAnswer(db,story,index,input.question,input.choice===question.correct,Boolean(row.english),now);
         for(const text of readingItems([...questionWords(question.prompt),...questionWords(question.choices[input.choice])]))
           await seeItem(db,text,now);

@@ -53,12 +53,12 @@ function pointsChart(buckets,period){
 }
 
 export function setup(ui){
-  ui.on('home',async({root,signal})=>{
+  ui.on('profile',async({root,signal})=>{
     const panel=el('section',null,'learning-progress');
     const header=el('header',null,'learning-header');
     const switcher=el('div',null,'learning-period');
     switcher.setAttribute('role','group');switcher.setAttribute('aria-label','Progress period');
-    header.append(el('h2','Learning progress'),switcher);
+    header.append(el('h2','Stats'),switcher);
     const content=el('div');
     panel.append(header,content);root.append(panel);
     let revision=0;

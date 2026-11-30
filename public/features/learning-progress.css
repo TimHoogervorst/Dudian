@@ -1,4 +1,4 @@
-﻿.learning-progress{margin-top:2rem}
+﻿.learning-progress{margin-top:1.5rem;border-top:1px solid var(--line);padding-top:1rem}
 .learning-header,.points-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
 .learning-header h2{font-size:clamp(1.75rem,3vw,2.5rem);margin:.4rem 0}
 .learning-period{display:flex;border:1px solid var(--line);border-radius:2rem;padding:.18rem}

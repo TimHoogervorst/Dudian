@@ -32,7 +32,17 @@ test('accounts keep separate bookmarks and can resume on a second browser',async
   const another=await signin('/api/register','Other','other-password');
   const profile=await (await page('/api/profile',tim)).json();
   assert.equal(profile.avatar,'baobao');
-  assert.deepEqual(profile.badges,[]);
+  assert.equal(profile.stats.strongEntries,0);
+  assert.equal(profile.stats.storiesFinished,0);
+  assert.equal(profile.stats.level,0);
+  for(const [kind,text] of [['character','女'],['word','女'],['word','学习']]){
+    assert.equal((await post('/api/library?kind='+kind+'&text='+encodeURIComponent(text),{color:'green'},tim)).status,200);
+  }
+  assert.equal((await (await page('/api/profile',tim)).json()).stats.strongEntries,2);
+  assert.ok(Math.abs(Date.now()-profile.stats.joinedAt)<60000);
+  assert.equal(profile.badges.length,6);
+  assert.ok(profile.badges.every((badge:{tier:number,count:number,next:number})=>
+    badge.tier===0 && badge.count===0 && badge.next>0));
   assert.deepEqual(profile.unlocked.map((item:{id:string})=>item.id),['baobao','tangyuan']);
   assert.equal((await post('/api/profile',{avatar:'jiaozi'},tim)).status,400);
   assert.equal((await post('/api/profile',{avatar:'tangyuan'},tim)).status,200);

@@ -10,10 +10,10 @@ type Counts=Partial<Record<keyof typeof milestones,number>> & {weekdays?:number[
 export function badges(counts:Counts,previous?:Counts) {
   return (Object.keys(milestones) as (keyof typeof milestones)[]).flatMap(id=>{
     const thresholds=milestones[id];
-    const count=Math.min(counts[id]??0,thresholds[2]);
+    const count=counts[id]??0;
     const tier=thresholds.filter(min=>count>=min).length;
     const before=previous?.[id]??0;
-    if(!tier || (previous && before>=count))return [];
+    if(previous && (!tier || before>=count || before>=thresholds[2]))return [];
     return [{id,count,tier,next:thresholds[tier]??null,
       ...(id==='weekday'?{weekdays:counts.weekdays}:{}),
       ...(previous?{gain:count-before,upgraded:before<thresholds[tier-1]}:{})}];

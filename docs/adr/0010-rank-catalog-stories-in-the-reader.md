@@ -6,4 +6,4 @@ Start the search within two tenths of the learner’s level and widen toward eas
 
 Cache the ranked shortlist per learner so repeated visits can reuse it. Rebuild it on demand after relevant learner or catalog changes. The passage of a review deadline alone leaves the recommendation valid. This keeps completion work independent of catalog size.
 
-Home draws its four picks from unopened stories. All Stories also ranks stories in progress, then lists unlocked completed stories as reading history, followed by all locked stories. Once a learner finishes a story, only its access check is needed for that learner.
+Home prioritizes recommendations marked Not started and fills any remaining slots with in-progress recommendations, excluding the current Continue reading story. All Stories also ranks stories in progress, then lists unlocked completed stories as reading history, followed by all locked stories. Once a learner finishes a story, only its access check is needed for that learner.
