@@ -10,6 +10,46 @@ import {insights} from '../src/admin/insights.ts';
 import {initializeDatabase} from '../src/postgres/database.ts';
 import {catalogPlan} from '../src/admin/jobs.ts';
 
+test('admin deletion removes one learner, their sessions and dependent practice data',async t=>{
+  const learner=await testStore(),pool=learner.db.pool,other=await testStore(pool);
+  const reader=await createApp(pool),admin=await createAdmin(pool,'operator','test-password');
+  for(const server of [reader,admin]){
+    server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close());
+  }
+  const base=(server:typeof reader)=>'http://127.0.0.1:'+(server.address() as {port:number}).port;
+  const post=(path:string,input:unknown,token='')=>fetch(base(admin)+path,{method:'POST',
+    headers:{Authorization:'Bearer '+token},body:JSON.stringify(input)});
+  const {token}=await (await post('/api/login',{username:'operator',password:'test-password'})).json();
+  const users=await (await fetch(base(admin)+'/api/users',{headers:{Authorization:'Bearer '+token}})).json();
+  const target=users.find((u:{id:string})=>u.id===learner.db.accountId);
+  for(const {db} of [learner,other]){
+    await db.prepare("INSERT INTO reading_strength(kind,text,score) VALUES('character','水',6)").run();
+    await db.prepare("INSERT INTO flashcard_sessions(id,kind,deck) VALUES('one','word','[]')").run();
+    await db.prepare("INSERT INTO practice_sets(id,request,exercises,excluded) VALUES('one','{}','[]','[]')").run();
+    await db.prepare("INSERT INTO practice_showings(set_id,text,local_day) VALUES('one','水',current_date)").run();
+    await db.prepare("INSERT INTO flashcard_reviews(session_id,card_index,kind,text,grade,graded_at,points) VALUES('one',0,'character','水','good',0,1)").run();
+  }
+  const remove='/api/users/delete';
+  assert.equal((await post(remove,target)).status,401);
+  assert.equal((await post(remove,{...target,id:other.db.accountId},token)).status,404);
+  assert.equal((await post(remove,target,token)).status,200);
+  const tables=await pool.query(`SELECT table_name FROM information_schema.columns
+    WHERE table_schema=current_schema() AND column_name='account_id'`);
+  for(const {table_name} of tables.rows){
+    assert.equal((await pool.query('SELECT FROM '+table_name+' WHERE account_id=$1',[target.id])).rowCount,0,table_name);
+  }
+  assert.equal((await learner.fetch(base(reader)+'/api/reading-progress')).status,401);
+  assert.equal((await other.fetch(base(reader)+'/api/reading-progress')).status,200);
+  assert.equal((await other.db.prepare('SELECT count(*) AS n FROM practice_showings').get())!.n,1);
+  assert.ok(await other.story('tea-shop'));
+  const replacement=randomUUID();
+  await pool.query('INSERT INTO accounts(id,username) VALUES($1,$2)',[replacement,target.username]);
+  await pool.query("INSERT INTO password_setup VALUES($1,'unused',now()+interval '1 day')",[replacement]);
+  assert.equal((await post(remove,target,token)).status,404);
+  assert.equal((await post(remove,{id:replacement,username:target.username},token)).status,200);
+  assert.equal((await pool.query('SELECT FROM password_setup WHERE account_id=$1',[replacement])).rowCount,0);
+});
+
 test('population counts, score denominators and personal catalog coverage',async()=>{
   const first=await testStore(),pool=first.db.pool,second=await testStore(pool);
   const now=Date.now();
@@ -106,7 +146,7 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   // Restore the earlier schema shape inside this test's disposable schema.
   await pool.query('DROP TABLE reader_registration, password_setup, practice_showings, catalog_generation_settings');
   await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar_earned, DROP COLUMN avatar_seen, DROP COLUMN avatar_cursor');
-  await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar, DROP COLUMN appearance');
+  await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar, DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone');
   await pool.query('ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job');
   await pool.query('ALTER TABLE story_completions DROP COLUMN local_day, DROP COLUMN morning, DROP COLUMN badges');
   await pool.query('ALTER TABLE practice_sets DROP COLUMN badges');
@@ -121,7 +161,7 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   await pool.query('ALTER TABLE score_tracking DROP COLUMN last_milestone_practice');
   await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,14);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,16);
   assert.equal((await store.story('tea-shop')).storyLevel,0.8);
   const result=await insights(pool);
   assert.equal(result.all.count,1);

@@ -10,7 +10,8 @@ export function readerFrame(root,{title,back,dictionary,lookupHint='Select a wor
   const grid=el('div',null,'reader-grid');
   const contents=el('aside',null,'chapter-list');
   const list=el('ol');
-  contents.append(back,el('h2',title),list);
+  if(back)contents.append(back);
+  contents.append(el('h2',title),list);
   const center=el('section',null,'reader-center');
   grid.append(contents,center);
   root.append(grid);
@@ -23,7 +24,7 @@ export function readerFrame(root,{title,back,dictionary,lookupHint='Select a wor
     definition.append(el('p',lookupHint));
     aside.append(heading,definition);grid.append(aside);
   }
-  function chapter(content,{label,pinyin=false,translation,signal,baby=false}){
+  function chapter(content,{label,pinyin=false,translation,signal,baby=false,audio=true}){
     center.append(chapterHeading(label,content.title));
     const article=readingText(content.paragraphs,{dictionary,pinyin});
     const paragraphs=Array.from(article.children);
@@ -31,13 +32,13 @@ export function readerFrame(root,{title,back,dictionary,lookupHint='Select a wor
     if(baby)article.classList.add('baby-pages');
     formatParagraphs(article,content);
     paragraphs.forEach((para,index)=>{
-      addSpeaker(para,'Listen to '+unit.toLowerCase()+' '+(index+1),[{text:content.paragraphs[index].map(t=>t.text).join('')}],signal);
+      if(audio)addSpeaker(para,'Listen to '+unit.toLowerCase()+' '+(index+1),[{text:content.paragraphs[index].map(t=>t.text).join('')}],signal);
       if(translation)para.after(translation(index));
     });
     center.append(article);
     return {article,paragraphs,unit};
   }
-  return {center,list,aside,definition,chapter};
+  return {grid,center,list,aside,definition,chapter};
 }
 
 export function chapterHeading(label,title){

@@ -428,12 +428,26 @@ async function render(){
       };
       formAction(form,async()=>{
         const account=await api('users',{username:name.value.trim()});
-        users.push({username:account.username,pending:true});name.value='';draw();showLink(account);
+        users.push({id:account.id,username:account.username,pending:true});name.value='';draw();showLink(account);
       });
       const search=input('search'),list=el('section');main.append(form,result,field('Find a username',search),list);
       const draw=()=>browse(users.filter(u=>u.username.toLowerCase().includes(search.value.toLowerCase())),u=>{
         const row=el('div',u.username,'row');
         if(u.pending)row.append(button('Create new setup link',async()=>showLink(await api('users/setup-link',{username:u.username}))));
+        const remove=button('Delete user',async()=>{
+          if(!window.confirm('Permanently delete “'+u.username+'” and all their learning data? This also revokes their sign-ins and setup links.'))return;
+          remove.disabled=true;
+          try{
+            await api('users/delete',{id:u.id,username:u.username});
+            data=null;
+            if(version===revision){
+              users.splice(users.indexOf(u),1);result.replaceChildren();draw();
+              notice.textContent='Deleted '+u.username+' and their learning data.';
+            }
+          }finally{remove.disabled=false;}
+        });
+        remove.setAttribute('aria-label','Delete user '+u.username);
+        row.append(remove);
         return row;
       },list);
       search.oninput=draw;draw();

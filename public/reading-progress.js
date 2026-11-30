@@ -1,6 +1,6 @@
 import {el,link} from './ui.js';
 export function displayLevel(level){
-  return level>0 && level<0.01?'<0.01':String(Math.floor(level*100)/100);
+  return level>0 && level<0.01?'<0.01':String(Math.floor(level*100+1e-10)/100);
 }
 export function readingProgress(level,projected,state={},{linkToProgression=false}={}){
   const shown=linkToProgression && state.milestone?state.milestone:level;
@@ -40,7 +40,7 @@ export function readingProgress(level,projected,state={},{linkToProgression=fals
     panel.append(note);
   }else{
     panel.append(labels);
-    if(state.passed)panel.append(el('p','HSK '+state.passed+' passed','hsk-milestone'));
+    if(state.passed && state.earnedPasses?.includes(state.passed))panel.append(el('p','HSK '+state.passed+' passed','hsk-milestone'));
     else if(level<6)panel.append(el('p','Next milestone: HSK '+milestone,'hsk-milestone'));
   }
   if(projected!==undefined){

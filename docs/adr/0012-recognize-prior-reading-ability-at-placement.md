@@ -1,0 +1,3 @@
+# Recognize prior reading ability at placement
+
+The learner confirms their starting level after seeing Dudian’s recommendation and its estimated range, and that choice guides the first recommended reading. Placement initializes character and word reading strengths so the ordinary dictionary-based Progression calculation yields the confirmed level, including when the learner chooses outside the recommended range. At 2.0, every HSK 1 and 2 dictionary entry starts Strong and HSK 3 is the next required milestone, while milestone passes and achievement badges record activities the learner actually completes.

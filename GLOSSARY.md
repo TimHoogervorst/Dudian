@@ -178,6 +178,18 @@ A practice target earns one back-off point for a learner each time a new HSK-lev
 
 A Library practice exercise in which the learner pairs Chinese entries with their English meanings and submits the whole set with one check. Each Chinese entry receives its own result based on the meaning paired with it at submission.
 
+**Reading placement**
+
+A new learner's assessment that uses catalog chapters to estimate a starting level for reading in Dudian.
+
+**Recommended starting level**
+
+The point on Dudian’s reading scale suggested by the learner’s placement results. It remains visible when the learner chooses a different starting level.
+
+**Chosen starting level**
+
+The level the learner confirms at the end of reading placement. It determines their initial character and word reading strengths and guides their first recommended reading.
+
 **Milestone test**
 
 An assessment of a whole HSK level that combines chapters from the story catalog, their comprehension questions, and word practice. Passing it allows the learner’s progress bar to advance beyond that level.

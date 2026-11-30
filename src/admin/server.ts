@@ -3,7 +3,7 @@ import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import type {Pool} from 'pg';
-import {database} from '../postgres/database.ts';
+import {database,transaction} from '../postgres/database.ts';
 import {LearnerDatabase} from '../postgres/learner-database.ts';
 import {HttpError,ReadingStore} from '../store.ts';
 import {body} from '../http-body.ts';
@@ -58,8 +58,19 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       if(req.method==='GET' && url.pathname==='/api/stories'){json(200,await listCatalogStories(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/insights'){json(200,await insights(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/users'){
-        json(200,(await pool.query(`SELECT a.username,s.account_id IS NOT NULL AS pending FROM accounts a
-          LEFT JOIN password_setup s ON a.id=s.account_id ORDER BY lower(a.username)`)).rows.map(row=>row.pending?row:{username:row.username}));return;
+        json(200,(await pool.query(`SELECT a.id,a.username,s.account_id IS NOT NULL AS pending FROM accounts a
+          LEFT JOIN password_setup s ON a.id=s.account_id ORDER BY lower(a.username)`)).rows);return;
+      }
+      if(req.method==='POST' && url.pathname==='/api/users/delete'){
+        const {id,username}=await body(req)??{};
+        if(typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)||typeof username!=='string')
+          throw new HttpError(400,'Choose a learner account.');
+        await transaction(pool,async client=>{
+          await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[id]);
+          const removed=await client.query('DELETE FROM accounts WHERE id=$1 AND username=$2',[id,username]);
+          if(!removed.rowCount)throw new HttpError(404,'Learner account no longer exists.');
+        });
+        json(200,{});return;
       }
       if(req.method==='GET' && url.pathname==='/api/registration'){
         json(200,(await pool.query('SELECT enabled FROM reader_registration WHERE id=1')).rows[0]);return;

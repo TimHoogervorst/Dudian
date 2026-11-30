@@ -75,6 +75,16 @@ export async function homePicks(db:LearnerDatabase){
   // One spare lets Home exclude the current story even when the banner changes.
   const ids=matches.sort((a,b)=>Number(a.started)-Number(b.started) || compareFit(a,b))
     .slice(0,homeShelfSize+1).map(match=>match.id);
+  if(!ids.length){
+    // At 6.0 every curriculum character can already be Strong. A newly placed
+    // reader still needs a first story even when no focus character needs review.
+    const first=await db.prepare(`SELECT s.id FROM stories s
+      WHERE EXISTS (SELECT FROM reader_preferences WHERE placement->>'phase'='done' AND placement ? 'revision')
+      AND NOT EXISTS (SELECT FROM opened_stories) AND NOT EXISTS (SELECT FROM story_completions)
+      AND (s.content->>'storyLevel')::numeric BETWEEN 0 AND $1
+      ORDER BY abs((s.content->>'storyLevel')::numeric-$2),s.id LIMIT 1`).get(ceiling/10,profile.step/10);
+    if(first)ids.push(first.id);
+  }
   const result={key,ids,step:profile.step};
   shortlists.set(db,result);
   return result;

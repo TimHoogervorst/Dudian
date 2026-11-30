@@ -68,6 +68,11 @@ function meaningChoice(text:string,alternatives:string[]):Exercise{
   return {type:'choice',targets:[item],options:shuffle(choices.map(i=>i.meaning))};
 }
 
+export function placementWordCheck(text:string,level:number){
+  if(!catalog.studySense(text))return;
+  return meaningChoice(text,pool(level).filter(word=>catalog.studySense(word)));
+}
+
 export async function exerciseView(db:LearnerDatabase,exercise:Exercise,hskLimit?:number){
   const item=exercise.targets[0];
   const example=exercise.type==='choice'?await storedExample(db,item.kind,item.text,item):undefined;

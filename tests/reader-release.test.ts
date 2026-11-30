@@ -24,7 +24,7 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   }
   await pool.query(`DROP TABLE reader_registration,password_setup,catalog_generation_settings;
     ALTER TABLE accounts ALTER COLUMN password_hash SET NOT NULL;
-    ALTER TABLE reader_preferences DROP COLUMN appearance;
+    ALTER TABLE reader_preferences DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone;
     ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job;
     DROP TRIGGER chapter_progress_changed ON chapter_completions;
     DROP TRIGGER answer_recorded ON quiz_attempts;
@@ -47,8 +47,8 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   assert.equal((await post(story+'/position',{chapter:1,paragraph:0},cookies[1])).status,200);
   assert.deepEqual(await position(cookies[0]),{chapter:0,paragraph:1});
   assert.deepEqual((await pool.query('SELECT DISTINCT appearance FROM reader_preferences')).rows,[{appearance:'light'}]);
-  await pool.query('INSERT INTO dudian_schema_versions VALUES(15)');
-  await assert.rejects(initializeDatabase(pool),/15 exceeds supported version 14/);
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(17)');
+  await assert.rejects(initializeDatabase(pool),/17 exceeds supported version 16/);
 });
 
 test('all signed-out operations have independent per-IP windows and logout clears an expired cookie',async t=>{

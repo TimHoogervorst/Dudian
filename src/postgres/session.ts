@@ -107,6 +107,6 @@ export async function manageAccount(pool:Pool,operation:string,input:any){
     const raw=randomBytes(32).toString('hex');
     await client.query(`INSERT INTO password_setup VALUES($1,$2,now()+interval '7 days')
       ON CONFLICT(account_id) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at`,[id,digest(raw)]);
-    return {username:input.username,setupLink:readerOrigin+'/setup#'+raw};
+    return {id,username:input.username,setupLink:readerOrigin+'/setup#'+raw};
   });
 }

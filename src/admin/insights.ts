@@ -50,7 +50,8 @@ export async function insights(pool:Pool,now=Date.now()){
       UNION SELECT account_id FROM score_tracking WHERE last_milestone_practice BETWEEN $1 AND $2
       UNION SELECT account_id FROM score_changes WHERE manual=0 AND at BETWEEN $1 AND $2
     ) SELECT a.id, active.account_id IS NOT NULL AS active,
-      coalesce((SELECT max(level) FROM milestone_passes WHERE account_id=a.id),0)+1 AS band,
+      greatest((SELECT max(level) FROM milestone_passes WHERE account_id=a.id),
+        (SELECT placement_milestone FROM reader_preferences WHERE account_id=a.id),0)+1 AS band,
       p.preferences->>'difficulty' AS difficulty FROM accounts a LEFT JOIN active ON a.id=active.account_id
       LEFT JOIN story_preferences p ON p.account_id=a.id`,[now-month,now]);
     type Score={kind:ItemKind,text:string,score:number};

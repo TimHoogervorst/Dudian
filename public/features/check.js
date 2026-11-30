@@ -1,4 +1,4 @@
-import {comprehensionChoices,questionCard} from '../question-card.js';
+import {answerFeedback,comprehensionChoices,gradeChoice,questionCard} from '../question-card.js';
 import {markCompleted,reviewHref} from '../reader-layout.js';
 
 export function setup(ui){
@@ -106,16 +106,14 @@ export async function mountCheck(ui,context){
           const en=el('small',c.en);en.lang='en';en.hidden=!translation.open;button.append(en);
         }
         button.disabled=q.choice!==null;
-        if(q.correct===j)button.classList.add('check-correct');
-        else if(q.choice===j)button.classList.add('check-wrong');
+        gradeChoice(button,j,q.choice,q.correct);
         button.onclick=()=>act({action:'answer',question:i,choice:j});
         choices.append(button);
       });
       card.append(choices);
       if(q.choice!==null){
-        const feedback=el('p',q.correct===q.choice?'Correct. ':'Your answer: '+q.choices[q.choice].zh+' · Correct answer: '+q.choices[q.correct].zh+'. ','check-feedback');
+        const feedback=answerFeedback(q.choices.map(c=>c.zh),q.choice,q.correct);
         const evidence=el('span',q.evidence);evidence.lang='zh-Hans';feedback.append(evidence);
-        feedback.setAttribute('role','status');
         card.append(feedback);
       }
       root.append(card);

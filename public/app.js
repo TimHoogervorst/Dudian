@@ -1,5 +1,6 @@
 import {ui,el,link,api,pageNavigation} from './ui.js';
 import {reader} from './reader.js';
+import {welcomeReader} from './placement.js';
 import {accountMenu,logoutButton,profilePage} from './account.js';
 import {revealAvatars} from './avatar-unlocks.js';
 import {icon} from './icons.js';
@@ -104,10 +105,11 @@ try {
 
 async function startReader(username) {
   sessionStorage.setItem('dudian.reader',username);
-  nav.after(accountMenu(username));
-  pages.profile=context=>profilePage(context,username);
   const assets=await api('/api/features');
   for(const name of assets.css){ const l=document.createElement('link');l.rel='stylesheet';l.href='/features/'+encodeURIComponent(name);document.head.append(l); }
+  await welcomeReader(root);
+  nav.after(accountMenu(username));
+  pages.profile=context=>profilePage(context,username);
   for(const name of assets.js){const module=await import('/features/'+encodeURIComponent(name));await module.setup?.(ui);}
   window.addEventListener('hashchange',render);
   await render();

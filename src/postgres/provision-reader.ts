@@ -28,7 +28,7 @@ try{
       GRANT SELECT,INSERT,UPDATE,DELETE ON password_setup TO dudian_reader;
       GRANT SELECT,UPDATE(enabled) ON reader_registration TO dudian_reader;
       GRANT dudian_catalog_writer TO dudian_admin;
-      GRANT SELECT(id,username) ON accounts TO dudian_admin;
+      GRANT SELECT(id,username), DELETE ON accounts TO dudian_admin;
       GRANT SELECT(account_id) ON password_setup TO dudian_admin;
       GRANT SELECT ON reader_registration TO dudian_admin;
       GRANT SELECT,INSERT,UPDATE ON catalog_jobs TO dudian_admin;

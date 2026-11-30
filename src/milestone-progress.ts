@@ -21,8 +21,15 @@ export function unseenFocusChance(progress:number,coverage:number){
   return 1;
 }
 
+async function milestoneGate(db:LearnerDatabase){
+  const row=await db.prepare(`SELECT ARRAY(SELECT level FROM milestone_passes ORDER BY level) AS passes,
+    placement_milestone FROM reader_preferences WHERE id=1`).get();
+  const earnedPasses=row!.passes as number[];
+  return {earnedPasses,next:1+Math.max(row!.placement_milestone,...earnedPasses)};
+}
+
 export async function nextTestLevel(db:LearnerDatabase){
-  return Number((await db.prepare("SELECT coalesce(max(level),0)+1 AS level FROM milestone_passes").get())!.level);
+  return (await milestoneGate(db)).next;
 }
 
 export async function unseenCharacters(db:LearnerDatabase,level:number){
@@ -32,9 +39,9 @@ export async function unseenCharacters(db:LearnerDatabase,level:number){
 
 export async function milestoneProgress(db:LearnerDatabase,raw?:number){
   raw ??= await hskReadingProgress(db);
-  const level=await nextTestLevel(db);
+  const {next:level,earnedPasses}=await milestoneGate(db);
   const reached=await reachedLevel(db,raw);
   const milestone=level<=reached?level:null;
   const attempt=milestone?await db.prepare("SELECT id,status FROM milestone_tests WHERE level=$1 AND status IN ('ready','active')").get(level):null;
-  return {level:Math.min(raw,level),passed:level-1,milestone,attempt};
+  return {level:Math.min(raw,level),passed:level-1,earnedPasses,milestone,attempt};
 }
