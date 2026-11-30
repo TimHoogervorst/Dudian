@@ -201,6 +201,7 @@ async function storyList(version){
 }
 async function generateStories(version){
   const banner=el('section',undefined,'sheet');
+  banner.hidden=true;
   banner.setAttribute('aria-label','Reader setup');
   main.append(banner);
   const top=data.suggestions[0];
@@ -348,6 +349,7 @@ async function generateStories(version){
     const snapshot=JSON.stringify(status);
     if(snapshot===lastStatus)return;
     lastStatus=snapshot;
+    banner.hidden=status.ready;
     const count=status.total-status.missing.length;
     const progress=el('progress');progress.max=status.total;progress.value=count;
     progress.setAttribute('aria-label','Ready story levels');
