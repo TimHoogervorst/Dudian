@@ -5,6 +5,7 @@ import { recordAction,usageHistory } from '../word-actions.ts';
 export default readerFeature(store=>({
   coverMarks:(id:string|null)=>store.db.prepare("SELECT DISTINCT token FROM word_actions WHERE story_id=$1 AND chapter=-1 AND kind='difficulty'").all(id),
   setPinyin:(pinyin:boolean)=>store.db.prepare('UPDATE reader_preferences SET pinyin=$1 WHERE id=1').run(Number(pinyin)),
+  setAppearance:(appearance:string)=>store.db.prepare('UPDATE reader_preferences SET appearance=$1 WHERE id=1').run(appearance),
   preferences:()=>store.db.prepare('SELECT pinyin FROM reader_preferences WHERE id=1').get(),
   recordAction:recordAction.bind(null,store),
   usageHistory:usageHistory.bind(null,store)
@@ -14,6 +15,11 @@ export default readerFeature(store=>({
   } else if(url.pathname==='/api/cover-marks' && req.method==='GET'){
 
     json(200,(await operations.coverMarks(url.searchParams.get('story'))).map(r=>Number(r.token)));
+  } else if (url.pathname==='/api/reader-preferences/appearance' && req.method==='POST') {
+    const appearance=(await body())?.appearance;
+    if(appearance!=='light' && appearance!=='dark')throw new HttpError(400,'Choose Light or Dark.');
+    await operations.setAppearance(appearance);
+    json(200,{appearance});
   } else if (url.pathname==='/api/reader-preferences' && ['GET','POST'].includes(req.method??'')) {
 
     if(req.method==='POST') {

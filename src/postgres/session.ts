@@ -67,10 +67,12 @@ export async function authenticate(pool: Pool, path: string, req: IncomingMessag
     }
     await client.query("DELETE FROM sessions WHERE account_id=$1 AND expires_at<=now()",[account.id]);
     await client.query("INSERT INTO sessions VALUES ($1,$2,now()+interval '30 days')",[digest(raw),account.id]);
-    return account;
+    await client.query("SELECT set_config('dudian.account_id',$1,true)",[account.id]);
+    const preference=await client.query('SELECT appearance FROM reader_preferences WHERE account_id=$1 AND id=1',[account.id]);
+    return {username:account.username,appearance:preference.rows[0]?.appearance??'light'};
   });
   cookie(res,raw,lifetime);
-  return {username:account.username};
+  return account;
 }
 
 export async function setupAccount(client:Pool|PoolClient,raw:unknown,lock=false){

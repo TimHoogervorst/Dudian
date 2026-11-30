@@ -12,7 +12,7 @@ main:has(>.page-profile){padding-top:.5rem}
 .profile-hero{text-align:center;padding:0 0 .7rem}
 .profile-hero h1{overflow-wrap:anywhere;margin:.1em 0;font-size:clamp(2.4rem,4vw,3.5rem)}
 .profile-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;max-width:46rem;margin:1rem auto .75rem}
-.profile-totals div{display:grid;grid-row:span 2;grid-template-rows:subgrid;row-gap:.2rem;padding:.7rem .4rem;border:1px solid var(--line);border-radius:.65rem;background:#fff8ed}
+.profile-totals div{display:grid;grid-row:span 2;grid-template-rows:subgrid;row-gap:.2rem;padding:.7rem .4rem;border:1px solid var(--line);border-radius:.65rem;background:var(--surface,#fff8ed)}
 .profile-totals dt{font:.85rem var(--sans);color:var(--muted)}
 .profile-totals dd{margin:0;color:var(--red);font:600 clamp(1.2rem,2vw,1.55rem) var(--serif);font-variant-numeric:tabular-nums}
 @media(max-width:36rem){.profile-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -28,7 +28,7 @@ main:has(>.page-profile){padding-top:.5rem}
 .avatar-reveal{width:min(32rem,calc(100% - 2rem));max-height:85vh;overflow:auto;text-align:center;padding:1.75rem;border:1px solid var(--line);border-radius:1rem;background:var(--paper);color:var(--ink);box-shadow:0 1rem 4rem #27170e44}
 .avatar-reveal::backdrop{background:#38251b65}
 .reveal-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem;margin:1rem 0}
-.reveal-choices button{display:grid;justify-items:center;gap:.25rem;background:#fff9ed;color:var(--red);border:1px solid var(--line);border-radius:.7rem;padding:.65rem}
+.reveal-choices button{display:grid;justify-items:center;gap:.25rem;background:var(--surface,#fff9ed);color:var(--red);border:1px solid var(--line);border-radius:.7rem;padding:.65rem}
 .reveal-choices img{width:7rem;height:7rem;object-fit:contain}
 .avatar-reveal [role=status]:empty{display:none}
 .profile-collection{border-top:1px solid var(--line);padding-top:1rem;text-align:center}
@@ -55,6 +55,8 @@ main:has(>.page-profile){padding-top:.5rem}
 .pin-slot{position:absolute;inset:5% 8%;border:3px double #c5a27b;border-radius:8px;background:radial-gradient(circle at center,#946d47 0 2px,#ddc29a 2px 4px,transparent 5px),linear-gradient(135deg,#f3e5ce,#fbf3e4);box-shadow:inset 0 0 0 4px var(--paper)}
 .pin-slot::before,.pin-slot::after{content:"";position:absolute;inset:7px;border:1px solid #c8aa83;clip-path:polygon(0 0,22% 0,22% 3%,3% 3%,3% 18%,0 18%,0 0,100% 100%,78% 100%,78% 97%,97% 97%,97% 82%,100% 82%,100% 100%)}
 .pin-slot::after{transform:scaleX(-1)}
+[data-appearance=dark] .pin-slot{background:radial-gradient(circle,#aa8074 0 2px,#644447 2px 4px,transparent 5px),linear-gradient(135deg,#382427,#452d30);border-color:#896769;box-shadow:inset 0 0 0 4px #382427}
+[data-appearance=dark] .pin-slot::before,[data-appearance=dark] .pin-slot::after{border-color:#957477}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   .badge-pin .achievement-patch{transition:transform .16s ease-out}
   .badge-pin:is(:hover,:focus-visible) .achievement-patch{transform:scale(1.055)}
@@ -71,8 +73,8 @@ main:has(>.page-profile){padding-top:.5rem}
 .badge-detail .badge-week{justify-content:flex-start}
 .badge-close{position:absolute;top:.25rem;right:.25rem;width:2.75rem;height:2.75rem;padding:0;border:0;background:transparent;font:1.6rem var(--sans)}
 .badge-week{display:flex;justify-content:center;flex-wrap:wrap;gap:.2rem;margin:.5rem 0}
-.badge-week span{display:grid;place-items:center;width:1.05rem;height:1.25rem;border-radius:40%;border-block:2px solid var(--line);font:600 .65rem var(--sans);background:#e9dece;color:var(--muted)}
-.badge-week .lit{background:var(--red);color:#fff6df;border-color:#c99446}
+.badge-week span{display:grid;place-items:center;width:1.05rem;height:1.25rem;border-radius:40%;border-block:2px solid var(--line);font:600 .65rem var(--sans);background:var(--raised,#e9dece);color:var(--muted)}
+.badge-week .lit{background:var(--red);color:var(--on-accent,#fff6df);border-color:#c99446}
 @keyframes badge-reveal{0%{transform:scale(.78) rotate(-8deg)}60%{transform:scale(1.1) rotate(3deg)}100%{transform:none}}
 .badge-upgrade .achievement-patch{animation:badge-reveal .65s ease-out}
 @media(prefers-reduced-motion:reduce){.badge-upgrade .achievement-patch{animation:none}}

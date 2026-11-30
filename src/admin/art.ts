@@ -1,7 +1,7 @@
 import readArt from '../features/art.ts';
 import type { Context } from '../server.ts';
 import { HttpError } from '../store.ts';
-import { artSettings,setArtSettings,imageType,imageLimit,queueArtwork } from '../cover-art.ts';
+import { artSettings,setArtSettings,imageType,imageLimit,queueArtwork,generateDarkArtwork } from '../cover-art.ts';
 import type { IncomingMessage } from 'node:http';
 import { workerOnline,coverWorkerModels } from '../subscription-art.ts';
 import { imageModels } from '../cover-art.ts';
@@ -23,7 +23,7 @@ export async function catalogArt({url,req,res,store,json,body}:Context) {
   if(status && req.method==='GET'){
     const id=decodeURIComponent(status[1]);
     if(!(await store.story(id)).cover)throw new HttpError(404,'This story has no illustrated cover.');
-    const row=await store.db.prepare('SELECT status,error FROM story_art WHERE id=$1').get(id);
+    const row=await store.db.prepare('SELECT status,error,dark_error AS "darkError",dark_job IS NOT NULL AS "drawingDark" FROM story_art WHERE id=$1').get(id);
     const settings=await artSettings(store);
     json(200,{status:'portrait',...row,enabled:settings.provider==='subscription'||settings.enabled});
     return true;
@@ -39,17 +39,21 @@ export async function catalogArt({url,req,res,store,json,body}:Context) {
       json(200,{saved:true});
     }else return false;
   }else{
-    const match=url.pathname.match(/^\/api\/stories\/([^/]+)\/art\/(image|status|retry)$/);
+    const match=url.pathname.match(/^\/api\/stories\/([^/]+)\/art\/(image|status|retry|retry-dark)$/);
     if(!match)return false;
     const id=decodeURIComponent(match[1]);
     const story=await store.story(id);
     if(!story.cover)throw new HttpError(404,'This story has no illustrated cover.');
     if(match[2]==='image' && req.method==='POST'){
       const bytes=await upload(req);
-      await store.db.prepare("INSERT INTO story_art(id,status,image) VALUES($1,'imported',$2) ON CONFLICT(id) DO UPDATE SET status=excluded.status,image=excluded.image,error=NULL").run(id,bytes);
+      await store.db.prepare("INSERT INTO story_art(id,status,image) VALUES($1,'imported',$2) ON CONFLICT(id) DO UPDATE SET status=excluded.status,image=excluded.image,error=NULL,light_job=NULL,dark_job=NULL,dark_image=NULL,dark_error=NULL").run(id,bytes);
+      if((await artSettings(store)).enabled)void generateDarkArtwork(store,id).catch(e=>console.error('Dark cover:',e.message));
       json(200,{saved:true});
+    }else if(match[2]==='retry-dark' && req.method==='POST'){
+      void generateDarkArtwork(store,id).catch(e=>console.error('Dark cover:',e.message));
+      json(202,{accepted:true});
     }else if(match[2]==='retry' && req.method==='POST'){
-      await queueArtwork(store,id);json(202,{accepted:true});
+      await queueArtwork(store,id,undefined,undefined,true);json(202,{accepted:true});
     }else return false;
   }
   return true;

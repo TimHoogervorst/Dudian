@@ -19,6 +19,10 @@ In the admin center, open a story and expand **Cover artwork**. Copy the illustr
 
 On Windows, run `powershell -NoProfile -File scripts/start-cover-worker.ps1` from the project after signing in with `codex login`. On other hosts run `node scripts/cover-worker.mjs` with the native Codex executable on PATH (or set `DUDIAN_CODEX_BIN` to its path). Run the worker at login if the reader is used across host restarts. **Settings → Cover artwork** shows the worker’s connection status. **Generate or retry cover** uses the selected provider. The automatic checkbox also starts a cover whenever a new story finishes generating.
 
+Generated covers use two image requests. The second request edits the finished illustration into its dark companion. Learners see the version for their Appearance setting. The light cover is available while the dark edit is drawing, and **Retry dark cover** repeats just the edit if it fails. Importing a cover also queues its dark edit when automatic artwork is enabled.
+
+To fill missing dark companions in an existing catalog, run `docker compose exec -T admin node --experimental-strip-types scripts/backfill-dark-art.ts`. The command sends one existing cover at a time to the configured artwork provider and skips completed pairs on subsequent runs.
+
 Separately billed images require explicitly selecting **OpenAI API** and supplying a key. A subscription failure stays on the subscription path, and the cover can be retried when the worker or usage allowance is available. [Codex image generation](https://learn.chatgpt.com/docs/image-generation) · [OpenAI image API](https://developers.openai.com/api/docs/guides/image-generation)
 
 ## Verification

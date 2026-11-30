@@ -10,6 +10,6 @@
 .test-warning{border-left:3px solid var(--red);padding:.75rem}
 .reader-speaker{display:inline-grid;place-items:center;width:1.8rem;height:1.8rem;float:right;margin:0 0 .4rem .7rem;padding:.35rem;color:var(--red);line-height:1;border:1px solid var(--line);border-radius:50%;background:var(--paper)}
 .reader-speaker .ui-icon{width:.95rem;height:.95rem}
-.reader-speaker[aria-pressed=true]{background:var(--red);color:white}
+.reader-speaker[aria-pressed=true]{background:var(--red);color:var(--on-accent,white)}
 .test-actions{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin-block:.75rem}
 .test-retakes{margin-block:2rem}.test-retakes section{border-top:1px solid var(--line);padding-block:.5rem}

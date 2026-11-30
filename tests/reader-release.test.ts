@@ -24,7 +24,14 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   }
   await pool.query(`DROP TABLE reader_registration,password_setup;
     ALTER TABLE accounts ALTER COLUMN password_hash SET NOT NULL;
-    DELETE FROM dudian_schema_versions WHERE version=10;
+    ALTER TABLE reader_preferences DROP COLUMN appearance;
+    ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job;
+    DROP TRIGGER chapter_progress_changed ON chapter_completions;
+    DROP TRIGGER answer_recorded ON quiz_attempts;
+    DROP TRIGGER answer_removed ON quiz_attempts;
+    CREATE TRIGGER opened_changed AFTER INSERT OR DELETE ON opened_stories FOR EACH ROW EXECUTE FUNCTION learner_fit_changed();
+    CREATE TRIGGER position_created AFTER INSERT OR DELETE ON positions FOR EACH ROW EXECUTE FUNCTION learner_fit_changed();
+    DELETE FROM dudian_schema_versions WHERE version>=10;
     CREATE TABLE password_setup(conflict integer)`);
   const sessions=()=>pool.query('SELECT token_hash,expires_at FROM sessions ORDER BY token_hash').then(r=>r.rows);
   const original=await sessions();
@@ -39,8 +46,9 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   assert.deepEqual(await position(cookies[1]),{chapter:0,paragraph:0});
   assert.equal((await post(story+'/position',{chapter:1,paragraph:0},cookies[1])).status,200);
   assert.deepEqual(await position(cookies[0]),{chapter:0,paragraph:1});
-  await pool.query('INSERT INTO dudian_schema_versions VALUES(11)');
-  await assert.rejects(initializeDatabase(pool),/11 exceeds supported version 10/);
+  assert.deepEqual((await pool.query('SELECT DISTINCT appearance FROM reader_preferences')).rows,[{appearance:'light'}]);
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(14)');
+  await assert.rejects(initializeDatabase(pool),/14 exceeds supported version 13/);
 });
 
 test('all signed-out operations have independent per-IP windows and logout clears an expired cookie',async t=>{

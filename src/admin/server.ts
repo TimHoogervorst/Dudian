@@ -27,6 +27,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
   // Shared artwork helpers access catalog tables only. This scope has no learner account.
   const store=new ReadingStore(new LearnerDatabase(pool,'00000000-0000-0000-0000-000000000000',true));
   await pool.query("UPDATE story_art SET status='failed',error='Drawing was interrupted. Retry the illustration.' WHERE status='drawing'");
+  await pool.query("UPDATE story_art SET dark_job=NULL,dark_error='Dark illustration was interrupted. Retry it.' WHERE dark_job IS NOT NULL");
   const stop=catalogWorker(pool,store,write);
   const legacy=generationWorker(pool,write);
   const sessions=new Map<string,number>();

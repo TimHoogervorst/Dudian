@@ -5,11 +5,11 @@
 .learning-period button{border:0;border-radius:2rem;background:transparent;padding:.45rem .8rem;font:600 .9rem var(--sans)}
 .learning-period [aria-pressed=true]{background:var(--red);color:var(--paper)}
 .progress-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin:.65rem 0}
-.progress-cards section,.points-chart{border:1px solid var(--line);border-radius:.9rem;background:#fff8ed;padding:1rem 1.2rem}
+.progress-cards section,.points-chart{border:1px solid var(--line);border-radius:.9rem;background:var(--surface,#fff8ed);padding:1rem 1.2rem}
 .progress-cards h3,.points-heading h3{margin:0;font-size:1.2rem}
 .progress-cards strong{display:block;color:var(--red);font-size:2rem;margin:.25rem 0}
 .progress-cards span,.points-heading span,.tracking-note,.points-graph{font:.88rem var(--sans);color:var(--muted)}
-.strong-examples{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem}.strong-examples a{padding:.2rem .5rem;border-radius:.4rem;background:#e7ecdd;color:#385735}
+.strong-examples{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem}.strong-examples a{padding:.2rem .5rem;border-radius:.4rem;background:var(--positive,#e7ecdd);color:var(--positive-ink,#385735)}
 .points-graph{display:grid;grid-template-columns:3rem minmax(0,1fr);grid-template-rows:9rem 1.25rem;margin-top:.65rem;font-size:.75rem}
 .points-plot,.points-axis,.points-dates{position:relative}
 .points-axis span{position:absolute;right:.6rem;transform:translateY(-50%)}

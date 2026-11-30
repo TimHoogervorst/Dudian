@@ -20,6 +20,25 @@ async function settingsPage(context) {
   root.append(el('h1','Settings'));
   const group=el('section',null,'settings-group'),slot=el('div',null,'settings-card');
   group.append(el('h2','Your preferences'),slot);root.append(group);
+  const appearanceLabel=el('label','Appearance','appearance-pref');
+  const appearance=el('select');
+  for(const [value,name] of [['light','Light'],['dark','Dark']])appearance.add(new Option(name,value));
+  appearance.value=document.documentElement.dataset.appearance;
+  appearance.onchange=async()=>{
+    const previous=document.documentElement.dataset.appearance;
+    const next=appearance.value;
+    appearance.disabled=true;
+    window.applyReaderAppearance(next,false);
+    try {
+      await api('/api/reader-preferences/appearance',{appearance:next});
+      window.applyReaderAppearance(next);
+    } catch(error) {
+      window.applyReaderAppearance(previous,false);
+      appearance.value=previous;
+      ui.notice(error.message);
+    } finally { appearance.disabled=false; }
+  };
+  appearanceLabel.append(appearance);slot.append(appearanceLabel);
   const account=el('section',null,'settings-group');
   account.append(el('h2','Account'),logoutButton());root.append(account);
   await ui.emit('settings-reading',{...context,root:slot});
@@ -50,9 +69,12 @@ async function render() {
 }
 window.addEventListener('unhandledrejection',e=>{ui.notice(e.reason?.message||'The action could not be completed.');});
 try {
-  const {username}=await api('/api/session');
+  const {username,appearance}=await api('/api/session');
   if(!username) { location.replace('/login'+location.hash); }
-  else await startReader(username);
+  else {
+    window.applyReaderAppearance(appearance);
+    await startReader(username);
+  }
 } catch(e){
   const retry=el('button','Retry');
   retry.onclick=()=>location.reload();

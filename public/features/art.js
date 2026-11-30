@@ -5,14 +5,16 @@ const endpoint=id=>'/api/stories/'+encodeURIComponent(id)+'/art';
 export function coverImage(story,className='') {
   const img=el('img',null,'story-illustration '+className);
   img.alt='Cover for '+story.title;
-  img.src=endpoint(story.id)+'/image';
-  if(story.artStatus==='drawing'){
+  const dark=document.documentElement.dataset.appearance==='dark';
+  const query=dark?'?appearance=dark':'?appearance=light';
+  img.src=endpoint(story.id)+'/image'+query;
+  if(story.artStatus==='drawing'||(dark && story.drawingDark)){
     async function check(){
       if(!img.isConnected)return;
       try{
-        const state=await api(endpoint(story.id)+'/status');
+        const state=await api(endpoint(story.id)+'/status'+query);
         if(state.status==='drawing')setTimeout(check,2500);
-        else if(state.status==='ready'||state.status==='imported')img.src=endpoint(story.id)+'/image?v='+Date.now();
+        else if(state.status==='ready'||state.status==='imported')img.src=endpoint(story.id)+'/image'+query+'&v='+Date.now();
       }catch{if(img.isConnected)setTimeout(check,5000);}
     }
     setTimeout(check,2500);

@@ -9,7 +9,7 @@ function pointsCounter(total){
   const caption=el('span','Net points');
   counter.append(number,caption);
   counter.style.setProperty('--offset',total<0?'-.18em':'.18em');
-  counter.style.setProperty('--score-color',total<0?'#ae343c':'#16723e');
+  counter.style.setProperty('--score-color',total<0?'var(--negative-ink,#ae343c)':'var(--positive-ink,#16723e)');
   function display(value){
     number.textContent=format.format(value);
     number.style.setProperty('--intensity',Math.min(Math.abs(value)/30,1)*100+'%');

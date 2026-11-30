@@ -2,6 +2,7 @@ import { imageType,portrait } from './cover-image.ts';
 export { imageType,portrait,imageLimit } from './cover-image.ts';
 import { HttpError,type ReadingStore } from './store.ts';
 import { subscriptionCover } from './subscription-art.ts';
+import { randomUUID } from 'node:crypto';
 
 export const imageModels=['gpt-image-2.5-sunburst','gpt-image-2.5-flare','gpt-image-2.6-sunburst','gpt-image-2.6-flare','gpt-image-2'];
 
@@ -34,7 +35,7 @@ async function paidCover(key:string,model:string,prompt:string,bytes:Buffer|unde
     const type=imageType(bytes);
     const form=new FormData();
     form.set('model',model);form.set('prompt',prompt);
-    form.set('image[]',new Blob([new Uint8Array(bytes)],{type}),'baobao.'+type.split('/')[1]);
+    form.set('image[]',new Blob([new Uint8Array(bytes)],{type}),'reference.'+type.split('/')[1]);
     body=form;
   }else{
     headers['Content-Type']='application/json';
@@ -45,23 +46,58 @@ async function paidCover(key:string,model:string,prompt:string,bytes:Buffer|unde
   const result=await response.json();
   return Buffer.from(result.data?.[0]?.b64_json??'','base64');
 }
-export async function queueArtwork(store:ReadingStore,id:string,request=fetch,subscription=subscriptionCover) {
+const nightPrompt = [
+  'Edit this finished story illustration into its dark-mode companion. Match its aspect ratio, crop, viewpoint, composition, characters, faces, poses, costumes, props, setting, text and illustration technique. Preserve the original ink outlines and paper texture where present.',
+  'Keep the same story moment and recognizable colors. Replace bright daylight with soft, directional moonlight. Where useful, a small believable lamp or lantern can warm the surfaces facing it. Give outdoor scenes a twilight or moonlit sky. Keep already nocturnal scenes nocturnal and preserve story-critical time cues.',
+  'Let moonlight touch only surfaces exposed to the window, doorway or open sky. Let shadowed edges blend into the room. Preserve facial readability at thumbnail size through gentle contrast within the face. Keep important objects legible through local light and shadow. Avoid tracing characters or props with a continuous blue, lavender or white rim, outlining shadows with light, or adding glow around silhouettes.',
+  'For documents or close-ups, use softly lit paper and preserve every mark. Avoid an overall black overlay, new characters, decorative borders or new lettering.'
+].join(' ');
+
+async function renderer(store:ReadingStore,request:typeof fetch,subscription:typeof subscriptionCover) {
   const settings=await artSettings(store);
   if(settings.provider==='api' && !settings.enabled)throw new HttpError(409,'Enable paid API covers in Settings first.');
+  if(settings.provider==='subscription')return (prompt:string,bytes?:Buffer)=>subscription(prompt,bytes,settings.codexModel);
+  const key=String((await store.db.prepare('SELECT key FROM art_settings WHERE id=1').get())!.key);
+  return (prompt:string,bytes?:Buffer)=>paidCover(key,settings.apiModel,prompt,bytes,request);
+}
+type Render=Awaited<ReturnType<typeof renderer>>;
+
+async function drawDarkCover(store:ReadingStore,id:string,job:string,light:Buffer,draw:Render){
+  try {
+    const dark=await draw(nightPrompt,light);
+    imageType(dark);
+    await store.db.prepare('UPDATE story_art SET dark_image=$1,dark_job=NULL WHERE id=$2 AND dark_job=$3').run(dark,id,job);
+  }catch(error){
+    await store.db.prepare('UPDATE story_art SET dark_error=$1,dark_job=NULL WHERE id=$2 AND dark_job=$3').run(error instanceof Error?error.message:'Dark illustration failed.',id,job);
+    throw error;
+  }
+}
+export async function generateDarkArtwork(store:ReadingStore,id:string,request=fetch,subscription=subscriptionCover,regenerate=false){
+  const draw=await renderer(store,request,subscription);
+  const job=randomUUID();
+  const row=await store.db.prepare(`UPDATE story_art SET dark_job=$2,dark_error=NULL
+    WHERE id=$1 AND image IS NOT NULL AND (dark_image IS NULL OR $3) AND dark_job IS NULL AND status<>'drawing'
+    RETURNING image`).get(id,job,regenerate);
+  if(row)await drawDarkCover(store,id,job,Buffer.from(row.image),draw);
+}
+export async function queueArtwork(store:ReadingStore,id:string,request=fetch,subscription=subscriptionCover,regenerate=false) {
+  const draw=await renderer(store,request,subscription);
   const cover=(await store.story(id)).cover;
   if(!cover)throw new HttpError(400,'This story has no illustration prompt.');
-  const claim=await store.db.prepare(`INSERT INTO story_art(id,status) VALUES($1,'drawing')
-    ON CONFLICT(id) DO UPDATE SET status='drawing',error=NULL WHERE story_art.status='failed'`).run(id);
+  const job=randomUUID();
+  const claim=await store.db.prepare(`INSERT INTO story_art(id,status,light_job) VALUES($1,'drawing',$2)
+    ON CONFLICT(id) DO UPDATE SET status='drawing',error=NULL,light_job=$2,dark_job=NULL
+    WHERE story_art.status='failed' OR ($3 AND story_art.status<>'drawing')`).run(id,job,regenerate);
   if(!claim.changes)return;
-  const key=String((await store.db.prepare('SELECT key FROM art_settings WHERE id=1').get())!.key);
   setImmediate(async()=>{
     try{
       const bytes=cover.reference===false?undefined:await portrait(store);
-      const image=settings.provider==='subscription'?await subscription(cover.prompt,bytes,settings.codexModel):await paidCover(key,settings.apiModel,cover.prompt,bytes,request);
+      const image=await draw(cover.prompt,bytes);
       imageType(image);
-      await store.db.prepare("UPDATE story_art SET image=$1,status='ready' WHERE id=$2 AND status='drawing'").run(image,id);
+      const saved=await store.db.prepare("UPDATE story_art SET image=$1,status='ready',light_job=NULL,dark_image=NULL,dark_error=NULL,dark_job=$3 WHERE id=$2 AND light_job=$3").run(image,id,job);
+      if(saved.changes)await drawDarkCover(store,id,job,image,draw);
     }catch(error){
-      await store.db.prepare("UPDATE story_art SET error=$1,status='failed' WHERE id=$2 AND status='drawing'").run(error instanceof Error?error.message:'Illustration failed.',id);
+      await store.db.prepare("UPDATE story_art SET error=$1,status='failed',light_job=NULL WHERE id=$2 AND light_job=$3").run(error instanceof Error?error.message:'Illustration failed.',id,job);
     }
   });
 }

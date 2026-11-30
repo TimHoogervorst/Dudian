@@ -42,7 +42,7 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
       s.content->'chapters'->coalesce(p.chapter,0)->>'title' chapter_title,
       ${includeFocus?"s.content->'preview' preview,":''}
       jsonb_array_length(s.content->'chapters') chapter_count,
-      s.id IN (${startedStoryIds}) AS started, c.story_id IS NOT NULL finished,a.status AS art_status
+      s.id IN (${startedStoryIds}) AS started, c.story_id IS NOT NULL finished,a.status AS art_status,a.dark_job IS NOT NULL AS drawing_dark
     FROM stories s
     LEFT JOIN story_levels l ON l.id=s.id
     LEFT JOIN positions p ON p.story_id=s.id
@@ -59,7 +59,7 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
       ...(includeFocus?{focus:storyFocusEntries(row.preview?JSON.parse(row.preview):undefined)}:{}),
       id:String(row.id),createdAt:Number(row.created_at),title:String(row.title),hskTags,
       hskLevel:hskTags.at(-1)??null,difficulty:row.difficulty,hasCover:Boolean(row.has_cover),
-      artStatus:row.art_status,chapter:Number(row.chapter),chapterTitle:String(row.chapter_title),
+      artStatus:row.art_status,drawingDark:row.drawing_dark,chapter:Number(row.chapter),chapterTitle:String(row.chapter_title),
       paragraph:Number(row.paragraph),chapterCount:Number(row.chapter_count),finished:Boolean(row.finished),started:Boolean(row.started)
     };
     return {id:card.id,fit,card};

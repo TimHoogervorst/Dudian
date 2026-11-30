@@ -415,6 +415,8 @@ async function render(){
           if(!r.ok)throw Error('Portrait unavailable.');
           const url=URL.createObjectURL(await r.blob()),a=el('a');a.href=url;a.download='baobao';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
         }));
+        if(state.drawingDark)tools.append(el('p','Drawing dark cover…'));
+        if(state.darkError)tools.append(el('p',state.darkError),button('Retry dark cover',()=>api(art+'/retry-dark',{})));
         main.append(tools);
       }
       for(const c of s.chapters){main.append(el('h2',c.title));for(const p of c.paragraphs)main.append(el('p',p.map(t=>t.text).join('')));}

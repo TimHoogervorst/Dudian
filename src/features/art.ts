@@ -4,8 +4,8 @@ import {imageType,portrait} from '../cover-image.ts';
 export default readerFeature(store=>({
   cover:(id:string)=>store.db.prepare(`SELECT content->'cover' IS NOT NULL AS has_cover,
     content#>>'{cover,reference}' AS reference,content#>>'{format,type}' AS format FROM stories WHERE id=$1`).get(id),
-  status:(id:string)=>store.db.prepare('SELECT status FROM story_art WHERE id=$1').get(id),
-  image:(id:string)=>store.db.prepare('SELECT image FROM story_art WHERE id=$1').get(id),
+  status:(id:string,dark:boolean)=>store.db.prepare("SELECT CASE WHEN $2 AND dark_job IS NOT NULL THEN 'drawing' ELSE status END AS status FROM story_art WHERE id=$1").get(id,dark),
+  image:(id:string,dark:boolean)=>store.db.prepare('SELECT CASE WHEN $2 THEN coalesce(dark_image,image) ELSE image END AS image FROM story_art WHERE id=$1').get(id,dark),
   portrait:portrait.bind(null,store)
 }),async function readArt({url,req,res,json},operations){
   if(req.method!=='GET')return false;
@@ -20,13 +20,14 @@ export default readerFeature(store=>({
   const match=url.pathname.match(/^\/api\/stories\/([^/]+)\/art\/(image|status)$/);
   if(!match)return false;
   const id=decodeURIComponent(match[1]);
+  const dark=url.searchParams.get('appearance')==='dark';
   const story=await operations.cover(id);
   if(!story?.has_cover)return false;
   if(match[2]==='status'){
-    const row=await operations.status(id);
+    const row=await operations.status(id,dark);
     json(200,{status:row?.status??'portrait'});
   }else{
-    const row=await operations.image(id);
+    const row=await operations.image(id,dark);
     if(row?.image instanceof Uint8Array)image(Buffer.from(row.image));
     else if(story.reference!=='false')image(await operations.portrait());
     else{

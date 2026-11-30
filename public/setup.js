@@ -23,7 +23,8 @@ form.onsubmit=async event=>{
   const button=form.querySelector('button');
   button.disabled=true;
   try{
-    await api('/api/setup',{token,password:form.elements.password.value});
+    const account=await api('/api/setup',{token,password:form.elements.password.value});
+    window.applyReaderAppearance(account.appearance);
     sessionStorage.removeItem('dudian.resume.user');
     sessionStorage.removeItem('dudian.resume.route');
     location.replace('/');

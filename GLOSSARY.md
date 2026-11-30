@@ -44,6 +44,10 @@ An achievement that counts completed Library practice sessions. Each finished se
 
 A reader identity that holds one learner’s bookmarks, preferences, and learning progress. A learner can create their own account when self-service registration is open, or an admin can create it for them.
 
+**Appearance**
+
+A learner account preference that selects Light or Dark for the reading app.
+
 **Reader count**
 
 The total number of learner accounts. Each counts once from creation, including admin-created accounts awaiting password setup.
@@ -63,6 +67,9 @@ A proposed character focus for a new catalog story, ranked by learner need and t
 **Next story**
 
 An existing catalog story the reader recommends to a particular learner based on their underlying HSK progress and the characters they need to practice.
+
+**Featured story**
+The story highlighted on the learner’s homepage. It is the eligible unfinished story the learner most recently interacted with, or the first recommended story when there is no eligible story to resume.
 
 **Catalog coverage**
 

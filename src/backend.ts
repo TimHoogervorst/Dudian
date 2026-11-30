@@ -98,8 +98,8 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
         const account=await sessionAccount(pool,req);
         if(!account)return json(200,{username:null});
         const db=new LearnerDatabase(pool,account.id);
-        const preferences=await db.prepare('SELECT avatar FROM reader_preferences WHERE id=1').get();
-        return json(200,{username:account.username,avatar:preferences?.avatar??'baobao'});
+        const preferences=await db.prepare('SELECT avatar,appearance FROM reader_preferences WHERE id=1').get();
+        return json(200,{username:account.username,avatar:preferences?.avatar??'baobao',appearance:preferences?.appearance??'light'});
       }
       if (path==='/api/reader-count' && req.method==='GET') {
         const result = await pool.query('SELECT count(*) AS total FROM accounts');

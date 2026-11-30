@@ -106,7 +106,8 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   // Restore the earlier schema shape inside this test's disposable schema.
   await pool.query('DROP TABLE reader_registration, password_setup, practice_showings');
   await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar_earned, DROP COLUMN avatar_seen, DROP COLUMN avatar_cursor');
-  await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar');
+  await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar, DROP COLUMN appearance');
+  await pool.query('ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job');
   await pool.query('ALTER TABLE story_completions DROP COLUMN local_day, DROP COLUMN morning, DROP COLUMN badges');
   await pool.query('ALTER TABLE practice_sets DROP COLUMN badges');
   await pool.query('DROP FUNCTION catalog_focus(jsonb) CASCADE');
@@ -120,7 +121,7 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   await pool.query('ALTER TABLE score_tracking DROP COLUMN last_milestone_practice');
   await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,11);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,13);
   assert.equal((await store.story('tea-shop')).storyLevel,0.8);
   const result=await insights(pool);
   assert.equal(result.all.count,1);

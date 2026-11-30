@@ -1,25 +1,25 @@
 .chapter-text [data-word]{cursor:pointer;border-radius:.12em}
-.chapter-text .unseen-word,.chapter-text .unseen-character{background:#dcecd4;border-radius:.12em}
-.chapter-text .struggling-character{background:#f5d9d6;border-radius:.12em}
+.chapter-text .unseen-word,.chapter-text .unseen-character{background:var(--positive,#dcecd4);border-radius:.12em}
+.chapter-text .struggling-character{background:var(--negative,#f5d9d6);border-radius:.12em}
 .chapter-text .has-reading-status{position:relative}
-.chapter-text .reader-status-label{position:absolute;z-index:1;left:50%;bottom:100%;padding:.12rem .32rem;border-radius:.3rem;background:#e4f3dc;color:#285833;font:600 .68rem/1.2 var(--sans);letter-spacing:0;pointer-events:none;opacity:0;animation:reader-new 1.35s ease-out var(--new-delay) both}
-.chapter-text .struggling-label{color:#852c32;background:#fae2de}
+.chapter-text .reader-status-label{position:absolute;z-index:1;left:50%;bottom:100%;padding:.12rem .32rem;border-radius:.3rem;background:var(--positive-label,#e4f3dc);color:var(--positive-ink,#285833);font:600 .68rem/1.2 var(--sans);letter-spacing:0;pointer-events:none;opacity:0;animation:reader-new 1.35s ease-out var(--new-delay) both}
+.chapter-text .struggling-label{color:var(--negative-ink,#852c32);background:var(--negative-label,#fae2de)}
 @keyframes reader-new{0%{opacity:0;transform:translate(-50%,0)}20%,65%{opacity:1}100%{opacity:0;transform:translate(-50%,-.8rem)}}
 @media(prefers-reduced-motion:reduce){.chapter-text .reader-status-label{left:0;animation-name:reader-new-still}@keyframes reader-new-still{0%,100%{opacity:0}15%,80%{opacity:1}}}
 .chapter-text [data-word]:hover :is(.unseen-character,.struggling-character),.chapter-text .selected-word :is(.unseen-character,.struggling-character){background:transparent}
-.chapter-text [data-word]:hover{background:#eddfc7}
-.chapter-text .selected-word{background:#eed087}
+.chapter-text [data-word]:hover{background:var(--raised,#eddfc7)}
+.chapter-text .selected-word{background:var(--selected,#eed087)}
 :is(.chapter-text,.check-chinese) ruby rt{font:500 .35em/1.2 var(--sans);letter-spacing:0;color:var(--muted)}
-.dictionary{position:relative;text-align:center;border-color:#c9a681;background:linear-gradient(150deg,#fffaf1,#f9efdf)}
-.dictionary h2{display:flex;align-items:center;justify-content:center;gap:.4em;padding-bottom:.55em;margin:0;border-bottom:1px solid #c9a681}
+.dictionary{position:relative;text-align:center;border-color:var(--edge,#c9a681);background:linear-gradient(150deg,var(--surface,#fffaf1),var(--surface,#f9efdf))}
+.dictionary h2{display:flex;align-items:center;justify-content:center;gap:.4em;padding-bottom:.55em;margin:0;border-bottom:1px solid var(--edge,#c9a681)}
 .dictionary-entry{padding-top:1rem}
 .dictionary-word{display:block;font:clamp(3rem,4.4vw,4.75rem)/1.15 "Songti SC","SimSun",serif;color:var(--ink)}
 .dictionary .dictionary-reading{margin:.3em 0;color:var(--muted);font:500 1.3rem/1.3 var(--sans)}
 .dictionary .dictionary-meaning{margin:.4em 0 1em;font:650 1.45rem/1.3 var(--sans);color:var(--ink)}
 .dictionary-actions{display:flex;justify-content:center;gap:10px}
-.dictionary-actions :is(a,button){display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #bd9875;border-radius:10px;color:var(--red);background:transparent;font-size:1.3rem}
+.dictionary-actions :is(a,button){display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--edge,#bd9875);border-radius:10px;color:var(--red);background:transparent;font-size:1.3rem}
 .dictionary-actions a.text-link{width:auto;height:auto;min-height:44px;padding:.45rem 1rem;white-space:nowrap}
-.dictionary-actions :is(a,button):hover{background:#f1e1ca}
+.dictionary-actions :is(a,button):hover{background:var(--raised,#f1e1ca)}
 .dictionary-actions button:disabled{opacity:1;background:var(--red);color:var(--paper)}
 .dictionary-close{display:none}.reader-pref label{font:1rem var(--sans)}
 .usage-history{margin-top:2rem}.usage-history h2{font-size:1.6rem}.usage-history a{font-size:.9rem}

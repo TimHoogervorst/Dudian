@@ -10,7 +10,8 @@ export default readerFeature(store=>({
     const story=await store.story(id);
     const ordered=focus?storyFocusEntries(story.preview):[];
     const strengths=await Promise.all(ordered.map(async item=>({...item,color:(await strengthFor(store.db,'word',item.text)).color})));
-    return {...(focus?{focus:strengths}:{}),story:{...story,chapters:await readerChapters(store,story)},position:await store.position(id)};
+    const art=story.cover?await store.db.prepare('SELECT status AS "artStatus",dark_job IS NOT NULL AS "drawingDark" FROM story_art WHERE id=$1').get(id):undefined;
+    return {...(focus?{focus:strengths}:{}),story:{...story,...art,chapters:await readerChapters(store,story)},position:await store.position(id)};
   },
   savePosition:(id:string,chapter:number,paragraph:number)=>store.db.transaction(async()=>{
     const previous=await store.position(id);

@@ -47,6 +47,7 @@ form.onsubmit = async event => {
   error.textContent = '';
   try {
     const account=await api(form.getAttribute('action'), {username:username.value,password:password.value});
+    window.applyReaderAppearance(account.appearance);
     const destination=interrupted
       ? (interrupted===account.username ? sessionStorage.getItem('dudian.resume.route')??'' : '')
       : location.hash;

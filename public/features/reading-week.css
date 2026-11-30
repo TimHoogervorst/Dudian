@@ -1,4 +1,4 @@
-.home-week{border:1px solid var(--line);border-radius:18px;background:#fff6e8;padding:clamp(16px,2.1vw,30px);align-self:stretch}
+.home-week{border:1px solid var(--line);border-radius:18px;background:var(--surface,#fff6e8);padding:clamp(16px,2.1vw,30px);align-self:stretch}
 .home-week h2{font-size:clamp(26px,2.3vw,36px)}
 .week-days{display:flex;padding:0;justify-content:space-between;gap:5px;list-style:none;max-width:420px}
 .week-days li{display:flex;flex-direction:column;align-items:center;gap:6px;font:11px var(--sans);color:var(--muted)}

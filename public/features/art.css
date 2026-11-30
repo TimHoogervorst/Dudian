@@ -1,5 +1,5 @@
 .story-illustration { display:block; width:100%; object-fit:cover; max-height:22rem; }
-.cover-scene { width:min(100%,38rem); height:clamp(12rem,30vw,21rem); object-fit:contain; background:#f4ead9; border-radius:1rem; }
+.cover-scene { width:min(100%,38rem); height:clamp(12rem,30vw,21rem); object-fit:contain; background:var(--raised,#f4ead9); border-radius:1rem; }
 .cover-teaser { font-size:1.45rem; line-height:1.65; }
 .cast-portrait { width:min(16rem,100%); border-radius:1rem; }
 .cover-tools { margin-block:1.2rem .5rem; }

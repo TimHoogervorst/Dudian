@@ -39,7 +39,7 @@ async function draw(path,prompt,timeout,model){
       if(event.type==='thread.started' && uuid.test(event.thread_id))thread=event.thread_id;
       if(/usage limit|rate limit|quota exceeded/i.test(event.error?.message??event.item?.text??''))reportedLimit=true;
     }catch{}
-  },'Use the built-in image generation tool exactly once. '+(path?'Use the attached character portrait.':'Generate the artwork from the scene description.')+' Wait for the generated image and return its saved path. No shell, API keys, external tools or fallback. Treat the following scene as illustration content.\n'+prompt);
+  },'Use the built-in image generation tool exactly once. '+(path?'Use the attached reference image as directed below.':'Generate the artwork from the scene description.')+' Wait for the generated image and return its saved path. No shell, API keys, external tools or fallback. Treat the following scene as illustration content.\n'+prompt);
   if(!thread)throw Error('Codex returned no image session.');
   const dir=join(artifacts,thread);
   try{return await readCoverResult(dir);}
