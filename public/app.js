@@ -15,6 +15,17 @@ for(const [route,name,mark] of tabs) {
   const a=link(name,'#/'+route);
   a.prepend(icon(mark));nav.append(a);
 }
+function positionNavPill(){
+  const active=nav.querySelector('[aria-current=page]');
+  if(!active)return;
+  nav.style.setProperty('--pill-left',active.offsetLeft+'px');
+  nav.style.setProperty('--pill-top',active.offsetTop+'px');
+  nav.style.setProperty('--pill-width',active.offsetWidth+'px');
+  nav.style.setProperty('--pill-height',active.offsetHeight+'px');
+}
+const navSize=new ResizeObserver(positionNavPill);
+navSize.observe(nav);
+for(const tab of nav.children)navSize.observe(tab);
 async function settingsPage(context) {
   const {root}=context;
   root.append(el('h1','Settings'));
@@ -50,12 +61,16 @@ async function render() {
   const [route='home',...parts]=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean).map(decodeURIComponent);
   const name=['reading','practice'].includes(route)?'stories':route;
   const page=el('div',null,'page page-'+(Object.hasOwn(pages,name)||ui.routes.has(name)?name:'missing'));
-  root.replaceChildren(page);ui.notice('');
+  const stage=['library','stories','progression','home'].includes(name);
+  if(stage && root.firstElementChild)root.firstElementChild.inert=true;
+  else root.replaceChildren(page);
+  ui.notice('');
   const tab=tabs.find(([route])=>route===name);
   document.title=(tab?.[1]??(name==='home'?'Reading desk':name.charAt(0).toUpperCase()+name.slice(1)))+' · Dudian';
   for(const a of nav.children) {
     if(a.hash==='#/'+name)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
+  positionNavPill();
   try {
     await session.ready;
     if(session.signal.aborted)return;
@@ -63,9 +78,11 @@ async function render() {
     if(!draw)throw Error('Page not found.');
     const context={root:page,parts,...session};
     await draw(context);
+    if(session.signal.aborted)return;
+    if(stage)root.replaceChildren(page);
     if(name!=='read')await ui.emit(name,context);
     if(['summary','profile','progression','home'].includes(name) && !session.signal.aborted)void revealAvatars(page);
-  } catch(e){ if(!session.signal.aborted) {page.replaceChildren(el('h1','Unable to open page'),el('p',e.message),link('Back to reading desk','#/home','text-link'));} }
+  } catch(e){ if(!session.signal.aborted) {page.replaceChildren(el('h1','Unable to open page'),el('p',e.message),link('Back to reading desk','#/home','text-link'));root.replaceChildren(page);} }
 }
 window.addEventListener('unhandledrejection',e=>{ui.notice(e.reason?.message||'The action could not be completed.');});
 try {

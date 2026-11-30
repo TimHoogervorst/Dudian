@@ -11,10 +11,16 @@ main:has(.lib-controls){padding:clamp(14px,2vw,26px) clamp(16px,2.8vw,44px) 5rem
 .lib-search {min-width:0;width:100%;padding:.45rem .6rem .45rem 2.4rem;color:var(--ink);font:.94rem var(--sans)}
 .lib-controls .lib-review {border-radius:10px;padding:.55rem 1.2rem}
 .lib-grid>p {grid-column:1/-1;text-align:center;color:var(--muted)}
-.lib-tabs {display:flex;border:1px solid var(--line);border-radius:2rem;padding:3px}
+.lib-tabs {position:relative;isolation:isolate;display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:2rem;padding:3px}
+.lib-tabs::before {content:'';position:absolute;z-index:-1;inset:3px auto 3px 3px;width:calc(50% - 3px);border-radius:inherit;background:var(--selected,#f4dcd6)}
+.lib-tabs:has([data-kind=word][aria-current])::before {translate:100%}
+@media(prefers-reduced-motion:no-preference){
+  .lib-tabs::before{transition:translate .22s ease-out}
+}
 .lib-tabs a {display:flex;align-items:center;gap:.35rem;padding:.3rem .8rem;border-radius:2rem;font:.9rem var(--sans);white-space:nowrap}
 .lib-tab-symbol {font:1.05rem "Songti SC","SimSun",serif}
-.lib-tabs a[aria-current] {background:var(--selected,#f4dcd6);color:var(--red-deep);font-weight:650}
+.lib-tabs a {justify-content:center}
+.lib-tabs a[aria-current] {color:var(--red-deep);font-weight:650}
 .lib-summary {border-block:1px solid var(--line);margin:1rem 0;color:var(--muted);padding:.5rem 0}
 .lib-summary p {margin:0}
 .lib-gray {--strength:#887e72}.lib-green {--strength:#437553}.lib-yellow {--strength:#a4781e}.lib-red {--strength:#a63c39}

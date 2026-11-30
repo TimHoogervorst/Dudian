@@ -102,6 +102,8 @@ export function setup(ui){
       else if(score===0)test.replaceChildren(el('h2','Milestone tests'),el('p','Reach HSK 1 to unlock your first test.'));
       else showTest(defaultLevel);
       for(const [value,button] of filters)button.setAttribute('aria-pressed',String(value===score));
+      scale.style.setProperty('--selected-position',score/6*100+'%');
+      scale.classList.toggle('has-selection',score!==null);
       title.textContent=score===null?'All unlocks':'Unlocks · HSK '+score;
       const matches=cards.filter(card=>score===null||card.threshold===score);
       list.replaceChildren(...matches.map(formatCard));
@@ -122,7 +124,8 @@ export function setup(ui){
         '✓ Unlocked'+(card.current?' · Current stage':''):'Locked · Reach HSK '+card.threshold));
       return item;
     }
-    root.append(heading,hskScale(progress,filterButton),summary,section);
+    const scale=hskScale(progress,filterButton);
+    root.append(heading,scale,summary,section);
     const requested=Number(parts[0]);
     select(Number.isInteger(requested)&&requested>=1&&requested<=6?requested:defaultLevel);
   });

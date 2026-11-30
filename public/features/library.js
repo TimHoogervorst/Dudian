@@ -19,6 +19,13 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
     symbol.lang='zh-Hans';
     tab.prepend(symbol);
     tab.dataset.kind=type;
+    tab.onclick=event=>{
+      if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button!==0)return;
+      event.preventDefault();
+      if(kind===type)return;
+      kind=type;
+      updateFilters();
+    };
     if (type === kind) tab.setAttribute('aria-current','page');
     tabs.append(tab);
   }
@@ -50,7 +57,11 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
   for(const [color,label] of Object.entries(labels)){
     const button=el('button',label,'lib-status lib-'+color);
     button.setAttribute('aria-pressed',String(filter===color));
-    button.onclick=()=>{location.hash=libraryUrl(kind,level,1,size,search.value.trim(),filter===color?'':color);};
+    button.dataset.status=color;
+    button.onclick=()=>{
+      filter=filter===color?'':color;
+      updateFilters();
+    };
     legend.append(button);
   }
   summary.append(legend);
@@ -95,6 +106,18 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
     pages.append(sizeLabel);
   }
   let timer;
+  function updateFilters(){
+    clearTimeout(timer);
+    const term=search.value.trim();
+    history.pushState(null,'',browse(kind,level,1,size,term));
+    for(const tab of tabs.children){
+      tab.href=browse(tab.dataset.kind,level,1,size,term);
+      if(tab.dataset.kind===kind)tab.setAttribute('aria-current','page');
+      else tab.removeAttribute('aria-current');
+    }
+    for(const button of legend.children)button.setAttribute('aria-pressed',String(button.dataset.status===filter));
+    refresh(1,term).catch(error=>{if(!signal.aborted)ui.notice(error.message);});
+  }
   search.oninput=()=>{
     clearTimeout(timer);
     version++;

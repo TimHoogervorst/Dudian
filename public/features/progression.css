@@ -10,6 +10,9 @@
 .roadmap-tick.reached::before{background:var(--red);border-color:var(--red)}
 .roadmap-tick[aria-pressed=true]{color:var(--red);text-decoration:underline;text-underline-offset:.28em}
 .roadmap-tick[aria-pressed=true]::before{outline:2px solid var(--red);outline-offset:2px}
+.roadmap-scale.has-selection .roadmap-rail::after{content:'';position:absolute;pointer-events:none;left:var(--selected-position);top:2.5rem;width:1.8rem;height:3px;border-radius:2rem;background:var(--red);transform:translateX(-50%)}
+.roadmap-tick[aria-pressed=true]{text-decoration:none}
+@media(prefers-reduced-motion:no-preference){.roadmap-rail::after{transition:left .22s ease}}
 .roadmap-filters{display:flex;flex-wrap:wrap;gap:.4rem}
 .roadmap-filters button{font:600 .8rem var(--sans);padding:.35rem .65rem;border-radius:1rem}
 .roadmap-filters [aria-pressed=true]{background:var(--red);color:var(--paper)}

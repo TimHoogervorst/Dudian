@@ -5,6 +5,24 @@ import {storiesUrl,storyPage,storyPageSizes,storySearch,storyStatus,storyStatuse
 export function setup(ui) {
   const {el,link,api}=ui;
   const read=story=>'#/read/'+encodeURIComponent(story.id);
+  const start=story=>story.hasCover?'#/introduction/'+encodeURIComponent(story.id):read(story);
+  function focusPreview(story){
+    const strong=(story.focus??[]).filter(entry=>entry.strong && /^\p{Script=Han}$/u.test(entry.text));
+    if(!strong.length)return null;
+    const preview=el('div',null,'story-focus-preview');
+    preview.append(el('small','Strong focus'));
+    const characters=el('div',null,'story-focus-characters');
+    for(const entry of strong.slice(0,3)){
+      const label=el('span');
+      const hanzi=el('b',entry.text);
+      hanzi.lang='zh-Hans';
+      label.append(hanzi,' '+(entry.pinyin??''));
+      characters.append(label);
+    }
+    if(strong.length>3)characters.append(el('span','+'+(strong.length-3)));
+    preview.append(characters);
+    return preview;
+  }
   function metadata(story){
     const difficulty=story.difficulty;
     const level=story.hskLevel?'HSK '+story.hskLevel:null;
@@ -37,83 +55,71 @@ export function setup(ui) {
     for(const story of stories) {
       const item=el('li');
       item.dataset.storyId=story.id;
-      const href=story.hasCover?'#/introduction/'+encodeURIComponent(story.id):read(story);
+      const href=start(story);
       const cover=cardArtwork(story);
       list.append(item);
-      if(manage){
-        item.className='managed-story';
-        const locked=story.fit==='Locked';
-        if(locked)item.classList.add('locked-story');
-        if(story.fit){
-          const badge=el('span',story.fit,'fit-label '+story.fit.toLowerCase());
-          if(locked)badge.prepend(icon('lock'));
-          cover.append(badge);
-        }
-        const title=el('h2');
-        const storyLink=locked?el('span'):link('',href,'gallery-story-link');
-        storyLink.append(el('span',story.title,'shelf-title'));
-        title.append(storyLink);
-        const copy=el('div',null,'shelf-copy');
-        copy.append(title,metadata(story));
-        const strong=(story.focus??[]).filter(entry=>entry.strong && /^\p{Script=Han}$/u.test(entry.text));
-        if(strong.length){
-          const preview=el('div',null,'story-focus-preview');
-          preview.append(el('small','Strong focus'));
-          const characters=el('div',null,'story-focus-characters');
-          for(const entry of strong.slice(0,3)){
-            const label=el('span');
-            const hanzi=el('b',entry.text);
-            hanzi.lang='zh-Hans';
-            label.append(hanzi,' '+(entry.pinyin??''));
-            characters.append(label);
-          }
-          if(strong.length>3)characters.append(el('span','+'+(strong.length-3)));
-          preview.append(characters);
-          copy.append(preview);
-        }
-        item.append(cover,copy);
-      }else{
-        const a=link('',href,'shelf-item');
-        const copy=el('span',null,'shelf-copy');
-        copy.append(el('strong',story.title,'shelf-title'),metadata(story));
-        a.append(cover,copy);
-        item.append(a);
+      item.className='managed-story';
+      const locked=story.fit==='Locked';
+      if(locked)item.classList.add('locked-story');
+      if(manage && story.fit){
+        const badge=el('span',story.fit,'fit-label '+story.fit.toLowerCase());
+        if(locked)badge.prepend(icon('lock'));
+        cover.append(badge);
       }
+      const title=el('h2');
+      const storyLink=locked?el('span'):link('',href,'gallery-story-link');
+      storyLink.append(el('span',story.title,'shelf-title'));
+      title.append(storyLink);
+      const copy=el('div',null,'shelf-copy');
+      copy.append(title,metadata(story));
+      const preview=focusPreview(story);
+      if(preview)copy.append(preview);
+      item.append(cover,copy);
     }
     if(!stories.length)list.append(el('li',manage?'No stories yet.':'No recommended stories right now.','empty-shelf'));
     return list;
   }
   ui.route('home',async context=>{
     const {root,signal}=context;
-    const [{stories,current},progress]=await Promise.all([api('/api/history?home',undefined,signal),api('/api/reading-progress',undefined,signal)]);
+    const [{stories,current},progress]=await Promise.all([api('/api/history?home&focus',undefined,signal),api('/api/reading-progress',undefined,signal)]);
     if(signal.aborted)return;
     const featured=current??stories[0];
     const overview=el('div',null,'dashboard-overview');
-    const hero=el('section',null,'home-hero');
+    const destination=current?read(current):featured?start(featured):'#/stories';
+    const hero=link('',destination,'home-hero');
     hero.append(cardArtwork(featured,true));
     const copy=el('div',null,'hero-copy');
     if(current) {
-      copy.append(el('p','Chapter '+(featured.chapter+1)+' of '+featured.chapterCount,'overline'));
       const titles=el('div');
-      titles.append(el('h2',featured.title),metadata(featured),el('p',featured.chapterTitle,'hero-chapter'));
-      const actions=el('div',null,'hero-actions');
-      actions.append(link('Continue reading →',read(featured),'button'));
-      copy.append(titles,actions);
+      titles.append(el('h1',featured.title),metadata(featured));
+      copy.append(titles,el('span','Continue reading →','button'));
     }else if(featured){
-      const href=featured.hasCover?'#/introduction/'+encodeURIComponent(featured.id):read(featured);
-      copy.append(el('h2',featured.title),metadata(featured),link('Start reading →',href,'button'));
+      copy.append(el('h1',featured.title),metadata(featured),el('span','Start reading →','button'));
     }else{
-      copy.append(el('h2','Your next story'),link('Browse stories →','#/stories','button'));
+      copy.append(el('h1','Your next story'),el('span','Browse stories →','button'));
     }
+    const preview=featured && focusPreview(featured);
+    if(preview)copy.append(preview);
     hero.append(copy);
     const stats=el('div',null,'dashboard-stats');
-    stats.append(el('section',null,'home-week'),readingProgress(progress.level,undefined,progress));
+    const meter=readingProgress(progress.level,undefined,progress,{linkToProgression:true});
+    stats.append(el('section',null,'home-week'),meter);
     overview.append(hero,stats);
     const shelf=el('section');
     const bar=el('header',null,'shelf-heading');
-    bar.append(el('h1','Recommended Stories'),link('See all →','#/stories','text-link'));
-    const list=listing(stories);
-    shelf.append(bar,list);root.append(overview,shelf);
+    bar.append(el('h2','More stories'),link('See all →','#/stories','text-link'));
+    const list=listing(stories.filter(story=>story.id!==featured?.id));
+    shelf.append(bar,list);
+    const footer=el('footer',null,'home-footer');
+    const links=el('nav');
+    links.setAttribute('aria-label','Project links');
+    const repo='https://github.com/TimHoogervorst/Dudian';
+    links.append(link('GitHub',repo,'text-link'),
+      link('AGPL-3.0',repo+'/blob/main/LICENSE','text-link'),
+      link('Data credits',repo+'/blob/main/data/NOTICE.md','text-link'),
+      link('Give feedback',repo+'/issues','text-link'));
+    footer.append(el('small','© Dudian'),links);
+    root.append(overview,shelf,footer);
   });
   ui.route('stories',async context=>{
     const {root,signal}=context;

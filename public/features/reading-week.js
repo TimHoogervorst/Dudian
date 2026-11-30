@@ -54,11 +54,13 @@ export function setup(ui) {
       const name=weekday.format(new Date(day.date+'T12:00:00Z'));
       const li=el('li',null,'week-'+day.state);
       const circle=el('span',null,'day-circle');circle.setAttribute('aria-hidden','true');
-      li.setAttribute('aria-label',day.date+' · '+labels[day.state]);li.title=labels[day.state];
+      li.setAttribute('aria-label',day.date+' · '+labels[day.state]);
+      li.tabIndex=0;
+      li.dataset.detail=labels[day.state];
       if(day.date===week.today)li.setAttribute('aria-current','date');
       li.append(circle,el('span',name));days.append(li);
     }
-    panel.replaceChildren(el('h2','This week'),days,el('p',week.finished+' '+(week.finished===1?'story':'stories')+' finished','week-total'));
+    panel.replaceChildren(el('h2','This week'),days);
     if(!panel.isConnected)root.append(panel);
   });
 }
