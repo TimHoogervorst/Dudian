@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Set up your password ? Dudian</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/login.css">
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <h1>Set up your password</h1>
+    <p id="message" role="status"></p>
+    <button type="button" id="signout" hidden>Sign out and continue</button>
+    <form id="setup" hidden>
+      <div class="account-field"><label for="password">New password</label>
+        <input type="password" id="password" autocomplete="new-password" minlength="8" maxlength="256" required></div>
+      <button class="submit-account" type="submit">Set password and enter reader</button>
+    </form>
+  </main>
+  <script type="module" src="/setup.js"></script>
+</body>
+</html>

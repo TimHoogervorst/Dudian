@@ -1,29 +1,34 @@
-import type {Context} from '../server.ts';
+import {readerFeature} from '../reader-feature.ts';
 import {imageType,portrait} from '../cover-image.ts';
 
-export default async function readArt({url,req,res,store,json}:Context){
+export default readerFeature(store=>({
+  cover:(id:string)=>store.db.prepare(`SELECT content->'cover' IS NOT NULL AS has_cover,
+    content#>>'{cover,reference}' AS reference,content#>>'{format,type}' AS format FROM stories WHERE id=$1`).get(id),
+  status:(id:string)=>store.db.prepare('SELECT status FROM story_art WHERE id=$1').get(id),
+  image:(id:string)=>store.db.prepare('SELECT image FROM story_art WHERE id=$1').get(id),
+  portrait:portrait.bind(null,store)
+}),async function readArt({url,req,res,json},operations){
   if(req.method!=='GET')return false;
   function image(bytes:Buffer){
     res.writeHead(200,{'Content-Type':imageType(bytes),'Cache-Control':'no-store'});
     res.end(bytes);
   }
   if(url.pathname==='/api/cast/baobao/portrait'){
-    image(await portrait(store));
+    image(await operations.portrait());
     return true;
   }
   const match=url.pathname.match(/^\/api\/stories\/([^/]+)\/art\/(image|status)$/);
   if(!match)return false;
   const id=decodeURIComponent(match[1]);
-  const story=await store.db.prepare(`SELECT content->'cover' IS NOT NULL AS has_cover,
-    content#>>'{cover,reference}' AS reference,content#>>'{format,type}' AS format FROM stories WHERE id=$1`).get(id);
+  const story=await operations.cover(id);
   if(!story?.has_cover)return false;
   if(match[2]==='status'){
-    const row=await store.db.prepare('SELECT status FROM story_art WHERE id=$1').get(id);
+    const row=await operations.status(id);
     json(200,{status:row?.status??'portrait'});
   }else{
-    const row=await store.db.prepare('SELECT image FROM story_art WHERE id=$1').get(id);
+    const row=await operations.image(id);
     if(row?.image instanceof Uint8Array)image(Buffer.from(row.image));
-    else if(story.reference!=='false')image(await portrait(store));
+    else if(story.reference!=='false')image(await operations.portrait());
     else{
       const symbols={book:'本',article:'文',dialogue:'言'};
       const symbol=symbols[story.format as keyof typeof symbols]??symbols.book;
@@ -32,4 +37,4 @@ export default async function readArt({url,req,res,store,json}:Context){
     }
   }
   return true;
-}
+});

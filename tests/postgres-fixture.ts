@@ -37,7 +37,8 @@ export async function testStore(pool?:Pool) {
       [createHash('sha256').update(raw).digest('hex'),id]);
     return id;
   });
-  const store=new ReadingStore(new LearnerDatabase(pool,id,true));
+  const db=Object.assign(new LearnerDatabase(pool,id,true),{pool,accountId:id});
+  const store=Object.assign(new ReadingStore(db),{db});
   const authenticatedFetch=(url:RequestInfo|URL,options:RequestInit={})=>{
     const headers=new Headers(options.headers);
     headers.set('Cookie','dudian_session='+raw);

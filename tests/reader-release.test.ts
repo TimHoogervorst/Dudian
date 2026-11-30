@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {testPool} from './postgres-fixture.ts';
+import {createBackend} from '../src/backend.ts';
+import {createApp} from '../src/server.ts';
+import {initializeDatabase} from '../src/postgres/database.ts';
+
+test('version-nine bookmarks and sessions survive a failed migration and concurrent retry',async t=>{
+  const pool=await testPool();
+  const web=await createApp(pool);
+  web.listen(0,'127.0.0.1');await once(web,'listening');
+  t.after(()=>web.close());
+  const address=web.address();assert(address&&typeof address==='object');
+  const base='http://127.0.0.1:'+address.port;
+  const post=(path:string,data:unknown,cookie='')=>fetch(base+path,{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const story='/api/stories/tea-shop';
+  const cookies=[];
+  for(const [username,paragraph] of [['Alice',1],['Bo',0]] as const){
+    const response=await post('/api/register',{username,password:'example-password'});
+    assert.equal(response.status,200);
+    const cookie=response.headers.get('set-cookie')!.split(';')[0];cookies.push(cookie);
+    assert.equal((await post(story+'/position',{chapter:0,paragraph},cookie)).status,200);
+  }
+  await pool.query(`DROP TABLE reader_registration,password_setup;
+    ALTER TABLE accounts ALTER COLUMN password_hash SET NOT NULL;
+    DELETE FROM dudian_schema_versions WHERE version=10;
+    CREATE TABLE password_setup(conflict integer)`);
+  const sessions=()=>pool.query('SELECT token_hash,expires_at FROM sessions ORDER BY token_hash').then(r=>r.rows);
+  const original=await sessions();
+  await assert.rejects(initializeDatabase(pool),/already exists/);
+  assert.equal((await pool.query("SELECT to_regclass('reader_registration') AS settings")).rows[0].settings,null);
+  assert.equal((await pool.query('SELECT max(version) AS v FROM dudian_schema_versions')).rows[0].v,9);
+  await pool.query('DROP TABLE password_setup');
+  await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
+  assert.deepEqual(await sessions(),original);
+  const position=async(cookie:string)=>(await (await fetch(base+story,{headers:{cookie}})).json()).position;
+  assert.deepEqual(await position(cookies[0]),{chapter:0,paragraph:1});
+  assert.deepEqual(await position(cookies[1]),{chapter:0,paragraph:0});
+  assert.equal((await post(story+'/position',{chapter:1,paragraph:0},cookies[1])).status,200);
+  assert.deepEqual(await position(cookies[0]),{chapter:0,paragraph:1});
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(11)');
+  await assert.rejects(initializeDatabase(pool),/11 exceeds supported version 10/);
+});
+
+test('all signed-out operations have independent per-IP windows and logout clears an expired cookie',async t=>{
+  const pool=await testPool();
+  let now=1000;
+  const backend=await createBackend(pool,undefined,()=>now);
+  t.after(()=>backend.close());
+  const hit=(method:'GET'|'POST',url:string,ip='127.0.0.1')=>backend.inject({
+    method,url,headers:{'x-reader-client-ip':ip},...(method==='POST'?{payload:{}}:{})
+  });
+  for(const [method,path,count] of [
+    ['GET','session',120],['GET','registration',120],['GET','reader-count',120],
+    ['POST','login',20],['POST','register',10],['POST','logout',60],
+    ['POST','setup',10],['POST','setup-info',20]
+  ] as const){
+    const url='/api/'+path;
+    for(let n=0;n<count;n++)assert.notEqual((await hit(method,url)).statusCode,429);
+    const denied=await hit(method,url);
+    assert.equal(denied.statusCode,429);
+    assert.equal(Number(denied.headers['retry-after']),60);
+    assert.notEqual((await hit(method,url,'127.0.0.2')).statusCode,429);
+  }
+  now+=60000;
+  assert.equal((await hit('GET','/api/session')).statusCode,200);
+  const login=await backend.inject({method:'POST',url:'/api/register',payload:{username:'Grace',password:'test-password'}});
+  const cookie=String(login.headers['set-cookie']).split(';')[0];
+  await pool.query("UPDATE sessions SET expires_at=now()-interval '1 second'");
+  for(const [method,url] of [['GET','/api/stories/tea-shop'],['POST','/api/stories/tea-shop/position']] as const){
+    const denied=await backend.inject({method,url,headers:{cookie}});
+    assert.equal(denied.statusCode,401);
+  }
+  const logout=await backend.inject({method:'POST',url:'/api/logout',headers:{cookie}});
+  assert.equal(logout.statusCode,200);
+  assert.match(String(logout.headers['set-cookie']),/Max-Age=0/);
+});

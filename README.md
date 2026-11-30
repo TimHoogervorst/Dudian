@@ -13,7 +13,8 @@ With Git and Docker Compose installed, run:
 ```sh
 git clone https://github.com/TimHoogervorst/Dudian.git
 cd Dudian
-# Set ADMIN_PASSWORD in the environment or the local .env file.
+cp .env.example .env
+# Set ADMIN_PASSWORD in .env before starting Compose.
 docker compose up -d --build
 ```
 
@@ -25,15 +26,15 @@ Open [Admin center](http://127.0.0.1:3001) and sign in with `ADMIN_USERNAME` (de
 ssh -N -L 3001:127.0.0.1:3001 -L 14551:127.0.0.1:14551 user@docker-host
 ```
 
-Point the public HTTPS proxy at the reader on port 3000. In Admin Settings, connect the AI provider for both apps. An existing installation reuses its saved connection. Use **Stories** to inspect suggestions, choose an audience, and publish a new reading. [Connection and cover artwork setup](docs/chatgpt-connection.md)
+For hosted use, set `READER_ORIGIN` to the public HTTPS origin and point the HTTPS proxy at the reader on port 3000. Set `TRUSTED_PROXY_IPS` to the comma-separated peer IPs of proxies that append the client IP to `X-Forwarded-For`. Other peers are rate-limited by their connection address. In private admin **Settings**, toggle self-service registration. In **Users**, create a learner and share their seven-day password setup link. In Admin Settings, connect the AI provider for both apps. An existing installation reuses its saved connection. Use **Stories** to inspect suggestions, choose an audience, and publish a new reading. [Connection and cover artwork setup](docs/chatgpt-connection.md)
 
-To stop the app, run `docker compose down`. PostgreSQL keeps stories and progress in the `postgres-data` volume. Only Admin mounts the `reader-data` provider volume. Compose provisions a separate database login for the reader and mounts its credential read-only.
+To stop the app, run `docker compose down`. PostgreSQL keeps stories and progress in the `postgres-data` volume. Only Admin mounts the `reader-data` provider volume. The reader web container has no database credential. Compose provisions restricted database logins for the API and admin after applying migrations.
 
 ## Development
 
-The reader uses `public/` and `src/server.ts`. The private admin service uses `admin/` and `src/admin/server.ts` and processes catalog generation jobs. Compose keeps the database on its internal network. For native development, run `node --experimental-strip-types src/postgres/provision-reader.ts` with an owner database connection and `READER_CREDENTIAL_PATH`. Start the reader with `PGUSER=dudian_reader`, `PGHOST`, `PGDATABASE` and `READER_PASSWORD_FILE` pointing to that file. Use the owner connection for Admin.
+The web entry point is `src/web.ts` (`npm start`). It proxies to `BACKEND_URL`. The Fastify API runs with `npm run serve`, and `src/admin/server.ts` serves the private admin center. Use Compose for the full stack. For native startup, run `npm run db:migrate` with the owner connection and paths for `READER_CREDENTIAL_PATH`, `ADMIN_CREDENTIAL_PATH`, and `ADMIN_SERVICE_SECRET_FILE`. Start each database service with its own provisioned login and `READER_PASSWORD_FILE` pointing to its password. Both services read the shared service token from `ADMIN_SERVICE_SECRET_FILE`; admin calls the API at `BACKEND_URL`. The API defaults to port 3002 and uses `READER_ORIGIN` for setup links, browser origin checks, and secure cookies.
 
-Run `npm ci` and `npm run typecheck`. Set `TEST_DATABASE_URL` to a PostgreSQL test database and run `npm test`. Integration tests create and remove isolated schemas.
+Run `npm ci` and `npm run typecheck`. Set `TEST_DATABASE_URL` to a PostgreSQL test database and run `npm test`. Integration tests create and remove isolated schemas. To rehearse onboarding against a disposable fresh Compose project, set `READER_URL`, `ADMIN_URL`, and `ADMIN_PASSWORD`, then run `node tests/reader-deployment.mjs`. This rehearsal creates accounts and closes self-service registration in that project.
 
 ## Inside the reader
 

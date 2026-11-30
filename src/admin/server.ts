@@ -3,10 +3,10 @@ import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import type {Pool} from 'pg';
-import {database,initializeDatabase} from '../postgres/database.ts';
+import {database} from '../postgres/database.ts';
 import {LearnerDatabase} from '../postgres/learner-database.ts';
 import {HttpError,ReadingStore} from '../store.ts';
-import {body} from '../server.ts';
+import {body} from '../http-body.ts';
 import {generationWorker} from '../generation-job.ts';
 import {provider} from './provider.ts';
 import {catalogArt as art} from './art.ts';
@@ -24,7 +24,6 @@ const assets=new Map([
 const digest=(s:string)=>createHash('sha256').update(s).digest();
 export async function createAdmin(pool:Pool,username:string,password:string,write?:CandidateWriter){
   if(!username || !password)throw Error('Set ADMIN_USERNAME and ADMIN_PASSWORD before starting the admin center.');
-  await initializeDatabase(pool);
   // Shared artwork helpers access catalog tables only. This scope has no learner account.
   const store=new ReadingStore(new LearnerDatabase(pool,'00000000-0000-0000-0000-000000000000',true));
   await pool.query("UPDATE story_art SET status='failed',error='Drawing was interrupted. Retry the illustration.' WHERE status='drawing'");
@@ -57,7 +56,22 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       if(req.method==='POST' && url.pathname==='/api/logout'){sessions.delete(token);json(200,{});return;}
       if(req.method==='GET' && url.pathname==='/api/stories'){json(200,await listCatalogStories(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/insights'){json(200,await insights(pool));return;}
-      if(req.method==='GET' && url.pathname==='/api/users'){json(200,(await pool.query('SELECT username FROM accounts ORDER BY lower(username)')).rows);return;}
+      if(req.method==='GET' && url.pathname==='/api/users'){
+        json(200,(await pool.query(`SELECT a.username,s.account_id IS NOT NULL AS pending FROM accounts a
+          LEFT JOIN password_setup s ON a.id=s.account_id ORDER BY lower(a.username)`)).rows.map(row=>row.pending?row:{username:row.username}));return;
+      }
+      if(req.method==='GET' && url.pathname==='/api/registration'){
+        json(200,(await pool.query('SELECT enabled FROM reader_registration WHERE id=1')).rows[0]);return;
+      }
+      const accountOperation=new Map([['/api/users','create'],['/api/users/setup-link','replace'],['/api/registration','registration']]).get(url.pathname);
+      if(req.method==='POST' && accountOperation){
+        const secret=await readFile(process.env.ADMIN_SERVICE_SECRET_FILE!,'utf8');
+        const result=await fetch(new URL('/internal/admin/'+accountOperation,process.env.BACKEND_URL),{
+          method:'POST',headers:{Authorization:'Bearer '+secret.trim(),'Content-Type':'application/json'},
+          body:JSON.stringify(await body(req))
+        });
+        json(result.status,await result.json());return;
+      }
       if(req.method==='POST' && url.pathname==='/api/jobs'){json(202,await enqueue(pool,await body(req)));return;}
       const retry=/^\/api\/jobs\/([a-f0-9-]{36})\/retry$/.exec(url.pathname);
       if(req.method==='POST' && retry){

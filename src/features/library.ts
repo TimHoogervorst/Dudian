@@ -1,4 +1,4 @@
-import type { Context } from '../server.ts';
+import {readerFeature} from '../reader-feature.ts';
 import { HttpError } from '../store.ts';
 import { catalog,entryKind,type CatalogItem,type Sense } from '../catalog.ts';
 import { setStrength,statusScores,strengthFor,strength,recordedStrengths } from '../strength.ts';
@@ -9,7 +9,12 @@ function plainPinyin(text: string) {
     .replace(/[\u0300\u0301\u0304\u030c]/g,'').replace(/[1-5\s'’\-]/g,'').normalize('NFC');
 }
 
-export default async function library({req,url,store,json,body}: Context) {
+export default readerFeature(store=>({
+  setStrength:setStrength.bind(null,store.db),
+  encounterFor:encounterFor.bind(null,store.db),
+  strengthFor:strengthFor.bind(null,store.db),
+  recordedStrengths:recordedStrengths.bind(null,store.db)
+}),async function library({req,url,json,body},operations){
   if (url.pathname !== '/api/library' || !['GET','POST'].includes(req.method??'')) return false;
   const kind = url.searchParams.get('kind') ?? 'character';
   if (kind !== 'word' && kind !== 'character') throw new HttpError(400, 'Choose Words or Characters.');
@@ -18,8 +23,8 @@ export default async function library({req,url,store,json,body}: Context) {
     if(!text || !catalog.get(kind,text))throw new HttpError(404,'Dictionary entry unavailable.');
     const color=(await body())?.color;
     if(typeof color!=='string'||!Object.hasOwn(statusScores,color))throw new HttpError(400,'Choose a reading status.');
-    const strength=await setStrength(store.db,kind,text,color as keyof typeof statusScores);
-    json(200,{...strength,lastSeen:(await encounterFor(store.db,text)).lastSeen});
+    const strength=await operations.setStrength(kind,text,color as keyof typeof statusScores);
+    json(200,{...strength,lastSeen:(await operations.encounterFor(text)).lastSeen});
     return true;
   }
   if (text !== null) {
@@ -30,7 +35,7 @@ export default async function library({req,url,store,json,body}: Context) {
       const firstSense = catalog.studySense(word.text);
       return {...word,meaning:firstSense?.meaning,sense:firstSense?.id};
     });
-    json(200,{...item,primarySense:primary?.id,examples,...await strengthFor(store.db,kind,text),lastSeen:(await encounterFor(store.db,text)).lastSeen});
+    json(200,{...item,primarySense:primary?.id,examples,...await operations.strengthFor(kind,text),lastSeen:(await operations.encounterFor(text)).lastSeen});
     return true;
   }
 
@@ -45,7 +50,7 @@ export default async function library({req,url,store,json,body}: Context) {
   const color=url.searchParams.get('status');
   if(color && !Object.hasOwn(statusScores,color))throw new HttpError(400,'Choose a reading status.');
   const levelItems=catalog.libraryItems(kind,level);
-  const scores=new Map((await recordedStrengths(store.db)).map(item=>[item.text,item.score]));
+  const scores=new Map((await operations.recordedStrengths()).map(item=>[item.text,item.score]));
   const current=(text:string)=>strength(scores.get(text)??null);
   const list=color?levelItems.filter(item=>current(item.text).color===color):levelItems;
   const matches: (CatalogItem & {match?:Sense})[] = query ? list.flatMap(item => {
@@ -63,4 +68,4 @@ export default async function library({req,url,store,json,body}: Context) {
   });
   json(200,{items,total:matches.length,page,pages});
   return true;
-}
+});

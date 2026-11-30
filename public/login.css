@@ -77,3 +77,5 @@
 @media (prefers-reduced-motion: reduce) {
   .passage, .passage span, .passage .highlight { animation: none; }
 }
+
+.login-card [hidden] { display: none; }

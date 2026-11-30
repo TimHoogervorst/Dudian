@@ -381,8 +381,25 @@ async function render(){
     else if(page==='stories')await storyList(version);
     else if(page==='users'){
       const users=await api('users');if(version!==revision)return;
-      const search=input('search'),list=el('section');main.append(field('Find a username',search),list);
-      const draw=()=>browse(users.filter(u=>u.username.toLowerCase().includes(search.value.toLowerCase())),u=>el('div',u.username,'row'),list);
+      const form=el('form'),name=input('text'),result=el('section');
+      name.required=true;name.maxLength=40;
+      form.append(field('New learner username',name),submit('Create learner account'));
+      const showLink=({username,setupLink})=>{
+        const address=input('text',setupLink);address.readOnly=true;
+        result.replaceChildren(field('Password setup link for '+username,address),
+          button('Copy link',async()=>{await navigator.clipboard.writeText(setupLink);notice.textContent='Link copied.';}));
+        address.select();
+      };
+      formAction(form,async()=>{
+        const account=await api('users',{username:name.value.trim()});
+        users.push({username:account.username,pending:true});name.value='';draw();showLink(account);
+      });
+      const search=input('search'),list=el('section');main.append(form,result,field('Find a username',search),list);
+      const draw=()=>browse(users.filter(u=>u.username.toLowerCase().includes(search.value.toLowerCase())),u=>{
+        const row=el('div',u.username,'row');
+        if(u.pending)row.append(button('Create new setup link',async()=>showLink(await api('users/setup-link',{username:u.username}))));
+        return row;
+      },list);
       search.oninput=draw;draw();
     }else if(page==='story'){
       const s=await api('story?id='+encodeURIComponent(part));if(version!==revision)return;
@@ -402,6 +419,11 @@ async function render(){
       }
       for(const c of s.chapters){main.append(el('h2',c.title));for(const p of c.paragraphs)main.append(el('p',p.map(t=>t.text).join('')));}
     }else if(page==='settings'){
+      const registration=await api('registration');if(version!==revision)return;
+      const signup=el('form'),allow=input('checkbox');allow.checked=registration.enabled;
+      signup.append(field('Allow self-service registration',allow),submit('Save registration setting'));
+      main.append(el('h2','Reader registration'),signup);
+      formAction(signup,async()=>{await api('registration',{enabled:allow.checked});notice.textContent='Registration setting saved.';});
       const status=await api('provider/status');if(version!==revision)return;
       const signin=el('a','Connect catalog AI');signin.href=status.hostSignIn;signin.target='_blank';signin.rel='noreferrer';
       main.append(el('h2','Catalog AI connection'),el('p',status.connected?'Connected':'Awaiting sign-in'),signin);

@@ -8,6 +8,13 @@ const toggle = form.querySelector('.switch-account');
 const {username,password} = form.elements;
 const error = document.querySelector('#account-error');
 let registering = false;
+const interrupted=sessionStorage.getItem('dudian.resume.user')??sessionStorage.getItem('dudian.reader');
+if(interrupted && !sessionStorage.getItem('dudian.resume.user')){
+  const story=location.hash.match(/^#\/read\/([^/]+)/);
+  sessionStorage.setItem('dudian.resume.route',story?story[0]:location.hash);
+}
+if(interrupted)error.textContent='Your session expired. Sign in to continue reading.';
+api('/api/registration').then(({enabled})=>{toggle.hidden=!enabled;}).catch(failure=>{error.textContent=failure.message;});
 username.before(icon('person'));
 password.before(icon('lock'));
 const visibility = form.querySelector('.password-visibility');
@@ -39,8 +46,13 @@ form.onsubmit = async event => {
   submit.disabled = toggle.disabled = true;
   error.textContent = '';
   try {
-    await api(form.getAttribute('action'), {username:username.value,password:password.value});
-    location.replace('/' + location.hash);
+    const account=await api(form.getAttribute('action'), {username:username.value,password:password.value});
+    const destination=interrupted
+      ? (interrupted===account.username ? sessionStorage.getItem('dudian.resume.route')??'' : '')
+      : location.hash;
+    sessionStorage.removeItem('dudian.resume.user');
+    sessionStorage.removeItem('dudian.resume.route');
+    location.replace('/'+destination);
   } catch (failure) {
     error.textContent = failure.message;
     submit.disabled = toggle.disabled = false;

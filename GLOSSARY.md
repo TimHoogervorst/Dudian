@@ -40,9 +40,13 @@ An achievement that counts the distinct Articles a learner finishes.
 
 An achievement that counts completed Library practice sessions. Each finished session counts once regardless of score.
 
+**Learner account**
+
+A reader identity that holds one learner’s bookmarks, preferences, and learning progress. A learner can create their own account when self-service registration is open, or an admin can create it for them.
+
 **Reader count**
 
-The total number of registered Dudian accounts. Each account counts once, beginning at registration.
+The total number of learner accounts. Each counts once from creation, including admin-created accounts awaiting password setup.
 
 **Active learner**
 

@@ -28,7 +28,7 @@ export async function profilePage({root,signal},username){
   logout.prepend(icon('logout'));
   logout.onclick=async()=>{
     logout.disabled=true;
-    try{await api('/api/logout',{});location.reload();}
+    try{await api('/api/logout',{});sessionStorage.removeItem('dudian.reader');location.replace('/login');}
     catch(error){logout.disabled=false;ui.notice(error.message);}
   };
   actions.append(settings,logout);

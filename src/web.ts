@@ -1,0 +1,67 @@
+import {createServer,request as forward} from 'node:http';
+import {isIP} from 'node:net';
+import {createReadStream} from 'node:fs';
+import {stat} from 'node:fs/promises';
+import {resolve,sep,extname} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+
+const root=fileURLToPath(new URL('../',import.meta.url));
+const assets=resolve(root,'public');
+const mime:Record<string,string>={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'};
+const protectedPages=new Set(['/','/index.html','/login','/login.html']);
+export function createWeb(upstream:string){
+  const backend=new URL(upstream);
+  return createServer(async(req,res)=>{
+    const unavailable=()=>{
+      if(res.headersSent){res.destroy();return;}
+      if(req.url?.startsWith('/api/')){
+        res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'});
+        res.end(JSON.stringify({error:'Reader temporarily unavailable'}));return;
+      }
+      res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+      res.end('<!doctype html><title>Reader temporarily unavailable</title><main><h1>Reader temporarily unavailable</h1><button onclick="location.reload()">Retry</button></main>');
+    };
+    try{
+      const url=new URL(req.url??'/','http://localhost');
+      const path=decodeURIComponent(url.pathname);
+      if(path.includes('\\') || path.includes('//') || path.split('/').some(segment=>segment==='.'||segment==='..')){
+        res.writeHead(404);res.end();return;
+      }
+      const asset=async()=>{
+        const artwork=path==='/art/tea-shop.png'?'Street Talk reading week dashboard-2.png':path==='/art/dudian-logo.png'?'dudian-logo.png':null;
+        const page=path==='/'?'/index.html':path==='/login'?'/login.html':path==='/setup'?'/setup.html':path;
+        const file=artwork?resolve(root,'docs',artwork):resolve(assets,'.'+page);
+        if((!artwork&&!file.startsWith(assets+sep)) || !(await stat(file).catch(()=>null))?.isFile()){
+          res.writeHead(404);res.end();return;
+        }
+        res.setHeader('Content-Type',mime[extname(file)]??'application/octet-stream');
+        if(req.method==='HEAD')res.end();else createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+      };
+      res.setHeader('X-Content-Type-Options','nosniff');
+      if(!path.startsWith('/api/') && !protectedPages.has(path)){
+        if(req.method!=='GET' && req.method!=='HEAD'){res.writeHead(405);res.end();return;}
+        return await asset();
+      }
+      const peer=(req.socket.remoteAddress??'').replace(/^::ffff:/,'');
+      const forwarded=String(req.headers['x-forwarded-for']??'').split(',').at(-1)?.trim()??'';
+      const trusted=(process.env.TRUSTED_PROXY_IPS??'').split(',').map(ip=>ip.trim()).includes(peer);
+      const headers:Record<string,string>={'x-reader-client-ip':trusted&&isIP(forwarded)?forwarded:peer};
+      for(const name of ['content-type','content-length','cookie','origin','accept']){
+        const value=req.headers[name];if(typeof value==='string')headers[name]=value;
+      }
+      const proxy=forward(backend,{method:req.method,path:url.pathname+url.search,headers},up=>{
+        if(protectedPages.has(path)&&up.statusCode===204){
+          up.resume();res.setHeader('Cache-Control','no-store');void asset().catch(unavailable);return;
+        }
+        if(protectedPages.has(path)&&(up.statusCode??500)>=500){up.resume();unavailable();return;}
+        res.writeHead(up.statusCode??502,up.headers);up.on('error',()=>res.destroy()).pipe(res);
+      });
+      if(protectedPages.has(path))proxy.setTimeout(10000,()=>proxy.destroy(new Error('Session check timed out')));
+      proxy.on('error',unavailable);
+      res.on('close',()=>{if(!res.writableEnded)proxy.destroy();});
+      req.pipe(proxy);
+    }catch{if(!res.headersSent){res.writeHead(400);res.end();}}
+  });
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
+  createWeb(process.env.BACKEND_URL??'http://localhost:3002').listen(Number(process.env.PORT??3000),process.env.HOST??'0.0.0.0');

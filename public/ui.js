@@ -15,7 +15,12 @@ export async function api(path,data,signal,keepalive=false) {
   const options = data===undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
   const res=await fetch(path,{...options,signal,keepalive});
   const result=await res.json();
-  if(res.status===401 && path!=='/api/login' && path!=='/api/register') location.reload();
+  if(res.status===401 && ['/','/index.html'].includes(location.pathname) && sessionStorage.getItem('dudian.reader')){
+    sessionStorage.setItem('dudian.resume.user',sessionStorage.getItem('dudian.reader'));
+    const story=location.hash.match(/^#\/read\/([^/]+)/);
+    sessionStorage.setItem('dudian.resume.route',story?story[0]:location.hash);
+    location.replace('/login');
+  }
   if(!res.ok) throw Error(result.error || 'Request failed.');
   return result;
 }

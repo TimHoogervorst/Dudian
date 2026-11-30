@@ -51,9 +51,14 @@ try {
   const {username}=await api('/api/session');
   if(!username) { location.replace('/login'+location.hash); }
   else await startReader(username);
-} catch(e){ui.notice(e.message);}
+} catch(e){
+  const retry=el('button','Retry');
+  retry.onclick=()=>location.reload();
+  root.replaceChildren(el('h1','Reader temporarily unavailable'),retry);
+}
 
 async function startReader(username) {
+  sessionStorage.setItem('dudian.reader',username);
   nav.after(accountLink(username));
   pages.profile=context=>profilePage(context,username);
   const assets=await api('/api/features');

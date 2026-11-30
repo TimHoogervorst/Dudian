@@ -1,7 +1,7 @@
 import {assignStoryLevel,prepareCover,vocabularyCounts} from '../catalog-metadata.ts';
 import {readFileSync} from 'node:fs';
 import {seedStory} from '../seed.ts';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { Pool, type PoolClient } from 'pg';
 
 export function database() {
@@ -26,13 +26,43 @@ export async function transaction<T>(pool: Pool, work: (client: PoolClient) => P
 }
 
 export async function initializeDatabase(pool: Pool) {
-  const sql = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
-  await transaction(pool, async client => {
-    await client.query('SELECT pg_advisory_xact_lock(128014, 1)');
+  const directory = new URL('./migrations/',import.meta.url);
+  const migrations = (await readdir(directory)).sort();
+  migrations.forEach((name,index)=>{
+    if (!name.startsWith(String(index+10).padStart(4,'0')+'-') || !name.endsWith('.sql'))
+      throw Error('Invalid migration sequence at '+name);
+  });
+  const latest=9+migrations.length;
+  const client=await pool.connect();
+  try {
+    await client.query('SELECT pg_advisory_lock(128014,1)');
+    await client.query('BEGIN');
     await client.query('CREATE TABLE IF NOT EXISTS dudian_schema_versions (version integer PRIMARY KEY)');
     const version = await client.query('SELECT max(version) AS version FROM dudian_schema_versions');
     const current=version.rows[0].version;
-    if(current===9)return;
+    if(current>latest)throw Error('Installed schema version '+current+' exceeds supported version '+latest);
+    if(current===null || current<9){
+      await upgradeToNine(client,current);
+    }
+    await client.query('COMMIT');
+    for(let version=Math.max(current??0,9)+1;version<=latest;version++){
+      const sql=await readFile(new URL(migrations[version-10],directory),'utf8');
+      await client.query('BEGIN');
+      await client.query(sql);
+      await client.query('INSERT INTO dudian_schema_versions VALUES ($1)',[version]);
+      await client.query('COMMIT');
+    }
+  } catch(error){
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    try { await client.query('SELECT pg_advisory_unlock(128014,1)'); }
+    finally { client.release(); }
+  }
+}
+
+async function upgradeToNine(client:PoolClient,current:number|null){
+    const sql=await readFile(new URL('./schema.sql',import.meta.url),'utf8');
     if(current!==8){
       if(current!==7)await upgradeToSeven(client,current,sql);
       await client.query(`ALTER TABLE reader_preferences DROP CONSTRAINT reader_preferences_avatar_check,
@@ -52,7 +82,6 @@ export async function initializeDatabase(pool: Pool) {
     CREATE POLICY own_rows ON practice_showings TO dudian_learner USING (account_id=current_setting('dudian.account_id')::uuid);
     GRANT SELECT,INSERT ON practice_showings TO dudian_learner;
     INSERT INTO dudian_schema_versions VALUES (9)`);
-  });
 }
 
 async function upgradeToSeven(client:PoolClient,current:number|null,sql:string) {
