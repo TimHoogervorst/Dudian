@@ -281,6 +281,49 @@ for (const book of document.querySelectorAll('.features .book')) {
 // Give a desktop wheel gesture one destination. Taller sections keep native
 // scrolling until their last line is visible, including when the page is zoomed.
 const screens = Array.from(document.querySelectorAll('main > section, footer'));
+const touchPaging = matchMedia('(max-width: 700px) and (prefers-reduced-motion: no-preference)');
+let swipe;
+window.addEventListener('touchstart', event => {
+  swipe = null;
+  if (!touchPaging.matches || event.touches.length !== 1 || window.visualViewport?.scale > 1 ||
+      event.target.closest('.meaning-card')) return;
+  const section = event.target.closest('main > section, footer');
+  if (!section) return;
+  const {clientX: x, clientY: y} = event.touches[0];
+  swipe = {section, x, y};
+}, {passive: true});
+
+window.addEventListener('touchmove', event => {
+  if (!swipe) return;
+  const {clientX, clientY} = event.touches[0];
+  const dx = clientX - swipe.x;
+  const dy = clientY - swipe.y;
+  if (!swipe.target) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
+    const forward = dy < 0;
+    const box = swipe.section.getBoundingClientRect();
+    const target = screens[screens.indexOf(swipe.section) + (forward ? 1 : -1)];
+    // Let horizontal carousels and content taller than the screen scroll naturally.
+    if (!target || Math.abs(dy) <= Math.abs(dx) ||
+        (forward ? box.bottom > innerHeight + 2 : box.top < -2)) {
+      swipe = null;
+      return;
+    }
+    swipe.target = target;
+    swipe.direction = Math.sign(dy);
+  }
+  if (event.cancelable) event.preventDefault();
+  else swipe = null;
+}, {passive: false});
+
+window.addEventListener('touchend', event => {
+  if (swipe?.target && (event.changedTouches[0].clientY - swipe.y) * swipe.direction >= 32) {
+    swipe.target.scrollIntoView({behavior: 'smooth', block: swipe.target.matches('footer') ? 'end' : 'start'});
+  }
+  swipe = null;
+}, {passive: true});
+window.addEventListener('touchcancel', () => { swipe = null; }, {passive: true});
+
 const pagedWheel = matchMedia('(min-width: 701px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
 let wheelTimer;
 let pagingUntil = 0;
