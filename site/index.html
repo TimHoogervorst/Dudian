@@ -16,6 +16,17 @@
   <a class="skip" href="#reader">Skip to reader demo</a>
   <main id="top">
     <section class="hero">
+      <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+        <defs>
+          <filter id="night-ink" color-interpolation-filters="sRGB">
+            <!-- Recolor the two original inks while retaining the density of each brushstroke. -->
+            <feColorMatrix values=".096 -.096 0 0 .728
+                                   -.528 .528 0 0 .624
+                                   -.576 .576 0 0 .546
+                                   0 0 0 .83 0"/>
+          </filter>
+        </defs>
+      </svg>
       <div class="landscape" aria-hidden="true"><img alt="" hidden><canvas hidden></canvas></div>
       <div class="ink-passages" aria-hidden="true" lang="zh-Hans"></div>
       <div class="hero-copy"><h1><img src="assets/dudian.webp" alt="Dudian"></h1>
