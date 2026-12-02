@@ -6,8 +6,8 @@ const scenes = [
   {name:'temple', wide:[[.88,.89],[.91,.55],[.92,.32]], phone:[[.86,.9],[.89,.55],[.93,.29]]},
 ];
 const assets = new Map();
-function loadScene(scene,format) {
-  const url = '/landscapes/' + scene.name + '-' + format + '.png';
+function loadScene(scene,format,assetUrl) {
+  const url = assetUrl(scene.name + '-' + format);
   if (!assets.has(url)) {
     const image = new Image();
     image.src = url;
@@ -35,13 +35,17 @@ function loadScene(scene,format) {
   return assets.get(url);
 }
 
-export function loginLandscape(host,card,motion) {
+export function loginLandscape(host,card,motion,{
+  assetUrl = name => '/landscapes/' + name + '.png',
+  section,
+} = {}) {
   const canvas = host.querySelector('canvas');
   const still = host.querySelector('img');
   let brush;
   let current, incoming, format, mode, frame, timer, version = 0;
   let bounds, redraw;
   let order = scenes.slice();
+  let visible = true;
   function notify(retire = false) {
     host.dispatchEvent(new CustomEvent('landscape-layout',{detail:{retire}}));
   }
@@ -86,7 +90,7 @@ export function loginLandscape(host,card,motion) {
       const choices = order.filter(scene => scene !== current.scene);
       const next = choices[Math.floor(Math.random()*choices.length)];
       try {
-        const asset = await loadScene(next,format);
+        const asset = await loadScene(next,format,assetUrl);
         if (version !== run) return;
         incoming = asset;
         notify(true);
@@ -104,12 +108,12 @@ export function loginLandscape(host,card,motion) {
     const nextFormat = innerWidth <= 800 ? 'phone' : 'wide';
     const phone = nextFormat === 'phone';
     const vh = document.documentElement.clientHeight;
-    const room = vh - card.getBoundingClientRect().bottom - 12;
+    const room = (section?.getBoundingClientRect().bottom ?? vh) - card.getBoundingClientRect().bottom - 12;
     // On desktop, only the low center shoreline shares the form's column.
     const height = Math.floor(Math.min(innerWidth * (phone ? .30 : .20),
       vh * (phone ? .19 : .32), room * (phone ? 1 : 1.6)));
     const keyboard = phone && window.visualViewport?.height < vh - 100;
-    const hidden = document.hidden || keyboard || height < (phone?65:52);
+    const hidden = !visible || document.hidden || keyboard || height < (phone?65:52);
     host.hidden = hidden;
     host.style.height = Math.max(0,height) + 'px';
     bounds = host.getBoundingClientRect();
@@ -133,7 +137,7 @@ export function loginLandscape(host,card,motion) {
     if (hidden) return;
     const run = version;
     order = scenes.filter(item => item !== scene);
-    loadScene(scene,format).then(asset => {
+    loadScene(scene,format,assetUrl).then(asset => {
       if (version === run) show(asset,run);
     }).catch(() => { /* Artwork is independent of account access. */ });
   }
@@ -143,12 +147,20 @@ export function loginLandscape(host,card,motion) {
     layout();
   });
   new ResizeObserver(layout).observe(card);
+  if (section) {
+    new ResizeObserver(layout).observe(section);
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      layout();
+    }).observe(section);
+  }
   window.addEventListener('resize',layout);
   window.visualViewport?.addEventListener('resize',layout);
   document.addEventListener('visibilitychange',layout);
   motion.addEventListener('change',layout);
   layout();
   return function touchesInk(x,y,width,height) {
+    if (section) bounds = host.getBoundingClientRect();
     if (!current || y+height+32 < bounds.top) return false;
     const first = Math.max(0,Math.floor((x-32)/bounds.width*32));
     const last = Math.min(31,Math.floor((x+width+32)/bounds.width*32));
