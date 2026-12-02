@@ -155,31 +155,25 @@ article { padding: clamp(1.2rem, 2.4vw, 2rem) }
 .opened .track { transform: translateX(-100%) }
 #grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: .65rem }
 .tile { position: relative; min-width: 0; height: 7rem; padding: 1rem .25rem; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); transition: transform .18s, background .18s }
-.tile-reading { display: grid; transition: transform .18s }
+.tile-reading { display: grid; transform: translateY(calc(-.35rem * var(--show-gloss, 0))) scale(calc(1 - .2 * var(--show-gloss, 0))); transition: transform .18s }
 .tile b, #entry h3 { font-family: "Songti SC", SimSun, serif; font-weight: 500 }
 .tile b { font-size: 1.9rem; line-height: 1.2 }
 .tile-reading span { color: var(--muted) }
-.tile-gloss { position: absolute; inset: auto .2rem .4rem; opacity: 0; font: .78rem/1.2 var(--sans); transition: opacity .18s }
-.tile:hover, .tile:focus-visible { background: #482b30; transform: translateY(-2px) scale(1.035); z-index: 1 }
+.tile-gloss { position: absolute; inset: auto .2rem .4rem; opacity: var(--show-gloss, 0); font: .78rem/1.2 var(--sans); transition: opacity .18s }
+.tile:is(.preview, :focus-visible) { --show-gloss: 1; background: #482b30; transform: translateY(-2px) scale(1.035); z-index: 1 }
+@media (hover: hover) {
+  .tile:hover { --show-gloss: 1; background: #482b30; transform: translateY(-2px) scale(1.035); z-index: 1 }
+}
 .tile[data-status=Perfect] {
   border-color: #c39a45; box-shadow: inset 0 -2px #d4ae60;
   background: linear-gradient(125deg,#514021 0 17%,#62502c 17% 24%,#49391f 24% 82%,#3d2d1e 82%);
 }
 .tile[data-status=Perfect] small::before {
-  content: '☺'; width: 1rem; height: 1rem; border-radius: 50%;
-  color: #694610; font: 1rem/1 var(--sans); background: linear-gradient(145deg,#fff1ae,#ffd467,#e3ac41);
+  width: .85rem; height: .85rem; background: var(--strength);
 }
-.tile:is(:hover,:focus-visible) .tile-reading { transform: translateY(-.35rem) scale(.8) }
-.tile:is(:hover,:focus-visible) .tile-gloss { opacity: 1 }
 .tile small { position: absolute; top: .22rem; right: .3rem; display: flex; align-items: center; gap: 3px; font-size: .68rem }
 .tile small::before { content: ''; width: 7px; height: 7px; background: var(--strength); border-radius: 50% }
-.tile small span { max-width: 0; overflow: hidden; transition: max-width .18s }
-.tile:is(:hover,:focus-visible) small span { max-width: 5rem }
-@media (hover: none) {
-  .tile .tile-gloss { opacity: 1 }
-  .tile .tile-reading { transform: translateY(-.35rem) scale(.8) }
-  .tile small span { max-width: 5rem }
-}
+.tile small span { max-width: calc(5rem * var(--show-gloss, 0)); overflow: hidden; transition: max-width .18s }
 [data-status=Strong] { --strength: #95bd98 }
 [data-status=Learning] { --strength: #e7bf74 }
 [data-status=Struggling] { --strength: #eb989b }
@@ -225,12 +219,42 @@ article { padding: clamp(1.2rem, 2.4vw, 2rem) }
   .reader, .viewport, .practice-stage { padding-inline: 0; border-inline: 0; border-top: 1px solid var(--line); padding-top: 1.5rem }
   #grid { grid-template-columns: repeat(4, minmax(0, 1fr)) }
 }
-@media (max-width: 540px) {
+@media (max-width: 700px) {
+  :root { scroll-snap-type: y proximity }
+  main > section { scroll-snap-stop: normal }
+  .section { padding-block: 1.5rem }
+  #practice { min-height: 100dvh }
+  .demo-layout { gap: 1.1rem }
+  .reader, .viewport, .practice-stage { padding-top: 1rem }
   #lookup { min-height: 4.7rem }
+  .features { margin-top: 1rem }
+  .features .book { --rest-offset: 0; min-height: clamp(8rem, 19svh, 11rem); padding: .8rem .65rem .8rem 1rem; align-content: center }
+  .book .glyph { margin-bottom: .35rem; font-size: 2rem }
+  .book h3 { font-size: 1.15rem }
+  .book .blurb { display: none }
+  .book:has([aria-expanded=true]) .blurb { display: block }
+  .book:has([aria-expanded=true]) .glyph { display: none }
+  .book p { padding-top: .4rem; font-size: .95rem; line-height: 1.3 }
+  #passage > :is(p,details):nth-of-type(n+3) { display: none }
+  #passage details { margin-bottom: .75rem }
+  #grid {
+    grid-template-columns: none; grid-template-rows: repeat(3, auto);
+    grid-auto-flow: column; grid-auto-columns: clamp(5.5rem, 24vw, 8rem);
+    overflow-x: auto; overflow-y: hidden; padding: .35rem; gap: .45rem;
+  }
+  #grid, .plans { scrollbar-width: none }
+  #grid::-webkit-scrollbar, .plans::-webkit-scrollbar { display: none }
+  .tile { height: 5.65rem; padding: .65rem .2rem }
+  .tile b { font-size: 1.6rem }
+  .plans { gap: .75rem; margin-top: 1.1rem }
+  .plans article { padding: 1rem }
+  .plan-glyph { font-size: 2.75rem }
+  .plans ul { margin-block: 1rem; padding-top: .85rem }
+}
+@media (max-width: 540px) {
   .features { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .plans { grid-template-columns: 1fr }
-  #grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
-
+  .plans { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 88%; overflow-x: auto; scroll-snap-type: x mandatory; padding: .3rem }
+  .plans article { scroll-snap-align: center }
 }
 .ink-passages { position: absolute; inset: 0; z-index: -1; pointer-events: none; user-select: none; color: #b69a90; font: clamp(1rem, 2vw, 2rem)/1.65 "Songti SC", SimSun, serif }
 .ink-passages > div { position: absolute; width: max-content; max-width: calc(100% - 24px); text-align: left; opacity: .53; animation: passage-life var(--life) ease-in-out both }

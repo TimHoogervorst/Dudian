@@ -156,6 +156,13 @@ const detail = document.querySelector('#detail');
 const viewport = document.querySelector('.viewport');
 const back = document.querySelector('#back');
 let selected;
+let previewTile;
+document.addEventListener('pointerdown', event => {
+  if (previewTile && !previewTile.contains(event.target)) {
+    previewTile.classList.remove('preview');
+    previewTile = null;
+  }
+});
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -220,7 +227,19 @@ for (const [glyph, reading, gloss, status] of characters) {
   const definition = element('span', gloss);
   definition.className = 'tile-gloss';
   tile.append(badge, headword, definition);
-  tile.onclick = () => openEntry(tile, glyph, reading, gloss, status);
+  tile.onclick = event => {
+    const touch = event.pointerType === 'touch' ||
+      (!event.pointerType && event.detail > 0 && matchMedia('(hover: none)').matches);
+    if (touch && previewTile !== tile) {
+      previewTile?.classList.remove('preview');
+      previewTile = tile;
+      tile.classList.add('preview');
+      return;
+    }
+    tile.classList.remove('preview');
+    previewTile = null;
+    openEntry(tile, glyph, reading, gloss, status);
+  };
   document.querySelector('#grid').append(tile);
 }
 function closeEntry() {
@@ -262,7 +281,7 @@ for (const book of document.querySelectorAll('.features .book')) {
 // Give a desktop wheel gesture one destination. Taller sections keep native
 // scrolling until their last line is visible, including when the page is zoomed.
 const screens = Array.from(document.querySelectorAll('main > section, footer'));
-const pagedWheel = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+const pagedWheel = matchMedia('(min-width: 701px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
 let wheelTimer;
 let pagingUntil = 0;
 window.addEventListener('wheel', event => {
