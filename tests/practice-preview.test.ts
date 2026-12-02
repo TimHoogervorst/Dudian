@@ -148,7 +148,7 @@ test('practice estimates respect strength and HSK caps', async t=>{
   const store=await testStore();
   const options={difficulty:'hard',chapterCount:5} as const;
   const draft=await practicePreview(store,options);
-  for(const c of draft.cards)await adjustStrength(store.db,c.kind,c.text,36);
+  for(const c of draft.cards)await adjustStrength(store.db,c.kind,c.text,20);
   const full=await practicePreview(store,{...options,previewId:draft.id});
   assert.ok(full.cards.every(c=>c.gain===0));
   assert.equal(full.projected,full.level);

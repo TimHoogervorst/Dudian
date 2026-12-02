@@ -78,14 +78,14 @@ test('a partially graded story retains points already posted before the upgrade'
 test('Perfect is earned from the adjusted award and the summary reports only available headroom',async t=>{
   const store=await testStore();
   const id='near-perfect';
-  await adjustStrength(store.db,'character','水',34);
+  await adjustStrength(store.db,'character','水',18);
   await store.saveStory({id,title:id,difficulty:'hard',preview:{characters:[{text:'水'}],review:[]},
     chapters:[{title:'One',paragraphs:[[{text:'水'}]]},{title:'Two',paragraphs:[[{text:'水'}]],questions:[question('水')]}]});
   await finishChapter(store,id,0);
-  assert.equal((await strengthFor(store.db,'character','水')).score,34);
+  assert.equal((await strengthFor(store.db,'character','水')).score,18);
   await updateCheck(store,id,1,{action:'answer',question:0,choice:0});
   const {award}=await storySummary(store,id);
   assert.equal(award!.base,5);
   assert.equal(award!.awarded,2);
-  assert.deepEqual(await strengthFor(store.db,'character','水'),{score:36,color:'gold'});
+  assert.deepEqual(await strengthFor(store.db,'character','水'),{score:20,color:'gold'});
 });

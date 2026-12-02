@@ -47,8 +47,8 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   assert.equal((await post(story+'/position',{chapter:1,paragraph:0},cookies[1])).status,200);
   assert.deepEqual(await position(cookies[0]),{chapter:0,paragraph:1});
   assert.deepEqual((await pool.query('SELECT DISTINCT appearance FROM reader_preferences')).rows,[{appearance:'light'}]);
-  await pool.query('INSERT INTO dudian_schema_versions VALUES(17)');
-  await assert.rejects(initializeDatabase(pool),/17 exceeds supported version 16/);
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(18)');
+  await assert.rejects(initializeDatabase(pool),/18 exceeds supported version 17/);
 });
 
 test('all signed-out operations have independent per-IP windows and logout clears an expired cookie',async t=>{

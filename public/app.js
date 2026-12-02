@@ -6,6 +6,8 @@ import {revealAvatars} from './avatar-unlocks.js';
 import {icon} from './icons.js';
 const root=document.querySelector('main');
 const nav=document.querySelector('#nav');
+const betaDialog=document.querySelector('#beta-info');
+document.querySelector('.beta-pill').onclick=()=>betaDialog.showModal();
 document.querySelector('.skip').onclick=event=>{event.preventDefault();root.focus();};
 const tabs=[
   ['stories','Library','book'],

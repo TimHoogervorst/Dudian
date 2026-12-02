@@ -17,14 +17,18 @@ main:has(>.page-profile){padding-top:.5rem}
 .profile-totals dd{margin:0;color:var(--red);font:600 clamp(1.2rem,2vw,1.55rem) var(--serif);font-variant-numeric:tabular-nums}
 @media(max-width:36rem){.profile-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .avatar-stage{display:flex;align-items:center;justify-content:center;width:fit-content;min-height:9.5rem;margin:auto}
-.avatar-portrait{position:relative;width:clamp(9rem,20vw,11.5rem);aspect-ratio:1}
-.avatar-portrait::before{content:"";position:absolute;left:18%;right:18%;bottom:8%;height:9%;background:radial-gradient(ellipse,#65432b44,transparent 70%);pointer-events:none}
+.avatar-portrait{
+  --avatar-shadow:color-mix(in srgb,var(--paper) 35%,black);
+  position:relative;width:clamp(9rem,20vw,11.5rem);aspect-ratio:1;
+  background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--ink) 12%,transparent),transparent);
+}
+.avatar-portrait::before{content:"";position:absolute;left:18%;right:18%;bottom:8%;height:9%;background:radial-gradient(ellipse,color-mix(in srgb,var(--avatar-shadow) 32%,transparent),transparent 70%);pointer-events:none}
 .avatar-arrow{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--red)}
 .avatar-arrow .ui-icon{width:1.1rem;height:1.1rem}
 .avatar-arrow .points-left{transform:rotate(180deg)}
 .avatar-arrow:is(:hover,:focus-visible){background:var(--soft)}
 @media(hover:hover) and (pointer:fine){.avatar-stage:not(:hover):not(:focus-within) .avatar-arrow{opacity:0}}
-.avatar-portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(2px 3px 2px #68402324);pointer-events:none}
+.avatar-portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px color-mix(in srgb,var(--avatar-shadow) 16%,transparent));pointer-events:none}
 .avatar-reveal{width:min(32rem,calc(100% - 2rem));max-height:85vh;overflow:auto;text-align:center;padding:1.75rem;border:1px solid var(--line);border-radius:1rem;background:var(--paper);color:var(--ink);box-shadow:0 1rem 4rem #27170e44}
 .avatar-reveal::backdrop{background:#38251b65}
 .reveal-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem;margin:1rem 0}

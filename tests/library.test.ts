@@ -51,7 +51,7 @@ test('a new learner browses gray Library items and can follow word–character l
     assert.equal(filtered.items[0].text,'茶');
     const word=await (await store.fetch(base+'/api/library?kind=word&text=茶')).json();
     assert.equal(word.color,color);
-    if(color==='gold')assert.equal(word.score,36);
+    if(color==='gold')assert.equal(word.score,20);
   }
   assert.equal((await update('word','invalid')).status,400);
   assert.equal((await (await update('word','green')).json()).color,'green');

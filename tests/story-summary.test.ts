@@ -11,7 +11,7 @@ test('summary prioritizes targets, counts distinct net gains and preserves the c
   const words=['今天','天','我','去','看','你','她','茶','水'];
   await store.saveStory({id:'gains',title:'Today',difficulty:'medium',preview:{characters:[{text:'水'}],review:[]},
     chapters:[0,1].map(i=>({title:String(i),paragraphs:[words.map(text=>({text}))]}))});
-  await adjustStrength(store.db,'character','我',36);
+  await adjustStrength(store.db,'character','我',20);
   await finishChapter(store,'gains',0);
   assert.equal((await strengthFor(store.db,'character','水')).score,null);
   await assert.rejects(()=>storySummary(store,'gains'),/Finish the story/);

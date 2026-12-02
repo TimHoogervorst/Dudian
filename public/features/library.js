@@ -140,19 +140,19 @@ function strengthMeter(text){
   meter.setAttribute('role','meter');
   meter.setAttribute('aria-label','Reading strength for '+text);
   meter.setAttribute('aria-valuemin','-7');
-  meter.setAttribute('aria-valuemax','36');
-  meter.setAttribute('aria-description','Perfect at 36 points.');
+  meter.setAttribute('aria-valuemax','20');
+  meter.setAttribute('aria-description','Perfect at 20 points.');
   const marker=el('span',null,'lib-strength-marker');
   const bands={};
   for(const color of ['gray','red','yellow','green','gold']){
     const band=el('span',null,'lib-strength-band lib-'+color);
-    band.title=color==='gold'?'Perfect at 36 points':labels[color];
+    band.title=color==='gold'?'Perfect at 20 points':labels[color];
     bands[color]=band;
     meter.append(band);
   }
   function update({score,color}){
     // Each band's endpoints keep the marker visibly inside its status color.
-    const ranges={red:[-6,0],yellow:[0,6],green:[6,36]};
+    const ranges={red:[-6,0],yellow:[0,6],green:[6,20]};
     const range=ranges[color];
     const fraction=range?(score-range[0])/(range[1]-range[0]):0;
     marker.style.left=(color==='gold'?100:color==='gray'?0:10+(color==='green'?90:80)*fraction)+'%';

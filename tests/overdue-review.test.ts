@@ -72,6 +72,6 @@ test('automatic practice reserves space for an overdue Strong item and skips Per
   }
   const explicit=await startSession(db,{kind:'word',words:['东西']});
   assert.equal((await gradeCard(db,explicit.id,0,'incorrect')).results![0].points,0);
-  assert.deepEqual(await strengthFor(db,'word','东西'),{score:36,color:'gold'});
+  assert.deepEqual(await strengthFor(db,'word','东西'),{score:20,color:'gold'});
   assert.equal((await setStrength(db,'word','东西','green')).score,6);
 });

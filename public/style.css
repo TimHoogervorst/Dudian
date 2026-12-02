@@ -72,7 +72,7 @@
 }
 [data-appearance=dark] body{background:var(--paper)}
 [data-appearance=dark] .masthead{background:#301317}
-[data-appearance=dark] :is(.brand img,.login-logo){content:url('/dudian-logo-dark.png')}
+[data-appearance=dark] :is(.brand img,.login-logo,.beta-logo){content:url('/dudian-logo-dark.png')}
 [data-appearance=dark] .skip:focus{background:var(--surface)}
 .appearance-pref{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1.2rem}
 body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 90% 0%,#f5e5cf66,transparent 45%),linear-gradient(105deg,#fffaf132,transparent),var(--paper)}
@@ -107,8 +107,17 @@ h1{font-size:clamp(38px,4.1vw,66px)}h2{font-size:clamp(25px,2.6vw,42px)}h3{font-
 .button:hover{background:var(--red-deep);text-decoration:none}
 :is(.button,.submit-account){--button-edge:color-mix(in srgb,var(--red) 64%,#291319);box-shadow:0 3px var(--button-edge)}
 :is(.button,.submit-account):active:not(:disabled){box-shadow:0 1px var(--button-edge)}
-:is(a.text-link,.lib-pages a){display:inline-block;padding:.35em .8em;border-radius:2em}
-:is(a.text-link,.lib-pages a,#nav a,.switch-account):is(:hover,:focus-visible){background:var(--soft);text-decoration:none}
+.brand-group{display:flex;align-items:center;gap:.45rem}
+.beta-pill{position:relative;top:2px;background:transparent}
+.beta-dialog{width:min(28rem,calc(100% - 2rem));padding:clamp(1.25rem,4vw,2rem);border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink)}
+.beta-dialog::backdrop{background:#38251b65}
+.beta-logo{display:block;width:min(10rem,100%);height:auto;margin:0 auto 1rem}
+.beta-dialog>p{text-align:center}
+.beta-dialog ul{padding-inline-start:1.2em}
+.beta-dialog li+li{margin-top:.65em}
+.beta-dialog form{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1rem;margin-top:1.5rem}
+:is(a.text-link,button.text-link,.lib-pages a){display:inline-block;padding:.35em .8em;border-radius:2em}
+:is(a.text-link,button.text-link,.lib-pages a,#nav a,.switch-account):is(:hover,:focus-visible){background:var(--soft);text-decoration:none}
 #nav a[aria-current=page]:is(:hover,:focus-visible){background:transparent}
 @media(prefers-reduced-motion:reduce){
   :is(button:enabled,summary,.chapter-list a,.dictionary-actions a,.shelf-item,.lib-tile):active{outline:2px solid var(--red);outline-offset:-2px}

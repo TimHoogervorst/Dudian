@@ -2,7 +2,7 @@ import type { LearnerDatabase } from './postgres/learner-database.ts';
 import type { QuizText } from './store.ts';
 
 const week=7*86_400_000;
-export const perfectScore=36;
+export const perfectScore=20;
 
 export function questionWords(part:QuizText){
   return part.words?.filter(w=>w!=='包包')??Array.from(part.zh.replaceAll('包包',''));

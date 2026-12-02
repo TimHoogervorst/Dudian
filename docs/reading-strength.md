@@ -27,9 +27,9 @@ Answers and difficulty marks are saved immediately. Chapter completion records e
 
 For each item, multiply total gains, subtract its full penalties, and apply the result within the Library score limits. The summary records the actual net points awarded. Completing or reopening a story again preserves the original award. For stories in progress during an upgrade, earlier posted points remain in the Library and only pending points receive the final multiplier.
 
-Characters and whole words earn Perfect independently. Existing scores and historical activity carry forward. The HSK bar continues to award full credit at 6 and the activity charts include future gains above 12. [Decision on HSK credit](adr/0001-extend-reading-strength-beyond-hsk-credit.md)
+Characters and whole words earn Perfect independently. Existing scores above 20 become 20. Historical activity keeps its recorded values. The HSK bar continues to award full credit at 6 and the activity charts include future gains above 12. [Decision on HSK credit](adr/0001-extend-reading-strength-beyond-hsk-credit.md)
 
-Strong starts at 6 and reaches Perfect at 36. Each item has its own last-seen time. Reading 东西 in a completed chapter updates that time for 东西, 东, and 西. A Word Review for 东西 tests recall of the whole word. A character needs its own recall check to settle an overdue review.
+Strong starts at 6 and reaches Perfect at 20. Each item has its own last-seen time. Reading 东西 in a completed chapter updates that time for 东西, 东, and 西. A Word Review for 东西 tests recall of the whole word. A character needs its own recall check to settle an overdue review.
 
 After seven days away, an item becomes due. Further incidental encounters update last seen and earn zero points until the review is settled. When eligible items are overdue, reserve one existing review slot in Character Focus, Library practice, or Word Review for the longest-overdue eligible item. Perfect items leave the automatic review rotation and remain available for explicitly selected practice.
 
@@ -52,9 +52,9 @@ On upgrade, use the latest reliable encounter from completed chapters, recorded 
 | Unseen | No score |
 | Struggling | −6 up to 0, exclusive |
 | Learning | 0 up to 6, exclusive |
-| Strong | 6 up to 36, exclusive |
-| Perfect | 36 |
+| Strong | 6 up to 20, exclusive |
+| Perfect | 20 |
 
-The Library keeps the same band widths as scores extend into Strong. The marker reaches the right edge at Perfect. Manual status changes can clear a score or set Struggling (−3), Learning (1), Strong (6), or Perfect (36).
+The Library keeps the same band widths as scores extend into Strong. The marker reaches the right edge at Perfect. Manual status changes can clear a score or set Struggling (−3), Learning (1), Strong (6), or Perfect (20).
 
 An ordinary correct flashcard earns 3 points on the first review, 4 on a later local date, and 2 for another review on the same date. An incorrect flashcard costs 3 points. A correct answer after showing English earns zero points.

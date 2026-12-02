@@ -24,7 +24,7 @@ export function accountMenu(username){
   }
   setOpen(false);
   toggle.onclick=()=>setOpen(links.hidden);
-  for(const [name,route,mark] of [['Profile','profile','person'],['Settings','settings','settings'],['Log out','settings','logout']]){
+  for(const [name,route,mark] of [['Profile','profile','person'],['Settings','settings','settings']]){
     const item=link(name,'#/'+route);
     item.prepend(icon(mark));
     item.onclick=()=>{setOpen(false);toggle.focus();};
