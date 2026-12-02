@@ -4,13 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#260f13">
-  <meta name="description" content="Read illustrated Chinese stories, look up words as you go, and practice the characters you want to remember with Dudian.">
+  <meta name="description" content="Read Chinese stories, look up words as you go, and practice the characters you want to remember with Dudian.">
   <title>Dudian · Read Chinese, one story at a time</title>
   <link rel="icon" href="assets/dudian.webp">
   <link rel="stylesheet" href="style.css">
   <script defer src="assets/login-landscape.js"></script>
   <script defer src="hero.js"></script>
   <script defer src="demo.js"></script>
+  <script defer src="assets/practice-formats.js"></script>
+  <script defer src="practice.js"></script>
 </head>
 <body>
   <a class="skip" href="#reader">Skip to reader demo</a>
@@ -35,12 +37,12 @@
     </section>
     <section id="features" class="wrap section"><h2>Inside Dudian</h2>
       <div class="features">
-        <article class="book"><span class="glyph" lang="zh-Hans">读</span><h3><button type="button" aria-expanded="false" aria-controls="feature-读"><span>Stories at your level</span></button></h3><div class="blurb" id="feature-读" aria-hidden="true"><div><p>Explore illustrated stories that fit your reading level.</p></div></div></article>
-        <article class="book"><span class="glyph" lang="zh-Hans">词</span><h3><button type="button" aria-expanded="false" aria-controls="feature-词"><span>A dictionary in the margins</span></button></h3><div class="blurb" id="feature-词" aria-hidden="true"><div><p>Look up a word’s pronunciation and meaning without losing your place in the sentence.</p></div></div></article>
-        <article class="book"><span class="glyph" lang="zh-Hans">字</span><h3><button type="button" aria-expanded="false" aria-controls="feature-字"><span>Character by character</span></button></h3><div class="blurb" id="feature-字" aria-hidden="true"><div><p>See how well you know individual characters and whole words as your reading strength grows.</p></div></div></article>
-        <article class="book"><span class="glyph" lang="zh-Hans">练</span><h3><button type="button" aria-expanded="false" aria-controls="feature-练"><span>Practice the tricky ones</span></button></h3><div class="blurb" id="feature-练" aria-hidden="true"><div><p>Match words to meanings and work through short exercises on the characters you struggle with.</p></div></div></article>
-        <article class="book"><span class="glyph" lang="zh-Hans">再</span><h3><button type="button" aria-expanded="false" aria-controls="feature-再"><span>Meet familiar words again</span></button></h3><div class="blurb" id="feature-再" aria-hidden="true"><div><p>Find recommended stories that bring the characters you’ve practiced back into context.</p></div></div></article>
-        <article class="book"><span class="glyph" lang="zh-Hans">集</span><h3><button type="button" aria-expanded="false" aria-controls="feature-集"><span>Collect as you read</span></button></h3><div class="blurb" id="feature-集" aria-hidden="true"><div><p>Earn embroidered badges and unlock new profile avatars, including Jiǎozi.</p></div></div></article>
+        <article class="book"><span class="glyph" lang="zh-Hans">读</span><h3><button type="button" aria-expanded="false" aria-controls="feature-读"><span>Stories at your level</span></button></h3><div class="blurb" id="feature-读" aria-hidden="true"><div><p>Explore stories that fit your reading level.</p></div></div></article>
+        <article class="book"><span class="glyph" lang="zh-Hans">词</span><h3><button type="button" aria-expanded="false" aria-controls="feature-词"><span>Look up words as you read</span></button></h3><div class="blurb" id="feature-词" aria-hidden="true"><div><p>Tap a word in the story to see its pinyin and English meaning.</p></div></div></article>
+        <article class="book"><span class="glyph" lang="zh-Hans">字</span><h3><button type="button" aria-expanded="false" aria-controls="feature-字"><span>Character by character</span></button></h3><div class="blurb" id="feature-字" aria-hidden="true"><div><p>Track your progress with each character. See which ones you know well and which still give you trouble.</p></div></div></article>
+        <article class="book"><span class="glyph" lang="zh-Hans">练</span><h3><button type="button" aria-expanded="false" aria-controls="feature-练"><span>Practice the tricky ones</span></button></h3><div class="blurb" id="feature-练" aria-hidden="true"><div><p>Review characters you’ve seen in stories with flashcards and short matching exercises.</p></div></div></article>
+        <article class="book"><span class="glyph" lang="zh-Hans">再</span><h3><button type="button" aria-expanded="false" aria-controls="feature-再"><span>Pick your next story</span></button></h3><div class="blurb" id="feature-再" aria-hidden="true"><div><p>Find recommended stories that bring the characters you’ve practiced back into context.</p></div></div></article>
+        <article class="book"><span class="glyph" lang="zh-Hans">集</span><h3><button type="button" aria-expanded="false" aria-controls="feature-集"><span>Unlock rewards as you read</span></button></h3><div class="blurb" id="feature-集" aria-hidden="true"><div><p>Track your reading milestones and unlock rewards as you reach them.</p></div></div></article>
       </div>
     </section>
     <section id="reader" class="section band"><div class="wrap demo-layout"><div class="demo-intro"><h2>Built-in reader</h2><p>Hover over a word or tap it to see what it means in the story. Highlights point out new characters and ones you’ve struggled with before.</p></div>
@@ -52,10 +54,21 @@
     </div></section>
     <section id="dictionary" class="section"><div class="wrap demo-layout dictionary-layout">
       <div class="demo-intro dictionary-intro"><h2>Character dictionary</h2><p>See which characters you know best and which could use more practice. Open a card to check its reading strength, then revisit the tricky ones in Library practice.</p></div>
-      <div class="viewport"><div class="track"><div id="collection"><h3>Characters</h3><div id="grid"></div></div>
+      <div class="viewport"><div class="track"><div id="collection"><div id="grid"></div></div>
       <div id="detail" inert><button id="back" class="button">Back to characters</button><div id="entry"></div></div></div></div>
     </div></section>
-    <section id="start" class="section band"><div class="wrap"><h2>Choose how to use Dudian</h2><div class="plans">
+    <section id="practice" class="section band"><div class="wrap demo-layout">
+      <div class="demo-intro"><h2>Practice the tricky characters</h2><p>Dudian keeps track of the characters you struggle with as you read. In Library practice, you can review them by choosing the right meaning or matching characters to their English meanings.</p></div>
+      <div class="practice-stage">
+        <div class="practice-card">
+          <h3 id="practice-prompt" tabindex="-1"></h3>
+          <fieldset id="practice-controls" class="practice-controls" aria-labelledby="practice-prompt"></fieldset>
+          <p id="practice-status" role="status"></p>
+          <noscript>Enable JavaScript to try the practice exercises.</noscript>
+        </div>
+      </div>
+    </div></section>
+    <section id="start" class="section"><div class="wrap"><h2>Choose how to use Dudian</h2><div class="plans">
       <article>
         <span class="plan-glyph" lang="zh-Hans" aria-hidden="true">自</span>
         <h3>Self-host</h3>

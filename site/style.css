@@ -81,16 +81,58 @@ article { padding: clamp(1.2rem, 2.4vw, 2rem) }
   .features .book { --rest-offset: 4.5rem; min-height: 22rem }
 }
 .demo-layout { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 2fr); align-items: center; gap: clamp(2rem, 4vw, 4rem) }
+.practice-stage { overflow: clip; min-width: 0; border-inline-start: 1px solid var(--line); padding-inline: clamp(.8rem, 3vw, 3rem) }
+.practice-card { max-width: 38rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2.25rem); text-align: center; border: 1px solid var(--line); border-radius: 20px; background: var(--surface) }
+.practice-card h3 { font-size: clamp(1.65rem, 3vw, 2.45rem); margin-bottom: 1.25rem }
+.practice-controls { min-width: 0; padding: 0; margin: 0; border: 0 }
+.practice-controls p { margin: 0 }
+.practice-reading { display: grid; align-content: center; gap: .15rem }
+.practice-glyph { font: 500 2rem/1.2 "Songti SC", SimSun, serif }
+.practice-controls > .practice-reading .practice-glyph { font-size: clamp(4rem, 8vw, 6rem) }
+.recall-pinyin { color: var(--peach) }
+.practice-options, .practice-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin: 1.25rem 0 }
+.practice-board { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start }
+.practice-pairs, .practice-bank { display: grid; grid-row: span 3; grid-template-rows: subgrid; gap: .65rem; align-self: stretch }
+.practice-pair { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); gap: .4rem }
+.practice-slot, .meaning-home { min-height: 3.8rem; display: grid }
+.practice-slot { background: #42272a; border: 1px dashed #aa8270; border-radius: .55rem; padding: 3px }
+.empty-slot { background: transparent; color: var(--peach); border: 0; font-size: 1.25rem }
+.practice-options button, .meaning-card, .recall-example-button { min-height: 3rem; padding: .5rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); overflow-wrap: anywhere }
+.meaning-card { width: 100%; touch-action: none; cursor: grab; border-bottom-width: 3px }
+.practice-controls button:enabled:hover { border-color: var(--peach) }
+.practice-slot.over, .meaning-card[aria-pressed=true] { outline: 2px solid var(--peach) }
+.drag-preview { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -50%) rotate(-3deg) }
+.practice-controls .button:disabled { opacity: .5; cursor: default }
+.practice-controls [hidden] { display: none }
+.practice-controls > .button[hidden] { display: inline-flex; visibility: hidden }
+.practice-bank .match-correction { align-self: center }
+.practice-slot .meaning-card { position: relative; padding-inline: 1.1rem }
+.practice-slot .practice-mark { position: absolute; inset-inline-start: .2rem }
+.practice-controls [data-result=correct] { background: #34513f; color: #e7f2e7 }
+.practice-controls [data-result=miss] { background: #793d49; color: #ffe3e4 }
+.practice-controls [data-result=answer], .match-correction { background: #574224; color: #ffe2ab }
+.match-correction { padding: .25rem; border-radius: .3rem; font-size: .9rem }
+[data-result=correct] .practice-mark { display: inline-block; animation: practice-check .38s ease-out }
+@keyframes practice-check { 0% { transform: scale(.3) } 65% { transform: scale(1.35) } }
+#practice-status { min-height: 1.6em; margin: .4rem 0 0; color: var(--ink); font-weight: 600 }
 .dictionary-layout { grid-template-columns: minmax(0, 2fr) minmax(0, .8fr) }
 .dictionary-intro { grid-column: 2; grid-row: 1 }
 .dictionary-layout .viewport { grid-column: 1; grid-row: 1 }
-.reader { border-inline-start: 1px solid var(--line); padding-inline-start: clamp(1.5rem, 3vw, 3rem) }
 .viewport { border-inline-end: 1px solid var(--line); padding-inline-end: clamp(1.5rem, 3vw, 3rem) }
 #collection, #detail { padding: .5rem }
 .reader { position: relative; min-width: 0 }
 .reading-page { max-width: 40rem; margin-inline: auto }
 .reading-page h3 { color: var(--peach); text-align: center; font-size: clamp(2.2rem, 4vw, 3.5rem); font-weight: 650 }
-#passage p { text-align: start; text-wrap: balance; color: var(--ink); font: clamp(1.45rem, 2.2vw, 2rem)/2 "Songti SC", SimSun, serif }
+#passage p { text-align: start; color: var(--ink); font: clamp(1.45rem, 2vw, 1.75rem)/1.8 "Songti SC", SimSun, serif }
+@media (min-width: 901px) {
+  #reader { padding-block: 1.5rem }
+  #reader .demo-layout { max-width: 65rem; grid-template-columns: minmax(0, 16.25rem) minmax(0, 1fr); gap: clamp(2rem, 4vw, 3.5rem) }
+  .reading-page { --gutter: clamp(2rem, 5vw, 4.25rem); max-width: 38rem; margin-inline: 0 }
+  .reading-page h3 { margin-inline-start: var(--gutter); font-size: clamp(2.2rem, 3.6vw, 3rem) }
+  #passage { border-inline-start: 1px solid var(--line); padding-inline-start: var(--gutter); margin-top: 1rem; display: flow-root }
+  #passage p:first-child { margin-top: 0 }
+  #passage details:last-child { margin-bottom: 0 }
+}
 #passage .reading-unit { display: inline-block; white-space: nowrap }
 #passage button { position: relative; padding: 0; border: 0; background: transparent; font: inherit; line-height: 1.1 }
 #passage button:is(:hover, :focus-visible, .selected-word) { background: #684149; border-radius: .15em }
@@ -111,7 +153,7 @@ article { padding: clamp(1.2rem, 2.4vw, 2rem) }
 .track { display: flex; align-items: stretch; transition: transform .42s cubic-bezier(.22,.7,.2,1) }
 .track > div { flex: 0 0 100%; min-width: 0 }
 .opened .track { transform: translateX(-100%) }
-#grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: .65rem; margin-top: 1.2rem }
+#grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: .65rem }
 .tile { position: relative; min-width: 0; height: 7rem; padding: 1rem .25rem; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); transition: transform .18s, background .18s }
 .tile-reading { display: grid; transition: transform .18s }
 .tile b, #entry h3 { font-family: "Songti SC", SimSun, serif; font-weight: 500 }
@@ -180,7 +222,7 @@ article { padding: clamp(1.2rem, 2.4vw, 2rem) }
 
   .demo-layout { grid-template-columns: minmax(0, 1fr) }
   .dictionary-intro, .dictionary-layout .viewport { grid-area: auto }
-  .reader, .viewport { padding-inline: 0; border-inline: 0; border-top: 1px solid var(--line); padding-top: 1.5rem }
+  .reader, .viewport, .practice-stage { padding-inline: 0; border-inline: 0; border-top: 1px solid var(--line); padding-top: 1.5rem }
   #grid { grid-template-columns: repeat(4, minmax(0, 1fr)) }
 }
 @media (max-width: 540px) {

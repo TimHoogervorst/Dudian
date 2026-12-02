@@ -13,13 +13,20 @@ const words = {
   拿: ['ná', 'to hold'], 一把: ['yì bǎ', 'one, for an object with a handle'],
   蓝: ['lán', 'blue'], 他: ['tā', 'he'], 说: ['shuō', 'to say'],
   我们: ['wǒ men', 'we'], 一起: ['yì qǐ', 'together'], 走: ['zǒu', 'to walk'],
-  吧: ['ba', 'softens a suggestion']
+  吧: ['ba', 'softens a suggestion'], 外面: ['wài miàn', 'outside'], 雨: ['yǔ', 'rain'],
+  越来越: ['yuè lái yuè', 'more and more'], 大: ['dà', 'heavy (of rain)'],
+  点: ['diǎn', 'to nod (one’s head)'], 头: ['tóu', 'head'], 撑: ['chēng', 'to hold up'],
+  回家: ['huí jiā', 'to go home'], 到: ['dào', 'to arrive at'], 家: ['jiā', 'home'],
+  笑: ['xiào', 'to smile'], 谢谢: ['xiè xie', 'to thank'], 你: ['nǐ', 'you'],
+  挥: ['huī', 'to wave'], 手: ['shǒu', 'hand'], 明天: ['míng tiān', 'tomorrow'], 见: ['jiàn', 'to see']
 };
 const paragraphs = [
-  ['放学 的 时候 ， 天 下雨 了 。 我 站 在 门口 ， 看 着 书包 。 书包 里 只有 一本 书 ， 没有 伞 。',
-    'It started to rain when school let out. I stood in the doorway looking at my schoolbag. All I had in it was a book. No umbrella.'],
-  ['同桌 小林 从 教室 里 跑 出来 ， 手里 拿 着 一把 蓝 伞 。 他 说 ： “ 我们 一起 走 吧 ！ ”',
-    'My deskmate Xiao Lin ran out of the classroom with a blue umbrella in his hand. “Let’s walk together!” he said.']
+  ['放学 的 时候 ， 天 下雨 了 。 我 站 在 门口 ， 看 着 书包 。 书包 里 只有 书 ， 没有 伞 。 外面 的 雨 越来越 大 了 。',
+    'It started to rain when school let out. I stood in the doorway looking at my schoolbag. There were only books inside, no umbrella. Outside, the rain was getting heavier.'],
+  ['同桌 小林 从 教室 里 跑 出来 ， 手里 拿 着 一把 蓝 伞 。 他 说 ： “ 我们 一起 走 吧 ！ ” 我 点 了 点 头 。',
+    'My deskmate Xiao Lin ran out of the classroom holding a blue umbrella. “Let’s walk together!” he said. I nodded.'],
+  ['我们 撑 着 蓝 伞 走 回家 。 到 了 家 门口 ， 我 笑 着 说 ： “ 谢谢 你 ， 小林 ！ ” 他 挥 挥 手 ， 说 ： “ 明天 见 ！ ”',
+    'We walked home under the blue umbrella. When we reached my door, I smiled and said, “Thank you, Xiao Lin!” He waved and said, “See you tomorrow!”']
 ];
 const characters = [
   ['放','fàng','to let go','Learning'], ['学','xué','to study','Strong'],
@@ -150,9 +157,10 @@ const viewport = document.querySelector('.viewport');
 const back = document.querySelector('#back');
 let selected;
 
-function element(tag, value) {
+function element(tag, value, className) {
   const node = document.createElement(tag);
   node.textContent = value;
+  if (className) node.className = className;
   return node;
 }
 function focusDictionaryControl(control) {

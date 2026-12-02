@@ -2,7 +2,7 @@ name: Publish landing page
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'public/landscape-brush.js', 'public/login-landscape.js', 'public/landscapes/**', 'scripts/build-site-landscape.mjs', '.github/workflows/pages.yml']
+    paths: ['site/**', 'public/landscape-brush.js', 'public/login-landscape.js', 'public/landscapes/**', 'public/practice-formats.js', 'scripts/build-site-landscape.mjs', 'scripts/build-site-practice.mjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node scripts/build-site-landscape.mjs
+      - run: node scripts/build-site-practice.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
