@@ -35,7 +35,7 @@ type Check={prompt:string;options:string[];correct:number;word:string;languages?
 type ReadingToken={text:string;pinyin?:string};
 type WordReview={checks:Check[];answers:number[]};
 type Passage={key:string;level:number;title:string;lines?:string[];paragraphs?:ReadingToken[][];names?:string[];speakers?:number[];sections?:string[];questions:Check[];answers:number[];wordReview?:WordReview};
-type Phase='welcome'|'experience'|'reading'|'questions'|'word'|'result'|'done';
+type Phase='welcome'|'choose-level'|'experience'|'reading'|'questions'|'word'|'result'|'done';
 type State={phase:Phase;revision:number;history:Evidence[];passage?:Passage;word?:Check;opening?:number};
 
 function estimate(history:Evidence[],opening:number){
@@ -219,6 +219,7 @@ export function advancePlacement(db:LearnerDatabase,input:{revision:number;actio
     if(state.phase==='done'||state.revision!==input.revision)return view(state);
     const {action,value=NaN}=input;
     if(state.phase==='welcome'&&action==='continue')state.phase='experience';
+    else if(state.phase==='welcome'&&action==='choose-level')state.phase='choose-level';
     else if(state.phase==='experience'&&action==='experience'&&Number.isInteger(value)&&value>=0&&value<=4){
       if(value===0)await confirm(db,state,0);
       else {state.opening=[0,1,2,3.5,5][value];await nextChapter(db,state,state.opening);}
@@ -226,7 +227,7 @@ export function advancePlacement(db:LearnerDatabase,input:{revision:number;actio
     else if(state.phase==='reading'&&action==='questions')state.phase='questions';
     else if((state.phase==='questions'||state.phase==='word')&&action==='answer')submitAnswer(state,value);
     else if((state.phase==='questions'||state.phase==='word')&&action==='continue')await continueSection(db,state);
-    else if(state.phase==='result'&&action==='confirm')await confirm(db,state,value);
+    else if((state.phase==='result'||state.phase==='choose-level')&&action==='confirm')await confirm(db,state,value);
     else throw new HttpError(400,'This placement step is unavailable.');
     state.revision++;
     await db.prepare('UPDATE reader_preferences SET placement=$1 WHERE id=1').run(JSON.stringify(state));

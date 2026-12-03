@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/server.ts';
+import { setStrength } from '../src/strength.ts';
 test('a new learner browses gray Library items and can follow word–character links offline', async t => {
   const store = await testStore();
   const server = await createApp(store.db.pool);
@@ -40,11 +41,12 @@ test('a new learner browses gray Library items and can follow word–character l
   assert.ok(example);
   assert.equal(example.meaning,bank.senses[0].meaning);
   assert.equal(example.sense,bank.senses[0].id);
-  const update=(kind:string,color:string)=>store.fetch(base+'/api/library?'+new URLSearchParams({kind,text:'茶'}),{
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({color})
+  const override=await store.fetch(base+'/api/library?kind=character&text=茶',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({color:'green'})
   });
-  for(const color of ['red','yellow','green','gold','gray']){
-    assert.equal((await (await update('character',color)).json()).color,color);
+  assert.equal(override.status,405);
+  for(const color of ['red','yellow','green','gold','gray'] as const){
+    await setStrength(store.db,'character','茶',color);
     const filtered=await (await store.fetch(base+'/api/library?kind=character&level=1&status='+color+'&q=茶&pageSize=20')).json();
     assert.equal(filtered.total,1);
     assert.equal(filtered.items[0].color,color);
@@ -53,8 +55,6 @@ test('a new learner browses gray Library items and can follow word–character l
     assert.equal(word.color,color);
     if(color==='gold')assert.equal(word.score,20);
   }
-  assert.equal((await update('word','invalid')).status,400);
-  assert.equal((await (await update('word','green')).json()).color,'green');
   const love=await (await store.fetch(base+'/api/library?kind=character&text=爱')).json();
   assert(love.senses.some((s:{meaning:string})=>s.meaning.includes('love')));
   assert(love.examples.every((w:{text:string})=>w.text!=='爱'));

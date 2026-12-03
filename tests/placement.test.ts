@@ -103,6 +103,18 @@ test('two different unreadable chapters at the catalog floor finish placement ea
   assert.deepEqual(result.result,{low:0,high:0.5,level:0,confident:true});
 });
 
+test('choosing a level directly resumes without an estimate and applies the selected level',async()=>{
+  const {db}=await testStore();
+  const picker=await advancePlacement(db,{revision:0,action:'choose-level'});
+  assert.equal(picker.phase,'choose-level');
+  assert.equal(picker.result,undefined);
+  assert.deepEqual(await placementView(db),picker);
+  const done=await advancePlacement(db,{revision:picker.revision,action:'confirm',value:25});
+  assert.equal(done.phase,'done');
+  assert.ok(Math.abs((await hskReadingProgress(db))-2.5)<1e-10);
+  assert.equal((await milestoneProgress(db)).passed,2);
+});
+
 test('beginners go straight to the reader with an empty dictionary',async()=>{
   const {db}=await testStore();
   await advancePlacement(db,{revision:0,action:'continue'});

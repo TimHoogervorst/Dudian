@@ -1,7 +1,7 @@
 import {readerFeature} from '../reader-feature.ts';
 import { HttpError } from '../store.ts';
 import { catalog,entryKind,type CatalogItem,type Sense } from '../catalog.ts';
-import { setStrength,statusScores,strengthFor,strength,recordedStrengths } from '../strength.ts';
+import { statusScores,strengthFor,strength,recordedStrengths } from '../strength.ts';
 import { encounterFor } from '../encounters.ts';
 
 function plainPinyin(text: string) {
@@ -10,23 +10,15 @@ function plainPinyin(text: string) {
 }
 
 export default readerFeature(store=>({
-  setStrength:setStrength.bind(null,store.db),
   encounterFor:encounterFor.bind(null,store.db),
   strengthFor:strengthFor.bind(null,store.db),
   recordedStrengths:recordedStrengths.bind(null,store.db)
-}),async function library({req,url,json,body},operations){
-  if (url.pathname !== '/api/library' || !['GET','POST'].includes(req.method??'')) return false;
+}),async function library({req,url,json},operations){
+  if (url.pathname !== '/api/library') return false;
+  if (req.method !== 'GET') throw new HttpError(405,'The dictionary is read-only.');
   const kind = url.searchParams.get('kind') ?? 'character';
   if (kind !== 'word' && kind !== 'character') throw new HttpError(400, 'Choose Words or Characters.');
   const text = url.searchParams.get('text');
-  if(req.method==='POST'){
-    if(!text || !catalog.get(kind,text))throw new HttpError(404,'Dictionary entry unavailable.');
-    const color=(await body())?.color;
-    if(typeof color!=='string'||!Object.hasOwn(statusScores,color))throw new HttpError(400,'Choose a reading status.');
-    const strength=await operations.setStrength(kind,text,color as keyof typeof statusScores);
-    json(200,{...strength,lastSeen:(await operations.encounterFor(text)).lastSeen});
-    return true;
-  }
   if (text !== null) {
     const primary=catalog.studySense(text);
     const item = catalog.get(entryKind(kind,text), text, url.searchParams.get('sense') ?? primary?.id);

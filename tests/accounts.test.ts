@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { publishRequiredLevels,testPool } from './postgres-fixture.ts';
 import { createApp } from '../src/server.ts';
+import { LearnerDatabase } from '../src/postgres/learner-database.ts';
+import { setStrength } from '../src/strength.ts';
 
 test('accounts keep separate bookmarks and can resume on a second browser',async t=>{
   const pool=await testPool();
@@ -45,8 +47,10 @@ test('accounts keep separate bookmarks and can resume on a second browser',async
   assert.equal(profile.stats.strongEntries,0);
   assert.equal(profile.stats.storiesFinished,0);
   assert.equal(profile.stats.level,0);
-  for(const [kind,text] of [['character','女'],['word','女'],['word','学习']]){
-    assert.equal((await post('/api/library?kind='+kind+'&text='+encodeURIComponent(text),{color:'green'},tim)).status,200);
+  const account=await pool.query('SELECT id FROM accounts WHERE username=$1',['Tim']);
+  const db=new LearnerDatabase(pool,account.rows[0].id,true);
+  for(const [kind,text] of [['character','女'],['word','女'],['word','学习']] as const){
+    await setStrength(db,kind,text,'green');
   }
   assert.equal((await (await page('/api/profile',tim)).json()).stats.strongEntries,2);
   assert.ok(Math.abs(Date.now()-profile.stats.joinedAt)<60000);

@@ -131,7 +131,7 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
   sources.append('Dictionary by ',link('CC-CEDICT contributors','https://cc-cedict.org/wiki/'), ' · ',
     link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'),' · ',
     link('HSK vocabulary','https://github.com/drkameleon/complete-hsk-vocabulary/tree/7ac65bf1a6387d35f1ade478906172a19311c7f9'));
-  root.append(controls,link('Meet the cast · 包包','#/cast','text-link'),summary,grid,pages,sources);
+  root.append(controls,summary,grid,pages,sources);
   await refresh(page,query);
 }
 
@@ -174,8 +174,7 @@ async function renderDetail(root,kind,text,sense) {
   const header = el('header');
   const headword = el('h1',text);
   headword.lang='zh-Hans';
-  const badge=el('label',null,'lib-status lib-'+item.color);
-  const select=el('select');
+  const badge=el('span',labels[item.color],'lib-status lib-'+item.color);
   const strength=strengthMeter(text);
   const time=el('time');
   function updateSeen(timestamp){
@@ -187,21 +186,6 @@ async function renderDetail(root,kind,text,sense) {
   }
   strength.update(item);
   updateSeen(item.lastSeen);
-  select.setAttribute('aria-label','Reading status for '+text);
-  for(const [color,label] of Object.entries(labels)){
-    select.append(new Option(label,color,false,color===item.color));
-  }
-  select.onchange=async()=>{
-    select.disabled=true;
-    try{
-      const result=await api('/api/library?'+query,{color:select.value});
-      item.color=result.color;badge.className='lib-status lib-'+item.color;
-      strength.update(result);
-      updateSeen(result.lastSeen);
-    }catch(error){select.value=item.color;ui.notice(error.message);}
-    finally{select.disabled=false;}
-  };
-  badge.append(select);
   header.append(el('p',labelFor(kind)+(item.level ? ' · HSK '+item.level : ''),'overline'),badge,headword);
   const mainReading=el('div',null,'lib-primary-reading');
   mainReading.append(el('strong',primary.pinyin),el('p',primary.meaning));

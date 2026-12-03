@@ -28,7 +28,6 @@ main:has(.lib-controls){padding:clamp(14px,2vw,26px) clamp(16px,2.8vw,44px) 5rem
 .lib-legend {gap:.25rem}
 .lib-legend button {border:1px solid transparent;background:transparent;color:var(--muted);border-radius:2rem;padding:.25rem .55rem}
 .lib-legend button:hover,.lib-legend button[aria-pressed=true] {background:var(--raised,#f5e9d7);color:var(--ink);border-color:var(--line)}
-.lib-entry .lib-status select {border:0;background:transparent;border-radius:1rem;padding:.3rem .15rem;color:var(--ink);font:inherit;cursor:pointer}
 .lib-status:before {content:'';width:.59rem;height:.59rem;border-radius:100%;background:var(--strength)}
 .lib-grid {display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:10px}
 .lib-tile,.lib-pieces a {display:flex;align-items:center;justify-content:center;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fffbf2)}
@@ -55,11 +54,6 @@ main:has(.lib-controls){padding:clamp(14px,2vw,26px) clamp(16px,2.8vw,44px) 5rem
   background:linear-gradient(125deg,#ffe9ab 0 17%,#fff6d6 17% 24%,#fae1a0 24% 82%,#f0cd7d 82% 100%);
   border-color:#c39a45;
   box-shadow:inset 0 -2px #d4ae60;
-}
-.lib-tile.lib-gold .tile-badge::before {
-  content:'☺';width:1rem;height:1rem;margin:0 2px;
-  background:linear-gradient(145deg,#fff1ae 0 32%,#ffd467 32% 76%,#e3ac41 76% 100%);
-  color:#694610;font:1rem/1 var(--sans);box-shadow:0 1px #b68434;
 }
 .lib-entry>time:not([hidden]) {display:block;margin-top:.8rem;color:var(--muted);font-size:.85rem}
 .lib-tile strong,.lib-pieces strong {font:1.65rem/1.45 "Songti SC","SimSun",serif}

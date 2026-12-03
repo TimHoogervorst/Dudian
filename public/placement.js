@@ -151,23 +151,26 @@ export async function welcomeReader(root){
         panel.classList.add('placement-welcome');
         heading('Welcome to ');
         panel.querySelector('h1').append(el('span','Dudian','welcome-name'));
-        panel.append(el('p','Read Chinese one story at a time.'));
-        action('Start reading →','continue').classList.add('primary');
+        panel.append(el('p','Read a few short stories and answer questions about them. We’ll use your answers to suggest a starting level you can accept or adjust. Already know your level? Choose it yourself and start reading.'));
+        action('Take the placement test','continue').classList.add('primary');
+        action('Choose my own level','choose-level');
       }else if(state.phase==='experience'){
         heading('How much Chinese can you already read?');
         panel.append(el('p','Start from zero, or try up to four short chapters to find your starting level. Take your time.'));
         experience.forEach((text,i)=>action(text,'experience',i));
-      }else if(state.phase==='result'){
-        const {low,high,level,confident}=state.result;
+      }else if(state.phase==='result'||state.phase==='choose-level'){
+        const result=state.result;
         panel.classList.add('placement-result');
         heading('Choose your starting level');
-        const intro=el('p',(state.chapters.length?'Based on your test, we recommend starting at ':'We suggest starting at ')+level.toFixed(1)+'.');
-        if(confident)intro.className='placement-confident';
-        panel.append(intro);
+        if(result){
+          const intro=el('p',(state.chapters.length?'Based on your test, we recommend starting at ':'We suggest starting at ')+result.level.toFixed(1)+'.');
+          if(result.confident)intro.className='placement-confident';
+          panel.append(intro);
+        }
         const label=el('label','Starting level'),slider=el('input');
         label.htmlFor=slider.id='placement-level';
         label.append(el('em','Drag to adjust'));
-        slider.type='range';slider.min='0';slider.max='60';slider.step='1';slider.value=String(chosenStep??Math.round(level*10));
+        slider.type='range';slider.min='0';slider.max='60';slider.step='1';slider.value=String(chosenStep??Math.round((result?.level??0)*10));
         const scale=el('div',null,'placement-scale');
         const rail=el('div',null,'placement-rail');
         rail.setAttribute('aria-hidden','true');
@@ -175,17 +178,27 @@ export async function welcomeReader(root){
           const tick=el('span',i?'HSK '+i:'0','placement-tick');
           tick.style.left=i/6*100+'%';rail.append(tick);
         }
-        const recommendation=el('span',null,'placement-recommended');
-        recommendation.style.left=level/6*100+'%';
         const bubble=el('span',null,'placement-value');
-        rail.append(recommendation,bubble);scale.append(rail,slider);
-        const summary=el('div',null,'placement-comparison');
-        const range=el('section'),selection=el('section'),selected=el('strong');
-        const note=el('p');note.setAttribute('aria-live','polite');
-        range.append(el('h2','Estimated range'),el('strong',low.toFixed(1)+'–'+high.toFixed(1)),
-          el('p',confident?'We’re confident about this range.':'This is a rough estimate.'));
-        selection.append(el('h2','Your selection'),selected,note);
-        summary.append(range,selection);panel.append(label,scale,summary);
+        rail.append(bubble);scale.append(rail,slider);
+        panel.append(label,scale);
+        let updateComparison;
+        if(result){
+          const {level,low,high,confident}=result;
+          const recommendation=el('span',null,'placement-recommended');
+          recommendation.style.left=level/6*100+'%';
+          rail.prepend(recommendation);
+          const summary=el('div',null,'placement-comparison');
+          const range=el('section'),selection=el('section'),selected=el('strong');
+          const note=el('p');note.setAttribute('aria-live','polite');
+          range.append(el('h2','Estimated range'),el('strong',low.toFixed(1)+'–'+high.toFixed(1)),
+            el('p',confident?'We’re confident about this range.':'This is a rough estimate.'));
+          selection.append(el('h2','Your selection'),selected,note);
+          summary.append(range,selection);panel.append(summary);
+          updateComparison=chosen=>{
+            selected.textContent=chosen.toFixed(1);
+            note.textContent=chosen>high?'Stories at this level may include more unfamiliar characters.':chosen<low?'You’ll start with more familiar characters.':'Within your estimated range.';
+          };
+        }
         const confirm=action('','confirm',()=>Number(slider.value));
         confirm.classList.add('primary');
         slider.oninput=()=>{
@@ -193,9 +206,9 @@ export async function welcomeReader(root){
           const chosen=chosenStep/10;
           slider.setAttribute('aria-valuetext','HSK '+chosen.toFixed(1));
           scale.style.setProperty('--position',chosen/6*100+'%');
-          selected.textContent=bubble.textContent=chosen.toFixed(1);
+          bubble.textContent=chosen.toFixed(1);
           confirm.textContent='Start reading at '+chosen.toFixed(1)+' →';
-          note.textContent=chosen>high?'Stories at this level may include more unfamiliar characters.':chosen<low?'You’ll start with more familiar characters.':'Within your estimated range.';
+          updateComparison?.(chosen);
         };
         slider.oninput();
         const first=state.chapters.findIndex(Boolean);
