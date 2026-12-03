@@ -5,6 +5,7 @@ import { publishRequiredLevels,testPool } from './postgres-fixture.ts';
 import { createApp } from '../src/server.ts';
 import { LearnerDatabase } from '../src/postgres/learner-database.ts';
 import { setStrength } from '../src/strength.ts';
+import { manageAccount } from '../src/postgres/session.ts';
 
 test('accounts keep separate bookmarks and can resume on a second browser',async t=>{
   const pool=await testPool();
@@ -17,7 +18,7 @@ test('accounts keep separate bookmarks and can resume on a second browser',async
   const base='http://127.0.0.1:'+address.port;
   const post=(path:string,value:unknown,cookie='')=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(value)});
   const signin=async(path:string,username:string,password:string)=>{
-    const response=await post(path,{username,password});
+    const response=await post(path,{username,password,...(path==='/api/register' && {email:username+'@example.com'})});
     assert.equal(response.status,200);
     return response.headers.get('set-cookie')!.split(';')[0];
   };
@@ -68,10 +69,18 @@ test('accounts keep separate bookmarks and can resume on a second browser',async
   assert.deepEqual(await position(another),{chapter:0,paragraph:0});
   assert.equal((await post('/api/stories/tea-shop/position',{chapter:1,paragraph:0},another)).status,200);
   assert.deepEqual(await position(await signin('/api/login','tim','first-password')),{chapter:0,paragraph:1});
-  assert.equal((await post('/api/register',{username:'TIM',password:'other-password'})).status,409);
+  assert.equal((await post('/api/register',{username:'TIM',email:'fresh@example.com',password:'other-password'})).status,409);
+  assert.equal((await post('/api/register',{username:'Fresh',email:'TIM@EXAMPLE.COM',password:'other-password'})).status,409);
+  assert.equal((await post('/api/register',{username:'Fresh',password:'other-password'})).status,400);
   assert.equal((await post('/api/login',{username:'Tim',password:'incorrect-password'})).status,401);
   assert.equal((await post('/api/logout',{},tim)).status,200);
   assert.deepEqual(await count(),{count:2});
   assert.equal((await page('/',tim)).headers.get('location'),'/login');
   assert.equal((await fetch(base+'/api/stories',{headers:{Cookie:tim}})).status,401);
+  const old=await signin('/api/login','TIM@EXAMPLE.COM','first-password');
+  await manageAccount(pool,'reset-password',{id:account.rows[0].id,password:'replacement-password'});
+  assert.equal((await page('/api/stories',old)).status,401);
+  assert.equal((await post('/api/login',{username:'Tim',password:'first-password'})).status,401);
+  assert.deepEqual(await position(await signin('/api/login','Tim@example.com','replacement-password')),{chapter:0,paragraph:1});
+  assert.equal((await page('/api/stories',another)).status,200);
 });

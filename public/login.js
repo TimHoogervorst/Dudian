@@ -5,7 +5,7 @@ import {loginLandscape} from './login-landscape.js';
 const form = document.querySelector('#account-form');
 const submit = form.querySelector('[type=submit]');
 const toggle = form.querySelector('.switch-account');
-const {username,password} = form.elements;
+const {username,email,password,confirmation} = form.elements;
 const error = document.querySelector('#account-error');
 let registering = false;
 const interrupted=sessionStorage.getItem('dudian.resume.user')??sessionStorage.getItem('dudian.reader');
@@ -16,7 +16,9 @@ if(interrupted && !sessionStorage.getItem('dudian.resume.user')){
 if(interrupted)error.textContent='Your session expired. Sign in to continue reading.';
 api('/api/registration').then(({enabled})=>{toggle.hidden=!enabled;}).catch(failure=>{error.textContent=failure.message;});
 username.before(icon('person'));
+email.before(icon('mail'));
 password.before(icon('lock'));
+confirmation.before(icon('lock'));
 const visibility = form.querySelector('.password-visibility');
 function showPassword(visible) {
   password.type = visible ? 'text' : 'password';
@@ -34,6 +36,12 @@ toggle.onclick = () => {
   document.title = submit.textContent + ' · Dudian';
   form.setAttribute('aria-label', submit.textContent);
   form.action = registering ? '/api/register' : '/api/login';
+  username.labels[0].textContent=registering?'Username':'Username or email';
+  username.maxLength=registering?40:254;
+  for(const field of [email,confirmation]){
+    field.disabled=field.closest('.account-field').hidden=!registering;
+  }
+  confirmation.value='';
   password.autocomplete = registering ? 'new-password' : 'current-password';
   password.minLength = registering ? 8 : 1;
   error.textContent = '';
@@ -43,10 +51,15 @@ toggle.onclick = () => {
 form.onsubmit = async event => {
   event.preventDefault();
   if (submit.disabled) return;
+  if(registering && confirmation.value!==password.value){
+    error.textContent='The passwords don’t match. Enter your password again.';
+    confirmation.focus();return;
+  }
   submit.disabled = toggle.disabled = true;
   error.textContent = '';
   try {
-    const account=await api(form.getAttribute('action'), {username:username.value,password:password.value});
+    const account=await api(form.getAttribute('action'), {username:username.value,password:password.value,
+      ...(registering && {email:email.value})});
     window.applyReaderAppearance(account.appearance);
     const destination=interrupted
       ? (interrupted===account.username ? sessionStorage.getItem('dudian.resume.route')??'' : '')

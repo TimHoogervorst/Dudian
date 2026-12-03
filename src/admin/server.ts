@@ -75,7 +75,8 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
         json(200,{});return;
       }
       if(req.method==='GET' && url.pathname==='/api/users'){
-        json(200,(await pool.query(`SELECT a.id,a.username,p.id IS NOT NULL AS pending FROM accounts a
+        json(200,(await pool.query(`SELECT a.id,a.username,left(a.email,1)||'…@'||split_part(a.email,'@',2) AS masked_email,
+          p.id IS NOT NULL AS pending FROM accounts a
           LEFT JOIN pending_accounts p ON a.id=p.id ORDER BY lower(a.username)`)).rows);return;
       }
       if(req.method==='POST' && url.pathname==='/api/users/delete'){
@@ -92,7 +93,8 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       if(req.method==='GET' && url.pathname==='/api/registration'){
         json(200,(await pool.query('SELECT enabled FROM reader_registration WHERE id=1')).rows[0]);return;
       }
-      const accountOperation=new Map([['/api/users','create'],['/api/users/setup-link','replace'],['/api/registration','registration']]).get(url.pathname);
+      const accountOperation=new Map([['/api/users','create'],['/api/users/setup-link','replace'],
+        ['/api/users/reset-password','reset-password'],['/api/registration','registration']]).get(url.pathname);
       if(req.method==='POST' && accountOperation){
         const secret=await readFile(process.env.ADMIN_SERVICE_SECRET_FILE!,'utf8');
         const result=await fetch(new URL('/internal/admin/'+accountOperation,process.env.BACKEND_URL),{

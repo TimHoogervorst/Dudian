@@ -31,7 +31,8 @@ export async function testStore(pool?:Pool) {
   pool??=await testPool();
   const raw=randomBytes(32).toString('hex');
   const id=await transaction(pool,async client=>{
-    const id=await createAccount(client,randomUUID(),'test-password');
+    const username=randomUUID();
+    const id=await createAccount(client,username,username+'@example.com','test-password');
     await initializeAccount(client,id);
     await client.query("INSERT INTO sessions VALUES ($1,$2,now()+interval '1 day')",
       [createHash('sha256').update(raw).digest('hex'),id]);

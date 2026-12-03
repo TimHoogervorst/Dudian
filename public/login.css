@@ -79,4 +79,5 @@
 }
 
 .login-card [hidden] { display: none; }
+.account-field > input { padding-inline:12px; }
 [data-appearance=dark] .login-page { background:radial-gradient(ellipse at 47% 38%,#361c22,var(--paper) 70%); }

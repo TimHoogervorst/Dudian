@@ -20,6 +20,10 @@ signout.onclick=async()=>{
 };
 form.onsubmit=async event=>{
   event.preventDefault();
+  if(form.elements.confirmation.value!==form.elements.password.value){
+    message.textContent='The passwords don’t match. Enter your password again.';
+    form.elements.confirmation.focus();return;
+  }
   const button=form.querySelector('button');
   button.disabled=true;
   try{

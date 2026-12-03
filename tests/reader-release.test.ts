@@ -17,7 +17,7 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   const story='/api/stories/tea-shop';
   const cookies=[];
   for(const [username,paragraph] of [['Alice',1],['Bo',0]] as const){
-    const response=await post('/api/register',{username,password:'example-password'});
+    const response=await post('/api/register',{username,email:username+'@example.com',password:'example-password'});
     assert.equal(response.status,200);
     const cookie=response.headers.get('set-cookie')!.split(';')[0];cookies.push(cookie);
     assert.equal((await post(story+'/position',{chapter:0,paragraph},cookie)).status,200);
@@ -26,7 +26,7 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
     DROP VIEW pending_accounts; DROP TABLE artwork_credentials,backup_settings,backup_runtime;
     DROP FUNCTION next_backup(text[],text,timestamptz); ALTER TABLE art_settings ADD COLUMN key text;
     DROP TABLE reader_registration,password_setup,catalog_generation_settings,story_requests;
-    ALTER TABLE accounts ALTER COLUMN password_hash SET NOT NULL;
+    ALTER TABLE accounts DROP COLUMN email, ALTER COLUMN password_hash SET NOT NULL;
     ALTER TABLE reader_preferences DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone;
     ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job;
     ALTER TABLE story_completions DROP COLUMN quiz_result;
@@ -51,8 +51,10 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   assert.equal((await post(story+'/position',{chapter:1,paragraph:0},cookies[1])).status,200);
   assert.deepEqual(await position(cookies[0]),{chapter:0,paragraph:1});
   assert.deepEqual((await pool.query('SELECT DISTINCT appearance FROM reader_preferences')).rows,[{appearance:'light'}]);
-  await pool.query('INSERT INTO dudian_schema_versions VALUES(22)');
-  await assert.rejects(initializeDatabase(pool),/22 exceeds supported version 21/);
+  const legacy=await post('/api/login',{username:'Alice',password:'example-password'});
+  assert.equal(legacy.status,200);
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(23)');
+  await assert.rejects(initializeDatabase(pool),/23 exceeds supported version 22/);
 });
 
 test('all signed-out operations have independent per-IP windows and logout clears an expired cookie',async t=>{
@@ -77,7 +79,7 @@ test('all signed-out operations have independent per-IP windows and logout clear
   }
   now+=60000;
   assert.equal((await hit('GET','/api/session')).statusCode,200);
-  const login=await backend.inject({method:'POST',url:'/api/register',payload:{username:'Grace',password:'test-password'}});
+  const login=await backend.inject({method:'POST',url:'/api/register',payload:{username:'Grace',email:'grace@example.com',password:'test-password'}});
   const cookie=String(login.headers['set-cookie']).split(';')[0];
   await pool.query("UPDATE sessions SET expires_at=now()-interval '1 second'");
   for(const [method,url] of [['GET','/api/stories/tea-shop'],['POST','/api/stories/tea-shop/position']] as const){

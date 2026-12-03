@@ -8,7 +8,7 @@ async function expect(response,status){
   assert.equal(res.status,status,await res.clone().text());return res;
 }
 const password='rehearsal-password';
-const alice=await expect(post(reader+'/api/register',{username:'Alice',password}),200);
+const alice=await expect(post(reader+'/api/register',{username:'Alice',email:'alice@example.com',password}),200);
 const cookie=alice.headers.get('set-cookie').split(';')[0];
 const story=reader+'/api/stories/tea-shop';
 await expect(post(story+'/position',{chapter:0,paragraph:1},{cookie}),200);
@@ -17,8 +17,8 @@ assert.deepEqual(await position(cookie),{chapter:0,paragraph:1});
 const {token}=await (await expect(post(admin+'/api/login',{username:'admin',password:process.env.ADMIN_PASSWORD}),200)).json();
 const auth={authorization:'Bearer '+token};
 await expect(post(admin+'/api/registration',{enabled:false},auth),200);
-await expect(post(reader+'/api/register',{username:'Bo',password}),403);
-const create=await (await expect(post(admin+'/api/users',{username:'Bo'},auth),200)).json();
+await expect(post(reader+'/api/register',{username:'Bo',email:'bo@example.com',password}),403);
+const create=await (await expect(post(admin+'/api/users',{username:'Bo',email:'bo@example.com'},auth),200)).json();
 const replace=await (await expect(post(admin+'/api/users/setup-link',{username:'Bo'},auth),200)).json();
 const setup=link=>new URL(link).hash.slice(1);
 assert.equal(new URL(create.setupLink).origin,reader);
@@ -36,4 +36,7 @@ await expect(fetch(admin+'/api/users',{headers:auth}),200);
 await expect(fetch(story),401);
 await expect(post(reader+'/api/logout',{},{cookie:bo}),200);
 await expect(post(story+'/position',{chapter:0,paragraph:0},{cookie:bo}),401);
+await expect(post(admin+'/api/users/reset-password',{id:create.id,password:'replacement-password'},auth),200);
+await expect(post(reader+'/api/login',{username:'Bo',password}),401);
+await expect(post(reader+'/api/login',{username:'BO@example.com',password:'replacement-password'}),200);
 console.log('Fresh installation, isolated bookmarks, closed registration, replacement links and logout passed.');

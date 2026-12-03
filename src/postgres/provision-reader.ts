@@ -30,7 +30,7 @@ try{
       GRANT SELECT,INSERT,UPDATE,DELETE ON password_setup TO dudian_reader;
       GRANT SELECT,UPDATE(enabled) ON reader_registration TO dudian_reader;
       GRANT dudian_catalog_writer TO dudian_admin;
-      GRANT SELECT(id,username), DELETE ON accounts TO dudian_admin;
+      GRANT SELECT(id,username,email), DELETE ON accounts TO dudian_admin;
       GRANT SELECT(account_id) ON password_setup TO dudian_admin;
       GRANT SELECT ON pending_accounts, backup_settings, backup_runtime TO dudian_admin;
       GRANT UPDATE(times,zone,retention,paused,next_at) ON backup_settings TO dudian_admin;

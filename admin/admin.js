@@ -575,6 +575,36 @@ async function showJobs(version,part){
   await refresh();
 }
 
+function resetPassword(user){
+  const dialog=el('dialog',undefined,'password-dialog');
+  const title=el('h2','Reset password for '+user.username);
+  title.id='reset-title';dialog.setAttribute('aria-labelledby',title.id);
+  const form=el('form'),password=input('password'),confirmation=input('password');
+  for(const control of [password,confirmation]){
+    control.required=true;control.minLength=8;control.maxLength=256;control.autocomplete='new-password';
+  }
+  const message=el('p');message.setAttribute('role','alert');
+  const save=submit('Reset password');
+  form.append(field('New password',password),field('Confirm password',confirmation),message,
+    button('Cancel',()=>dialog.close()),save);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(password.value!==confirmation.value){
+      message.textContent='The passwords don’t match.';confirmation.focus();return;
+    }
+    form.inert=true;
+    try{
+      await api('users/reset-password',{id:user.id,password:password.value});
+      dialog.close();notice.textContent='Password reset for '+user.username+'.';
+    }catch(error){message.textContent=error.message;}
+    finally{form.inert=false;}
+  };
+  dialog.oncancel=event=>{if(form.inert)event.preventDefault();};
+  dialog.onclose=()=>dialog.remove();
+  dialog.append(title,el('p','Resetting the password signs this learner out on all devices.'),form);
+  main.append(dialog);dialog.showModal();
+}
+
 async function showRequests(version){
   const list=el('section');
   main.append(list);
@@ -636,9 +666,9 @@ async function render(){
     else if(page==='stories')await storyList(version);
     else if(page==='users'){
       const users=await api('users');if(version!==revision)return;
-      const form=el('form'),name=input('text'),result=el('section');
-      name.required=true;name.maxLength=40;
-      form.append(field('New learner username',name),submit('Create learner account'));
+      const form=el('form'),name=input('text'),email=input('email'),result=el('section');
+      name.required=true;name.maxLength=40;email.required=true;email.maxLength=254;
+      form.append(field('New learner username',name),field('Email',email),submit('Create learner account'));
       const showLink=({username,setupLink})=>{
         const address=input('text',setupLink);address.readOnly=true;
         result.replaceChildren(field('Password setup link for '+username,address),
@@ -646,13 +676,16 @@ async function render(){
         address.select();
       };
       formAction(form,async()=>{
-        const account=await api('users',{username:name.value.trim()});
-        users.push({id:account.id,username:account.username,pending:true});name.value='';draw();showLink(account);
+        const account=await api('users',{username:name.value.trim(),email:email.value.trim()});
+        users.push({id:account.id,username:account.username,masked_email:email.value.slice(0,1)+'…@'+email.value.split('@')[1],pending:true});
+        form.reset();draw();showLink(account);
       });
       const search=input('search'),list=el('section');main.append(form,result,field('Find a username',search),list);
       const draw=()=>browse(users.filter(u=>u.username.toLowerCase().includes(search.value.toLowerCase())),u=>{
         const row=el('div',u.username,'row');
+        row.append(el('small',u.masked_email??'No email on file'));
         if(u.pending)row.append(button('Create new setup link',async()=>showLink(await api('users/setup-link',{username:u.username}))));
+        else row.append(button('Reset password',()=>resetPassword(u)));
         const remove=button('Delete user',async()=>{
           if(!window.confirm('Permanently delete “'+u.username+'” and all their learning data? This also revokes their sign-ins and setup links.'))return;
           remove.disabled=true;
