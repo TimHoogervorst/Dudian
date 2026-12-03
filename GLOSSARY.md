@@ -159,6 +159,10 @@ The learner’s thumbs-up or thumbs-down judgment of a story.
 
 A short set of multiple-choice questions the learner answers at the end of a chapter. Each question tests vocabulary through the chapter’s events, messages, or information.
 
+**Question template**
+
+A recurring way to test understanding in a comprehension check, such as identifying a speaker’s intent or choosing the meaning of a missing word. The chapter supplies the detail that makes one choice correct.
+
 **Flashcard review**  
 A practice attempt in which the learner recalls the pronunciation and meaning of the displayed Chinese, reveals the answer, and assesses their recall.
 
@@ -201,3 +205,7 @@ One part of a milestone test. A reading section contains a Book passage, Article
 **Practice retake**
 
 A fresh milestone test taken for practice at an HSK level the learner has already passed. Its result leaves the earned pass, HSK progress, and reading strength unchanged.
+
+**Full backup**
+
+A recovery copy of the reader's learner accounts, learning progress, and shared story catalog, including generated covers. These records can be restored together to the time of the backup.

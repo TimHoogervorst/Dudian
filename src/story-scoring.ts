@@ -1,7 +1,7 @@
 import type { LearnerDatabase } from './postgres/learner-database.ts';
 import type { Story,ChapterQuestion } from './store.ts';
 import { entryKind } from './catalog.ts';
-import { perfectScore,questionWords } from './encounters.ts';
+import { perfectScore,displayedQuestionWords } from './encounters.ts';
 import { adjustStrength,encounterPoints,strengthFor,type Evidence } from './strength.ts';
 import { storyDifficulty } from './story-difficulty.ts';
 
@@ -13,8 +13,8 @@ export function focusItems(story:Story){
   return targets;
 }
 
-export function questionCharacters(q:ChapterQuestion){
-  const words=[...questionWords(q.prompt),...questionWords(q.choices[q.correct])];
+export function questionCharacters(q:ChapterQuestion,level?:number){
+  const words=displayedQuestionWords(level,q,q.correct);
   return new Set(words.join('').match(/\p{Script=Han}/gu)??[]);
 }
 
@@ -26,7 +26,7 @@ export function storyFocus(story:Story,chapter?:number){
   for(const chapter of story.chapters)for(const q of chapter.questions??[]){
     if(q.reviewRound){medium.add(q.word);continue;}
     soft.add(q.word);
-    for(const char of [...q.characters,...questionCharacters(q)])soft.add(char);
+    for(const char of [...q.characters,...questionCharacters(q,story.storyLevel)])soft.add(char);
   }
   return (text:string)=>strong.has(text)?'strong':medium.has(text)?'medium':soft.has(text)?'soft':'other';
 }

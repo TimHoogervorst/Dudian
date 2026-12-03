@@ -8,8 +8,10 @@ import { exerciseView,planMilestoneWordPractice,type Exercise } from './practice
 import { dictionaryTokens } from './cover-text.ts';
 import type { QuizText,Token,Story } from './store.ts';
 
+import {questionLanguages} from './question-language.ts';
+
 type Word=Pick<Token,'text'|'pinyin'>;
-type Line=Word & {tokens?:Word[]};
+type Line=Word & {tokens?:Word[];lang?:'en-US'};
 type Question={prompt:Line;choices:Line[];correct:number};
 type Section={title:string;kind:string;lines:Line[];questions:Question[];exercises:Exercise[];
   names?:string[];speakers?:number[];sections?:string[]};
@@ -51,7 +53,7 @@ function draw<T>(items:T[]):T{
 
 function displayLine(line:Line){
   // Earlier attempts stored a sentence-wide pronunciation. Recover ordinary reader word boundaries.
-  if(line.tokens)return line;
+  if(line.tokens||line.lang==='en-US')return line;
   const words=dictionaryTokens({chapters:[]},line.text);
   // Preserve the original tones (including neutral particles) when the saved
   // pronunciation aligns with the recovered words, even if its spacing differs.
@@ -88,10 +90,13 @@ export function generateTest(db:LearnerDatabase,level:number){
       const story:Story=JSON.parse(selected.content!);
       const chapter=story.chapters[selected.chapter];
       const questions=chapter.questions!.filter(q=>!q.reviewRound);
-      const display=(part:QuizText)=>readingLine(dictionaryTokens(story,part.zh,part.words));
+      const display=(part:QuizText,lang:'zh'|'en'):Line=>lang==='en'?{text:part.en,lang:'en-US'}:readingLine(dictionaryTokens(story,part.zh,part.words));
       sections.push({title:chapter.title,kind:kind[0].toUpperCase()+kind.slice(1),lines:chapter.paragraphs.map(readingLine),
         names:chapter.names,speakers:chapter.speakers,sections:chapter.sections,
-        questions:[draw(questions),draw(questions)].map(q=>({prompt:display(q.prompt),choices:q.choices.map(display),correct:q.correct})),exercises:[]});
+        questions:[draw(questions),draw(questions)].map(q=>{
+          const languages=questionLanguages(story.storyLevel,q);
+          return {prompt:display(q.prompt,languages.prompt),choices:q.choices.map(c=>display(c,languages.choices)),correct:q.correct};
+        }),exercises:[]});
       sections.push({title:'Word practice',kind:'Practice',lines:[],questions:[],exercises:practice()});
     }
     const id=randomUUID();

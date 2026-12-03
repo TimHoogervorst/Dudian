@@ -1,4 +1,7 @@
 import {generateText} from '../provider.ts';
+import {generateQuestions} from '../quiz-generation.ts';
+import {storyDifficulty} from '../story-difficulty.ts';
+import {catalogBackground} from './jobs.ts';
 import {isTranslation,untranslated} from '../paragraph-translation.ts';
 import {randomUUID} from 'node:crypto';
 import type {Pool} from 'pg';
@@ -65,6 +68,59 @@ export async function regeneratePractice(pool:Pool,id:string){
     await db.query('UPDATE stories SET content=$2 WHERE id=$1',[id,JSON.stringify(story)]);
     return {cards:rounds.reduce((n,r)=>n+r.words.length,0),focus:[...evidence.keys()]};
   });
+}
+
+export async function regenerateQuestions(pool:Pool,id:string,write=generateText){
+  const row=(await pool.query('SELECT content FROM stories WHERE id=$1',[id])).rows[0];
+  if(!row)throw new HttpError(404,'Story not found.');
+  const story:Story=row.content;
+  const original=JSON.stringify(story);
+  const plan={difficulty:story.difficulty??'easy' as const,storyLevel:story.storyLevel,
+    newCharacters:story.preview?.characters.map(c=>c.text)??[],reviewCharacters:story.preview?.reviewCharacters,
+    newWords:story.preview?.words?.map(w=>w.text)??[],reviewWords:story.preview?.review.map(w=>w.text)??[],
+    compound:story.preview?.compound?.text};
+  let total=0;
+  const counts:{oldCount:number;count:number}[]=[];
+  for(const chapter of story.chapters){
+    const previous=chapter.questions??[];
+    const reviews=previous.filter(q=>q.reviewRound);
+    const oldCount=previous.length-reviews.length;
+    const count=oldCount||(story.storyLevel===0?1:storyDifficulty[plan.difficulty].questions);
+    // The bundled story stores its vocabulary senses separately from its passage tokens.
+    const source=id==='tea-shop'?{...chapter,paragraphs:chapter.paragraphs.map(p=>p.map(t=>
+      !t.entry && teaSenses[t.text]?{...t,entry:t.text,sense:teaSenses[t.text]}:t))}:chapter;
+    const tokens=source.paragraphs.flat();
+    const allowed=new Set([...catalogBackground,...chapter.names??[],...tokens.flatMap(t=>t.cast?[t.text]:t.entry?[t.entry]:[]),
+      ...previous.filter(q=>!q.reviewRound).flatMap(q=>[q.prompt,...q.choices].flatMap(part=>part.words??[]))]);
+    const questions=await generateQuestions(source,plan,[...allowed],write,undefined,count);
+    chapter.questions=[...questions,...reviews];
+    counts.push({oldCount,count});
+    total+=count;
+  }
+  story.questionVersion=randomUUID();
+  if(counts.some(({oldCount,count})=>oldCount!==count))story.reviewVersion=randomUUID();
+  await transaction(pool,async db=>{
+    await db.query('SELECT pg_advisory_xact_lock(128015,hashtext($1))',[id]);
+    const updated=await db.query('UPDATE stories SET content=$2 WHERE id=$1 AND content=$3::jsonb',[id,JSON.stringify(story),original]);
+    if(!updated.rowCount)throw new HttpError(409,'The story changed while questions were being generated. Retry with the current story.');
+    // Preserve completed learners' original quiz accuracy before replacing indexed answers.
+    await db.query(`UPDATE story_completions c SET quiz_result=(
+      SELECT jsonb_build_object('total',count(*),'correct',count(*) FILTER (WHERE a.choice=(q.value->>'correct')::int))
+      FROM quiz_attempts a CROSS JOIN LATERAL
+        (SELECT ($2::jsonb->'chapters'->a.chapter->'questions'->a.question) AS value) q
+      WHERE a.story_id=c.story_id AND a.account_id=c.account_id AND a.choice IS NOT NULL
+        AND q.value IS NOT NULL AND q.value->>'reviewRound' IS NULL
+    ) WHERE c.story_id=$1 AND c.quiz_result IS NULL`,[id,original]);
+    for(const [chapter,{oldCount,count}] of counts.entries()){
+      await db.query('DELETE FROM quiz_attempts WHERE story_id=$1 AND chapter=$2 AND question<$3',[id,chapter,oldCount]);
+      if(oldCount!==count){
+        await db.query(`WITH moved AS (DELETE FROM quiz_attempts WHERE story_id=$1 AND chapter=$2 RETURNING *)
+          INSERT INTO quiz_attempts(account_id,story_id,chapter,question,english,choice)
+          SELECT account_id,story_id,chapter,question+$3,english,choice FROM moved`,[id,chapter,count-oldCount]);
+      }
+    }
+  });
+  return {questions:total};
 }
 
 export async function deleteCatalogStory(pool:Pool,id:string){

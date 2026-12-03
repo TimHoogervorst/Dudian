@@ -133,6 +133,13 @@ test('private manual generation publishes the verified focus and preserves reade
   assert.deepEqual(refreshed.chapters[0].paragraphs,story.chapters[0].paragraphs);
   assert.deepEqual(refreshed.chapters[0].questions![0],story.chapters[0].questions![0]);
   assert.equal((await store.db.prepare('SELECT choice FROM quiz_attempts WHERE story_id=$1').get(story.id))?.choice,1);
+  failWriting=false;
+  assert.equal((await post(manage+'/regenerate-questions',{})).status,401);
+  const regenerated=await post(manage+'/regenerate-questions',{},token);
+  assert.equal(regenerated.status,200);
+  assert.deepEqual(await regenerated.json(),{questions:1});
+  const preview=await fetch(base(admin)+'/api/story?id='+story.id,{headers:{Authorization:'Bearer '+token}});
+  assert.deepEqual((await preview.json()).chapters[0].checks,[{prompt:'You?',choices:['You','Me','Yes'],correct:0}]);
   assert.equal((await post(manage+'/delete',{},token)).status,200);
   assert.equal((await pool.query('SELECT stage FROM catalog_jobs WHERE id=$1',[request.id])).rows[0].stage,'deleted');
   assert.equal((await store.stories()).length,1);
@@ -148,7 +155,7 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar_earned, DROP COLUMN avatar_seen, DROP COLUMN avatar_cursor');
   await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar, DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone');
   await pool.query('ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job');
-  await pool.query('ALTER TABLE story_completions DROP COLUMN local_day, DROP COLUMN morning, DROP COLUMN badges');
+  await pool.query('ALTER TABLE story_completions DROP COLUMN local_day, DROP COLUMN morning, DROP COLUMN badges, DROP COLUMN quiz_result');
   await pool.query('ALTER TABLE practice_sets DROP COLUMN badges');
   await pool.query('DROP FUNCTION catalog_focus(jsonb) CASCADE');
   await pool.query('DROP FUNCTION catalog_changed() CASCADE');
@@ -161,7 +168,7 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   await pool.query('ALTER TABLE score_tracking DROP COLUMN last_milestone_practice');
   await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,16);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,18);
   assert.equal((await store.story('tea-shop')).storyLevel,0.8);
   const result=await insights(pool);
   assert.equal(result.all.count,1);

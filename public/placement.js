@@ -66,18 +66,19 @@ function placementChapter(panel,state,index,word,select,action,actions,justAnswe
       old.append(el('h2',prompt),el('p','Your answer · '+question.answer));
       frame.center.append(old);return;
     }
-    function chinese(text,tokens){
+    function chinese(text,tokens,lang){
+      if(lang==='en'){const span=el('span',text);span.lang='en';return span;}
       const span=el('span',null,'check-chinese');span.lang='zh-Hans';
       for(const token of tokens??[{text}])span.append(readingWord(token,!!tokens));
       return span;
     }
-    const {card}=questionCard({number:i+1,total,title:chinese(prompt,readings?.[0]),
+    const {card}=questionCard({number:i+1,total,title:chinese(prompt,readings?.[0],question.languages?.prompt),
       className:word?'check-card word-review-card':'check-card'});
     const choices=word?el('div',null,'check-choices'):comprehensionChoices(options);
     options.forEach((option,j)=>{
       const button=choice===undefined?action(word?option:'','answer',j):el('button',word?option:'');
       if(choice!==undefined){button.disabled=true;gradeChoice(button,j,choice,correct);}
-      if(!word)button.append(chinese(option,readings?.[j+1]));
+      if(!word)button.append(chinese(option,readings?.[j+1],question.languages?.choices));
       choices.append(button);
     });
     card.append(choices);frame.center.append(card);

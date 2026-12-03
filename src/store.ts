@@ -8,12 +8,15 @@ import {hskReadingProgress} from './strength.ts';
 export interface Token { text: string; pinyin?: string; meaning?: string; entry?: string; sense?: string | number; sentence?: number; generalMeaning?:boolean; personId?:string; cast?:'baobao'|'person' }
 export interface QuizText { zh:string; words?:string[]; en:string }
 export interface ChapterQuestion {
+  template?:import('./question-language.ts').QuestionTemplate;
   reviewRound?:number; sourceChapter?:number;
   prompt:QuizText; choices:QuizText[]; correct:number; paragraph:number; token:number;
   word:string; sense:string|number; characters:string[];
 }
 export interface PreviewItem {generalMeaning?:boolean;text:string;pinyin?:string;meaning?:string;example?:string}
-export interface Story { reviewVersion?:string;reviewTeachingCharacters?:string[]; storyLevel?:number; targetBand?:number; format?:import('./reading-types.ts').ReadingFormat; id: string; title: string; difficulty?:Difficulty; preview?:{wordReview?:PreviewItem[];characters:PreviewItem[];reviewCharacters?:string[]; words?:PreviewItem[];review:PreviewItem[];compound?:PreviewItem}; cover?:{reference?:boolean;teaser:string;prompt:string;tokens?:Token[]}; chapters: { focus?:string[]; speakers?:number[];names?:string[];sections?:string[]; title: string; paragraphs: Token[][]; translations?:(string|null)[]; questions?:ChapterQuestion[] }[] }
+export interface Story {
+  questionVersion?:string; reviewVersion?:string; reviewTeachingCharacters?:string[];
+ storyLevel?:number; targetBand?:number; format?:import('./reading-types.ts').ReadingFormat; id: string; title: string; difficulty?:Difficulty; preview?:{wordReview?:PreviewItem[];characters:PreviewItem[];reviewCharacters?:string[]; words?:PreviewItem[];review:PreviewItem[];compound?:PreviewItem}; cover?:{reference?:boolean;teaser:string;prompt:string;tokens?:Token[]}; chapters: { focus?:string[]; speakers?:number[];names?:string[];sections?:string[]; title: string; paragraphs: Token[][]; translations?:(string|null)[]; questions?:ChapterQuestion[] }[] }
 export interface Position { chapter: number; paragraph: number }
 export class HttpError extends Error {
   status: number;

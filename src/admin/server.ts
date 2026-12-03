@@ -5,12 +5,13 @@ import {pathToFileURL} from 'node:url';
 import type {Pool} from 'pg';
 import {database,transaction} from '../postgres/database.ts';
 import {LearnerDatabase} from '../postgres/learner-database.ts';
-import {HttpError,ReadingStore} from '../store.ts';
+import {HttpError,ReadingStore,type Story} from '../store.ts';
+import {questionLanguages} from '../question-language.ts';
 import {body} from '../http-body.ts';
 import {generationWorker} from '../generation-job.ts';
 import {provider} from './provider.ts';
 import {catalogArt as art} from './art.ts';
-import {deleteCatalogStory,regeneratePractice,fillTranslations} from './stories.ts';
+import {deleteCatalogStory,regeneratePractice,regenerateQuestions,fillTranslations} from './stories.ts';
 import {insights,listCatalogStories} from './insights.ts';
 import {catalogWorker,enqueue,fillCatalog,startupStatus} from './jobs.ts';
 import type {CandidateWriter} from '../story-generation.ts';
@@ -110,18 +111,23 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
         json(200,(await pool.query(`SELECT j.id,j.request,j.stage,j.error,j.fallbacks,(j.checkpoint ? 'candidate') AS resumable,j.story_id,s.title,s.content->'preview'->'characters' AS focus
           FROM catalog_jobs j LEFT JOIN stories s ON s.id=j.story_id ORDER BY j.created_at DESC,j.id LIMIT 30`)).rows);return;
       }
-      const manage=/^\/api\/stories\/([^/]+)\/(delete|regenerate-practice|fill-translations)$/.exec(url.pathname);
+      const manage=/^\/api\/stories\/([^/]+)\/(delete|regenerate-practice|regenerate-questions|fill-translations)$/.exec(url.pathname);
       if(req.method==='POST' && manage){
         const id=decodeURIComponent(manage[1]);
         if(manage[2]==='delete'){await deleteCatalogStory(pool,id);json(200,{deleted:true});}
         else if(manage[2]==='fill-translations')json(200,await fillTranslations(pool,id,write));
+        else if(manage[2]==='regenerate-questions')json(200,await regenerateQuestions(pool,id,write));
         else json(200,await regeneratePractice(pool,id));
         return;
       }
       if(req.method==='GET' && url.pathname==='/api/story'){
         const story=await pool.query('SELECT content FROM stories WHERE id=$1',[url.searchParams.get('id')]);
         if(!story.rowCount)throw new HttpError(404,'Story unavailable.');
-        json(200,story.rows[0].content);return;
+        const content:Story=story.rows[0].content;
+        json(200,{...content,chapters:content.chapters.map(c=>({...c,checks:c.questions?.filter(q=>!q.reviewRound).map(q=>{
+          const languages=questionLanguages(content.storyLevel,q);
+          return {prompt:q.prompt[languages.prompt],choices:q.choices.map(part=>part[languages.choices]),correct:q.correct};
+        })}))});return;
       }
       const ctx={req,res,url,json,store,body:()=>body(req)};
       if(await provider(ctx)||await art(ctx))return;

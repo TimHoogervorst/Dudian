@@ -9,8 +9,8 @@ import { discardTest,generateTest,preparation,saveDraft,startTest,submitTest,tes
 import { createApp } from '../src/server.ts';
 
 async function addMaterial(db:import('../src/postgres/learner-database.ts').LearnerDatabase,level:number){
-  const text=(zh:string)=>({zh,en:'English'});
-  const questions=['我','你'].map(zh=>({prompt:text(zh),choices:['我','你','他'].map(text),correct:0}));
+  const text=(zh:string)=>({zh,en:({'我':'I','你':'You','他':'He'})[zh]??'English'});
+  const questions=['我','你'].map((zh,i)=>({template:i?'meaning-in-context':'event-detail',prompt:text(zh),choices:['我','你','他'].map(text),correct:0}));
   for(const kind of ['book','dialogue','article']){
     const count=kind==='book'?3:kind==='dialogue'?14:5;
     const paragraphs=Array.from({length:count},()=>[{text:'我',pinyin:'wǒ'}]);
@@ -68,6 +68,8 @@ test('a milestone attempt resumes, grades matching pairs, retries and passes wit
   for(const section of wordPractice)assert.equal(section.tasks.length,5);
   assert.equal(intro.sections.reduce((n,s)=>n+s.tasks.length,0),35);
 
+  const meanings=intro.sections[0].tasks.find(q=>q.prompt?.text==='你');
+  assert.deepEqual(meanings?.options.map(o=>typeof o==='string'?o:o.text),['I','You','He']);
   assert.equal(intro.sections[0].lines.length,3);
   assert(intro.sections[0].lines[0].tokens?.every(t=>!('meaning' in t)));
   assert.equal(intro.sections.find(s=>s.kind==='Dialogue')?.speakers?.length,14);

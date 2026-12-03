@@ -18,7 +18,7 @@ export async function reviewPage({root,story,position,round,signal,onLeave}){
   markCompleted(root,state.completion.chapters);
   const cards=state.questions.filter(q=>q.reviewRound===round);
   const prior=state.questions.find(q=>(!q.reviewRound||q.reviewRound<round)&&q.choice===null);
-  if(prior){
+  if(prior && !(state.questionVersion && state.completion.finished)){
     panel.append(el('p','Finish '+(prior.reviewRound?'word review '+prior.reviewRound:'the chapter questions')+' to start this review.'),
       prior.reviewRound?link('Go to word review '+prior.reviewRound,reviewHref(story.id,chapter,prior.reviewRound),'button'):
         link('Go to chapter '+(chapter+1),readHref(chapter),'button'));

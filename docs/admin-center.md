@@ -22,7 +22,7 @@ Use the reader’s logo, masthead, icons, typography, and paper-and-red color pa
 | Overview | See registered accounts, learners active in the last 30 days, average learning progress, and a chart of the observed HSK level distribution. The charts default to active learners and offer an all-learners view. Group learners by the HSK milestone they are working toward, with a separate group for those who passed the final supported level. |
 | Users | Browse a username directory. Learning scores, HSK levels, and reading histories appear only in aggregate insights. Email and account-management actions are future work. |
 | Characters | Browse and search using the reader dictionary’s interaction pattern. Open a character to see its average recorded reading strength across all learners and the number with a score out of the total. An unscored learner contributes to the total population only. If nobody has a score, show “No recorded scores.” |
-| Stories | Browse published readings with cover thumbnails, levels and formats. Regenerate word practice or delete a story from the shared catalog. |
+| Stories | Browse published readings, inspect chapter questions and their answer keys, regenerate questions or word practice for a whole story, or delete a story from the shared catalog. |
 | Generate | Inspect verified character focus coverage by HSK band and Easy, Medium, or Hard difficulty. Show which characters have multiple practice stories, which have none, and where active learners still need a suitable unfinished story. Open manual generation from a ranked suggestion or choose a custom focus. |
 
 Use existing learner records to calculate aggregate insights. The user directory needs no duplicate learning profile. Label each metric with its population so an all-learner character average and a 30-day recommendation count can be interpreted together.
@@ -66,6 +66,22 @@ Fill slots from ranked suggestions for the selected audience and difficulty firs
 - Break ranking ties by review count, HSK band, character, then difficulty. The administrator can override the audience, reading type, and chapter count.
 - A selected character counts on its first appearance. An incidental character above the familiar range also counts when it falls within the validation ceiling. The [story level spec](story-levels.md) defines the focus window, validation ceilings and published HSK labels.
 - The private admin service manages artwork and the shared AI installation. Refresh-token rotation is coordinated between services. Jobs and catalog publication are persisted in PostgreSQL.
+
+## Planned backups in Settings
+
+A full backup preserves learner accounts, progress, the shared catalog with its generated covers, and ordinary Admin settings such as the registration policy. Exclude AI provider connection files and the saved artwork API key from the archive itself. After restoring, the operator reconnects the provider.
+
+The default schedule runs daily at 06:00. Show the schedule's time zone and let the administrator edit it and add or remove daily run times. If Docker was offline for one or more scheduled runs, take one catch-up backup on startup and then resume the schedule. Show the last successful backup, the latest failure when applicable, and the next scheduled run.
+
+Show “Backup location required” until the operator configures a destination. Start scheduling automatically once that directory is writable. Let the administrator pause and resume the schedule. If the destination becomes unavailable, report the failed run and preserve existing archives.
+
+Provide a “Back up now” button. A successful manual run counts toward retention and leaves the next scheduled time in place. While a backup is running, show its status and prevent overlapping runs.
+
+Keep the three most recent successful backups by default. The administrator can set the count to any positive integer. After a successful backup, remove the oldest archives until the count is within the limit. A failed run preserves all previous backups. A reduced limit takes effect at the next successful backup.
+
+Compose mounts an operator-selected host directory at `/backups`. Provide a documented Docker command to restore a selected archive into a fresh database while the Admin Center is offline. See the [backup decision](adr/0013-back-up-the-reader-as-a-unit.md).
+
+Restored learner accounts retain their passwords and progress. Invalidate all restored browser sessions and outstanding password setup links before serving requests. Learners sign in again, and the administrator can issue fresh setup links.
 
 ## Deferred work
 

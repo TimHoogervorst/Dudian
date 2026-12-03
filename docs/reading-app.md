@@ -114,9 +114,28 @@ Automatic artwork uses a host Codex worker signed in with ChatGPT. New installat
 
 ## Chapter comprehension checks
 
+### Question templates
+
+Choose a template that fits the passage. A learner with the chapter open should need to understand the Chinese to identify the correct choice. Keep all three choices short enough to distinguish them and use plausible alternatives of the same kind.
+
+| Template | What the learner decides |
+|---|---|
+| Event or detail | Who did something, what happened, where, or when. |
+| Meaning in context | Which English meaning fits a word or blank in the passage. |
+| Speaker intent | What a speaker is trying to learn or accomplish with a particular line. |
+| Apply a rule | What happens in a concrete situation covered by a stated rule, schedule, or instruction. |
+
+Use the story’s level to choose the language of the prompt. Through HSK 0.5 inclusive, write every prompt and all answer choices in English. A question may quote the Chinese passage it asks the learner to interpret. From HSK 0.6 onward, write every prompt in Chinese. Use Chinese choices for event or detail, speaker intent, and apply a rule. Meaning-in-context questions always offer English meanings, including when the learner fills a blank in a quoted Chinese sentence.
+
+Placement and milestone tests reuse the selected chapter’s comprehension questions. Show each prompt and its choices in the same languages as in the reader, using the source story’s level and the question’s template.
+
+For admin testing, **Regenerate questions** replaces the comprehension checks for every chapter in the selected story. A completed story keeps its completion and scores. Any later attempt at the replacement questions is optional and unscored.
+
+### Delivery and scoring
+
 Generate and save comprehension questions in the background story-generation job after the chapter text passes validation. Each question links to a supporting sentence in its chapter and identifies the tested word and its contextual sense. The backend validates these references and checks the Chinese in the prompt and all choices against the story’s approved vocabulary pool. A question may use familiar words that do not occur in the chapter. Stories saved before this feature retain their original completion flow.
 
-New chapters end with one inline comprehension question on Easy, two on Medium, and three on Hard. Hover over the Chinese words for dictionary help or tap a prompt word. Each question has three choices and one correct answer. **Show English** reveals the prompt and choices. Submitting the final answer marks the chapter complete and offers the next chapter or story summary. Previously saved chapters keep their original checks.
+New chapters end with one inline comprehension question on Easy, two on Medium, and three on Hard. Hover over the Chinese words for dictionary help or tap a prompt word. Each question has three choices and one correct answer. For a Chinese prompt, **Show translation** reveals the English for the Chinese parts of the question. English displayed by the template earns normal credit. Submitting the final answer marks the chapter complete and offers the next chapter or story summary. Previously saved chapters keep their original checks.
 
 Save the first answer and its pending score together. Immediately show the correct choice and supporting sentence. Leaving and returning resumes the check with submitted answers locked. Record chapter completion after all its questions have answers, at any score. The saved check works without contacting the AI service.
 

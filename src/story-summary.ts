@@ -46,11 +46,12 @@ export async function storySummary(store:ReadingStore,id:string) {
   const award=await store.db.prepare('SELECT incorrect,multiplier,base,penalties,awarded FROM story_awards WHERE story_id=$1').get(id);
   const difficulty=story.difficulty??'easy';
   const focusPoints=storyDifficulty[difficulty].points;
-  const completion=await store.db.prepare('SELECT badges FROM story_completions WHERE story_id=$1').get(id);
+  const completion=await store.db.prepare('SELECT badges,quiz_result FROM story_completions WHERE story_id=$1').get(id);
+  const quiz=completion?.quiz_result?JSON.parse(completion.quiz_result):{correct,total:comprehension.length};
   return {badges:JSON.parse(completion?.badges??'[]'),award,difficulty,focusPoints,focusRate:focusPoints/storyDifficulty.medium.points,
     title:story.title,chapters:story.chapters.length,distinctWords:words.size,rating:row?.rating??null,
     characterGains:{highlights:characters.slice(0,5),others:characters.slice(5),otherCount:Math.max(0,characters.length-5)},
-    ...(comprehension.length?{quiz:{correct,total:comprehension.length}}:{}),
+    ...(quiz.total?{quiz}:{}),
     ...(reviews.length?{wordReview:{correct:reviewCorrect,total:reviews.length}}:{}),
     marked:[...groups].map(([text,sentences])=>({text,sentences:[...sentences]}))};
 }

@@ -33,7 +33,7 @@ export async function finishChapter(store:ReadingStore,storyId:string,chapter:nu
       for(const row of await db.prepare('SELECT question,choice,english FROM quiz_attempts WHERE story_id=$1 AND chapter=$2').all(storyId,chapter)){
         const q=questions[Number(row.question)];
         if(!q.reviewRound && row.choice===q.correct && !row.english){
-          for(const char of questionCharacters(q)){correctChars.add(char);appearances.add(char);}
+          for(const char of questionCharacters(q,story.storyLevel)){correctChars.add(char);appearances.add(char);}
         }
       }
       for(const text of appearances){

@@ -38,7 +38,7 @@ test('a compound recall and a question appearance leave overdue component review
     await seeItem(db,text,at);
   }
   const choices=[{zh:'东西',en:'Things'},{zh:'山',en:'Mountain'}];
-  await store.saveStory({id:'compound',title:'Things',chapters:[{title:'One',paragraphs:[[{text:'东西'}]],
+  await store.saveStory({id:'compound',title:'Things',storyLevel:0.6,chapters:[{title:'One',paragraphs:[[{text:'东西'}]],
     questions:[{prompt:{zh:'包包水',en:'Water?'},choices,correct:0,word:'东西',characters:[],sense:1,token:0,paragraph:0}]}]});
   await updateCheck(store,'compound',0,{action:'answer',question:0,choice:0});
   for(const text of ['西','水']){

@@ -195,7 +195,14 @@ async function storyList(version){
       const {filled}=await api(path+'/fill-translations',{});
       if(version===revision){await render();notice.textContent=filled+' translations saved.';}
     }));
-    actions.append(button('Regenerate word practice',()=>change(false)),button('Delete',()=>change(true),'delete-story'));
+    actions.append(button('Regenerate word practice',()=>change(false)),button('Regenerate questions',async()=>{
+      for(const b of actions.children)b.disabled=true;
+      notice.textContent='Generating questions for '+s.title+'…';
+      try{
+        const result=await api(path+'/regenerate-questions',{});
+        if(version===revision)notice.textContent=result.questions+' questions regenerated for '+s.title+'.';
+      }finally{for(const b of actions.children)b.disabled=false;}
+    }),button('Delete',()=>change(true),'delete-story'));
     row.append(thumb,details,actions);return row;
   },list,12);
 }
@@ -469,7 +476,19 @@ async function render(){
         if(state.darkError)tools.append(el('p',state.darkError),button('Retry dark cover',()=>api(art+'/retry-dark',{})));
         main.append(tools);
       }
-      for(const c of s.chapters){main.append(el('h2',c.title));for(const p of c.paragraphs)main.append(el('p',p.map(t=>t.text).join('')));}
+      for(const c of s.chapters){
+        main.append(el('h2',c.title));
+        for(const p of c.paragraphs)main.append(el('p',p.map(t=>t.text).join('')));
+        if(c.checks?.length){
+          const checks=el('details');checks.append(el('summary','Comprehension questions'));
+          for(const q of c.checks){
+            const choices=el('ul');
+            q.choices.forEach((text,i)=>choices.append(el('li',text+(i===q.correct?' ✓':''))));
+            checks.append(el('p',q.prompt),choices);
+          }
+          main.append(checks);
+        }
+      }
     }else if(page==='settings'){
       const generation=await api('generation-settings');if(version!==revision)return;
       const queueForm=el('form'),limit=input('number',generation.concurrency);

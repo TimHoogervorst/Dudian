@@ -1,11 +1,19 @@
 import type { LearnerDatabase } from './postgres/learner-database.ts';
-import type { QuizText } from './store.ts';
+import type { QuizText, ChapterQuestion } from './store.ts';
+import {questionLanguages} from './question-language.ts';
 
 const week=7*86_400_000;
 export const perfectScore=20;
 
 export function questionWords(part:QuizText){
   return part.words?.filter(w=>w!=='包包')??Array.from(part.zh.replaceAll('包包',''));
+}
+
+export function displayedQuestionWords(level:number|undefined,q:ChapterQuestion,choice:number){
+  if(q.reviewRound)return [q.word];
+  const lang=questionLanguages(level,q);
+  const words=(part:QuizText,language:'en'|'zh')=>language==='zh'?questionWords(part):part.en.match(/\p{Script=Han}/gu)??[];
+  return [...words(q.prompt,lang.prompt),...words(q.choices[choice],lang.choices)];
 }
 
 export function readingItems(words:Iterable<string>){

@@ -1,4 +1,5 @@
 import { coverTemplate } from './cover-template.ts';
+import {assignStoryLevel} from './catalog-metadata.ts';
 import { articleSectionsValid,bookWithCast,formatRules } from './reading-format.ts';
 import { lengthBudget,storyDifficulty } from './story-difficulty.ts';
 import { messages } from './reading-types.ts';
@@ -438,12 +439,14 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
       const targetBand=plan.storyLevel===undefined?plan.hskLimit:storyLevels[plan.storyLevel*10].hskLabel;
       const story={id:randomUUID(),...(plan.catalogTargets?{targetBand,storyLevel:plan.storyLevel}:{}),difficulty:plan.difficulty,format:plan.format,...accepted,
         preview:{...previewFor(finalPlan,accepted.chapters),wordReview}};
+      assignStoryLevel(story);
+      const questionPlan={...finalPlan,storyLevel:story.storyLevel};
       report('questions');
       for(const section of story.chapters){
         const questionBackground=plan.storyLevel===undefined?[...dictionary.keys()]:plan.background;
         const allowedWords=new Set([...questionBackground,...section.paragraphs.flat().flatMap(t=>t.entry?[t.entry]:[]),
           ...section.paragraphs.flat().filter(t=>t.cast).map(t=>t.text),...section.names??[]]);
-        section.questions=await generateQuestions(section,finalPlan,[...allowedWords],write,examTargets);
+        section.questions=await generateQuestions(section,questionPlan,[...allowedWords],write,examTargets);
       }
       rounds.forEach(({chapter,words},i)=>story.chapters[chapter].questions!.push(...wordReviewCards(story.chapters,chapter,words,i+1)));
       return story;

@@ -17,6 +17,7 @@ export async function mountCheck(ui,context){
   let pending;
   onLeave(()=>pending);
   function chinese(item,interactive){
+    if(item.lang==='en'){const span=el('span',item.en);span.lang='en';return span;}
     const span=el('span',null,'check-chinese');
     span.lang='zh-Hans';
     for(const token of item.tokens){
@@ -62,7 +63,7 @@ export async function mountCheck(ui,context){
             await context.flushWordActions?.();
             await context.flushActiveTime?.();
           }
-          return api(endpoint,{...input,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+          return api(endpoint,{...input,questionVersion:state.questionVersion,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
         })();
         state=await pending;
         if(!signal.aborted){
@@ -79,7 +80,7 @@ export async function mountCheck(ui,context){
     state.questions.forEach((q,i)=>{
       if(q.reviewRound)return;
       const {card,prompt}=questionCard({number:i+1,total:comprehension.length,title:chinese(q.prompt,true),
-        audio:[q.prompt,...q.choices].map(item=>({text:item.zh})),signal});
+        audio:[q.prompt,...q.choices].map(item=>item.lang==='en'?{text:item.en,lang:'en-US'}:{text:item.zh}),signal});
       const translation=el('details',null,'paragraph-translation check-translation');
       translation.lang='en';
       translation.open=visibleTranslations.has(i);
@@ -97,12 +98,13 @@ export async function mountCheck(ui,context){
         reveal.textContent=translation.open?'Hide translation':'Show translation';
         for(const en of choices.querySelectorAll('small'))en.hidden=!translation.open;
       };
-      card.append(translation);
-      const choices=comprehensionChoices(q.choices.map(choice=>choice.zh));
+      if(q.prompt.lang!=='en')card.append(translation);
+      const labels=q.choices.map(c=>c.lang==='en'?c.en:c.zh);
+      const choices=comprehensionChoices(labels);
       q.choices.forEach((c,j)=>{
         const button=el('button');
         button.append(chinese(c,false));
-        if(q.english){
+        if(q.english && c.lang!=='en'){
           const en=el('small',c.en);en.lang='en';en.hidden=!translation.open;button.append(en);
         }
         button.disabled=q.choice!==null;
@@ -112,7 +114,7 @@ export async function mountCheck(ui,context){
       });
       card.append(choices);
       if(q.choice!==null){
-        const feedback=answerFeedback(q.choices.map(c=>c.zh),q.choice,q.correct);
+        const feedback=answerFeedback(labels,q.choice,q.correct);
         const evidence=el('span',q.evidence);evidence.lang='zh-Hans';feedback.append(evidence);
         card.append(feedback);
       }
@@ -130,7 +132,8 @@ export async function mountCheck(ui,context){
     }
     if(state.completion.chapters.includes(chapter)){
       const correct=comprehension.filter(q=>q.correct===q.choice).length;
-      root.append(el('p','Chapter finished · '+correct+' of '+comprehension.length+' comprehension questions correct'),
+      const result=comprehension.every(q=>q.choice!==null)?correct+' of '+comprehension.length+' comprehension questions correct':'Replacement questions are optional';
+      root.append(el('p','Chapter finished · '+result),
         state.completion.finished?link('Story summary →','#/summary/'+id,'button'):
           link('Continue to chapter '+(state.next+1)+' →','#/read/'+id+'/'+state.next,'button'));
     }

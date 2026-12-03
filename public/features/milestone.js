@@ -7,6 +7,7 @@ import {summaryHeading} from '../summary-heading.js';
 import {addCheckmark,readerFrame,chapterHeading,readingWord} from '../reader-layout.js';
 
 function chinese(line,pinyin){
+  if(line.lang==='en-US'){const span=el('span',line.text);span.lang='en';return span;}
   const span=el('span',null,'check-chinese');
   span.lang='zh-Hans';
   for(const word of line.tokens??[line])span.append(readingWord(word,pinyin));

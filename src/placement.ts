@@ -1,5 +1,6 @@
 import {catalog,type ItemKind} from './catalog.ts';
 import {sublevels} from './story-levels.ts';
+import {questionLanguages} from './question-language.ts';
 import {statusScores} from './strength.ts';
 import {placementWordCheck} from './practice-exercises.ts';
 import {dictionaryTokens} from './cover-text.ts';
@@ -30,7 +31,7 @@ export function placementScores(step:number){
 }
 
 type Evidence={key:string;level:number;grade:'comfortable'|'mixed'|'hard';review?:ReturnType<typeof passageView>};
-type Check={prompt:string;options:string[];correct:number;word:string;readings?:ReadingToken[][];evidence?:string};
+type Check={prompt:string;options:string[];correct:number;word:string;languages?:ReturnType<typeof questionLanguages>;readings?:ReadingToken[][];evidence?:string};
 type ReadingToken={text:string;pinyin?:string};
 type WordReview={checks:Check[];answers:number[]};
 type Passage={key:string;level:number;title:string;lines?:string[];paragraphs?:ReadingToken[][];names?:string[];speakers?:number[];sections?:string[];questions:Check[];answers:number[];wordReview?:WordReview};
@@ -69,11 +70,13 @@ async function nextChapter(db:LearnerDatabase,state:State,target:number){
       length(c.chapter->>'paragraphs'),s.id LIMIT 1`).get(target,state.history.map(h=>h.key));
   if(!row){state.phase='result';return;}
   const chapter=JSON.parse(row.chapter) as Story['chapters'][number];
-  const questions=chapter.questions!.filter(q=>!q.reviewRound).slice(0,3).map(q=>({
-    prompt:q.prompt.zh,options:q.choices.map(c=>c.zh),correct:q.correct,word:q.word,
-    evidence:chapter.paragraphs[q.paragraph]?.[q.token]?sentenceText(chapter.paragraphs[q.paragraph],q.token):undefined,
-    readings:row.level<=2?[q.prompt,...q.choices].map(part=>dictionaryTokens({chapters:[chapter]},part.zh,part.words)
-      .map(({text,pinyin})=>({text,pinyin}))):undefined}));
+  const questions=chapter.questions!.filter(q=>!q.reviewRound).slice(0,3).map(q=>{
+    const languages=questionLanguages(row.level,q);
+    return {languages,prompt:q.prompt[languages.prompt],options:q.choices.map(c=>c[languages.choices]),correct:q.correct,word:q.word,
+      evidence:chapter.paragraphs[q.paragraph]?.[q.token]?sentenceText(chapter.paragraphs[q.paragraph],q.token):undefined,
+      readings:row.level<=2?[q.prompt,...q.choices].map((part,i)=>(i?languages.choices:languages.prompt)==='en'?[]:
+        dictionaryTokens({chapters:[chapter]},part.zh,part.words).map(({text,pinyin})=>({text,pinyin}))):undefined};
+  });
   state.passage={key:row.key,level:row.level,title:chapter.title,questions,answers:[],
     paragraphs:chapter.paragraphs.map(tokens=>tokens.map(({text,pinyin})=>({text,pinyin}))),
     names:chapter.names,speakers:chapter.speakers,sections:chapter.sections};
@@ -97,7 +100,7 @@ async function finishChapter(db:LearnerDatabase,state:State,grade:Evidence['grad
 }
 
 function answerView(q:Check,choice:number){
-  return {prompt:q.prompt,answer:q.options[choice],options:q.options,correct:q.correct,choice,
+  return {prompt:q.prompt,answer:q.options[choice],options:q.options,correct:q.correct,choice,...(q.languages&&{languages:q.languages}),
     ...(q.readings&&{readings:q.readings}),...(q.evidence&&{evidence:q.evidence})};
 }
 
@@ -123,7 +126,7 @@ function view(state:State){
     title:passage?.title,passage:passage&&passageView(passage),
     chapters:phase==='done'?[]:(state.history??[]).map(h=>h.review??null),
     totalQuestions:passage?.questions.length,
-    check:check&&{prompt:check.prompt,options:check.options,
+    check:check&&{prompt:check.prompt,options:check.options,...('languages' in check&&{languages:check.languages}),
       readings:phase==='questions'&&passage!.level<=2?check.readings??[check.prompt,...check.options].map(line=>
         dictionaryTokens({chapters:[{title:passage!.title,paragraphs:passage!.paragraphs??[]}]},line)
           .map(({text,pinyin})=>({text,pinyin}))):undefined},
