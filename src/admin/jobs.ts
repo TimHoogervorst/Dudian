@@ -1,18 +1,19 @@
 import {untranslated} from '../paragraph-translation.ts';
 import type { Pool,PoolClient } from 'pg';
-import {randomUUID,randomInt} from 'node:crypto';
+import {randomUUID,randomInt,createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {catalogReadiness} from '../catalog-readiness.ts';
 import {storySubjects} from '../practice-subjects.ts';
 import { catalog } from '../catalog.ts';
 import { generateReading,type CandidateWriter } from '../story-generation.ts';
 import { generateText } from '../provider.ts';
-import { HttpError,type ReadingStore } from '../store.ts';
+import { HttpError,type ReadingStore,type Story } from '../store.ts';
 import { transaction } from '../postgres/database.ts';
 import { difficulties,readingSize,validLength,type StoryPlan } from '../story-plan.ts';
 import { focusBudget,lengthBudget } from '../story-difficulty.ts';
 import { articleDocuments,readingOptions } from '../reading-types.ts';
-import { queueArtwork } from '../cover-art.ts';
+import {artworkPairRenderer,imageType} from '../cover-art.ts';
+import {regeneratePractice,regenerateQuestions} from './stories.ts';
 import {planChapters,focusExamples} from '../catalog-chapters.ts';
 import { storyVocabulary } from '../story-levels.ts';
 import {assignStoryLevel} from '../catalog-metadata.ts';
@@ -28,7 +29,7 @@ export function catalogPlan(input:any):StoryPlan {
   if(!Number.isInteger(band)||band<1||band>6 || !difficulties.includes(difficulty) ||
       !validLength(chapterCount)||!['book','article','dialogue'].includes(type))
     throw new HttpError(400,'Choose a curriculum character, compatible HSK band, difficulty, reading type and 1–6 chapters.');
-  if(!Array.isArray(targets)||!targets.length||targets.length>focusBudget(difficulty as StoryPlan['difficulty'],chapterCount)||
+  if(!Array.isArray(targets)||(!targets.length && (!vocabulary || input.focusCount!==0))||targets.length>focusBudget(difficulty as StoryPlan['difficulty'],chapterCount)||
     new Set(targets).size!==targets.length||targets.some(c=>typeof c!=='string'||(catalog.characterLevel(c)??Infinity)>band))
     throw new HttpError(400,'Choose distinct curriculum characters within the audience and focus budget.');
   if(vocabulary && targets.some((c:string)=>!vocabulary.focusPool.includes(c)))
@@ -39,24 +40,26 @@ export function catalogPlan(input:any):StoryPlan {
   const level=storyLevel??band-1;
   const format=type==='article'?{type:'article' as const,documents:articleDocuments(level,chapterCount)}:
     type==='dialogue'?{type:'dialogue' as const,people:vocabulary?readingOptions(level).people:2}:{type:'book' as const,stage:readingOptions(level).stage};
+  const cap=input.focusCount??focusBudget(difficulty,chapterCount);
+  if(!Number.isInteger(cap)||cap<0||cap>focusBudget(difficulty,chapterCount))throw new HttpError(400,'Choose a valid focus count.');
   if(vocabulary && targets.some((c:string)=>!focusExamples(storyLevel)[c]))throw new HttpError(400,'Choose a focus character with an eligible example word.');
   const chapterPlan=vocabulary?planChapters(storyLevel,targets,chapterCount,format.type==='dialogue'?format.people:type==='book'&&storyLevel>0?2:0):undefined;
   const planned=chapterPlan?.focus.flat()??targets;
-  if(planned.length>focusBudget(difficulty,chapterCount))throw new HttpError(400,'Companion characters exceed the focus budget. Remove or replace a focus card.');
+  if(planned.length>cap)throw new HttpError(400,'Companion characters exceed the focus budget. Remove or replace a focus card.');
   return {chapterPlan,...readingSize(difficulty,chapterCount),storyLevel,catalogTargets:planned,hskLimit:band,format,subject,
     ceiling:vocabulary?planned.length:lengthBudget(({easy:2,medium:3,hard:5})[difficulty as 'easy'|'medium'|'hard'],chapterCount),
     background:[...catalogBackground],newCharacters:planned,newWords:planned,reviewWords:[],
     characters:{available,extra:vocabulary?.extra,passed:level===6?6:band-1,beginner:storyLevel===0,familiar:''}};
 }
 
-export async function enqueue(pool:Pool|PoolClient,input:any,startup=false){
+export async function enqueue(pool:Pool|PoolClient,input:any,startup=false,batchId?:string){
   const plan=catalogPlan(input);
   if(typeof input.id!=='string'||!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(input.id))
     throw new HttpError(400,'A generation request ID is required.');
   const {character,band,difficulty,type,chapterCount}=input;
-  const request=JSON.stringify({...(startup?{startup:true}:{}),...(plan.chapterPlan?{plannedCharacters:plan.catalogTargets}:{}),...(input.characters?{characters:input.characters}:{character}),...(plan.storyLevel===undefined?{band}:{storyLevel:plan.storyLevel}),difficulty,type,chapterCount,...(input.subject?{subject:input.subject}:{})});
-  const result=await pool.query(`INSERT INTO catalog_jobs(id,request,checkpoint) VALUES($1,$2,$3)
-    ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request WHERE (catalog_jobs.request-'plannedCharacters')=(excluded.request-'plannedCharacters') RETURNING id`,[input.id,request,plan.chapterPlan?JSON.stringify({plan}):null]);
+  const request=JSON.stringify({...(input.focusCount===undefined?{}:{focusCount:input.focusCount}),...(startup?{startup:true}:{}),...(plan.chapterPlan?{plannedCharacters:plan.catalogTargets}:{}),...(input.characters?{characters:input.characters}:{character}),...(plan.storyLevel===undefined?{band}:{storyLevel:plan.storyLevel}),difficulty,type,chapterCount,...(input.subject?{subject:input.subject}:{})});
+  const result=await pool.query(`INSERT INTO catalog_jobs(id,request,checkpoint,batch_id) VALUES($1,$2,$3,$4)
+    ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request WHERE (catalog_jobs.request-'plannedCharacters')=(excluded.request-'plannedCharacters') RETURNING id`,[input.id,request,plan.chapterPlan?JSON.stringify({plan}):null,batchId??null]);
   if(!result.rowCount)throw new HttpError(409,'This request ID belongs to another story.');
   return {id:input.id};
 }
@@ -81,7 +84,7 @@ export function startupBook(storyLevel:number){
 export async function startupStatus(db:Pool|PoolClient){
   const status=await catalogReadiness(db);
   const jobs=await db.query(`SELECT DISTINCT ON (request->'storyLevel') id,request->'storyLevel' AS level,stage
-    FROM catalog_jobs WHERE stage NOT IN ('published','deleted')
+    FROM catalog_jobs WHERE story_id IS NULL AND request ? 'storyLevel' AND stage NOT IN ('published','completed','deleted')
       AND (stage<>'failed' OR request->'startup'='true'::jsonb)
     ORDER BY request->'storyLevel',stage='failed',created_at DESC,id`);
   const pending=jobs.rows.filter(j=>status.missing.includes(j.level));
@@ -96,13 +99,45 @@ export async function fillCatalog(pool:Pool){
     for(const level of missing){
       const job=pending.find(j=>j.level===level);
       if(!job)await enqueue(db,startupBook(level),true);
-      else if(job.stage==='failed')await db.query("UPDATE catalog_jobs SET stage='queued',error=NULL WHERE id=$1",[job.id]);
+      else if(job.stage==='failed')await db.query("UPDATE catalog_jobs SET stage='queued',detail=NULL,error=NULL WHERE id=$1",[job.id]);
     }
     return startupStatus(db);
   });
 }
 
-type ClaimedJob={id:string,request:unknown,checkpoint:{plan?:StoryPlan,candidate?:unknown}|null};
+type ChapterQuestions={source:string,cards:NonNullable<Story['chapters'][number]['questions']>};
+type ClaimedJob={id:string,story_id:string|null,request:{action?:string},checkpoint:{plan?:StoryPlan,candidate?:unknown,questions?:ChapterQuestions[]}|null};
+
+async function regenerateArtwork(pool:Pool,store:ReadingStore,jobId:string,storyId:string,standalone:boolean){
+  let light:Buffer|null=(await pool.query('SELECT pending_light FROM catalog_jobs WHERE id=$1',[jobId])).rows[0].pending_light;
+  await pool.query("UPDATE catalog_jobs SET stage=$2,detail=NULL WHERE id=$1 AND stage<>'deleted'",[jobId,light?'dark artwork':'light artwork']);
+  const render=await artworkPairRenderer(store,storyId);
+  const claimed=await pool.query(`INSERT INTO story_art (id,status,light_job) SELECT id,'drawing',$2 FROM stories WHERE id=$1
+    ON CONFLICT(id) DO UPDATE SET light_job=$2,error=NULL,dark_job=NULL,dark_error=NULL
+    WHERE story_art.light_job IS NULL OR story_art.light_job=$2 OR story_art.status='failed'
+      OR EXISTS (SELECT 1 FROM catalog_jobs owner WHERE owner.id=story_art.light_job AND owner.stage='failed') RETURNING id`,[storyId,jobId]);
+  if(!claimed.rowCount)throw Error('Another cover request is in progress or the story was deleted.');
+  try{
+    if(!light){
+      light=await render.light();
+      imageType(light);
+      await pool.query("UPDATE catalog_jobs SET pending_light=$2,stage='dark artwork' WHERE id=$1 AND stage<>'deleted'",[jobId,light]);
+    }
+    const dark=await render.dark(light);
+    imageType(dark);
+    await transaction(pool,async db=>{
+      await db.query("UPDATE stories SET content=jsonb_set(content,'{cover}',$2) WHERE id=$1 AND NOT (content ? 'cover')",[storyId,JSON.stringify(render.cover)]);
+      const saved=await db.query("UPDATE story_art SET image=$2,dark_image=$3,status='ready',light_job=NULL WHERE id=$1 AND light_job=$4",
+        [storyId,light,dark,jobId]);
+      if(!saved.rowCount)throw Error('The artwork changed during generation.');
+      await db.query("UPDATE catalog_jobs SET stage=$2,detail=NULL,pending_light=NULL WHERE id=$1",[jobId,standalone?'completed':'published']);
+    });
+  }catch(error){
+    await pool.query("UPDATE story_art SET light_job=NULL,status=CASE WHEN image IS NULL THEN 'failed' ELSE status END,error=$3 WHERE id=$1 AND light_job=$2",
+      [storyId,jobId,(error as Error).message]);
+    throw error;
+  }
+}
 
 export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter=generateText){
   let closed=false;
@@ -110,26 +145,41 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
   async function runJob(job:ClaimedJob){
     let progress=Promise.resolve();
     try{
+      if(job.story_id){
+        if(job.request.action==='regenerate-questions')await regenerateQuestions(pool,job.story_id,write,job.id);
+        else if(job.request.action==='regenerate-practice')await regeneratePractice(pool,job.story_id,job.id);
+        else await regenerateArtwork(pool,store,job.id,job.story_id,Boolean(job.request.action));
+        return;
+      }
       const plan:StoryPlan=job.checkpoint?.plan??catalogPlan(job.request);
       if(plan.chapterPlan && !job.checkpoint)await pool.query('UPDATE catalog_jobs SET checkpoint=$1 WHERE id=$2',[JSON.stringify({plan}),job.id]);
-      const story=await generateReading(plan,write,undefined,stage=>{
-        progress=progress.then(async()=>{await pool.query('UPDATE catalog_jobs SET stage=$1 WHERE id=$2',[stage,job.id]);});
+      const questions=job.checkpoint?.questions??[];
+      const story=await generateReading(plan,write,undefined,(stage,detail)=>{
+        progress=progress.then(async()=>{await pool.query('UPDATE catalog_jobs SET stage=$1,detail=$3 WHERE id=$2',[stage,job.id,detail??null]);});
         void progress.catch(()=>{});
-      },undefined,plan.chapterPlan?{candidate:job.checkpoint?.candidate,save:async(candidate,fallbacks)=>{
-        await pool.query('UPDATE catalog_jobs SET checkpoint=$1,fallbacks=$2 WHERE id=$3',[JSON.stringify({plan,candidate}),JSON.stringify(fallbacks),job.id]);
+      },undefined,plan.chapterPlan?{candidate:job.checkpoint?.candidate,chapterQuestions:async(index,chapter,generate)=>{
+        const source=createHash('sha256').update(JSON.stringify(chapter)).digest('hex');
+        if(questions[index]?.source!==source){
+          questions[index]={source,cards:await generate()};
+          await pool.query("UPDATE catalog_jobs SET checkpoint=jsonb_set(checkpoint,'{questions}',$2) WHERE id=$1",[job.id,JSON.stringify(questions)]);
+        }
+        return [...questions[index].cards];
+      },save:async(candidate,fallbacks)=>{
+        await pool.query('UPDATE catalog_jobs SET checkpoint=$1,fallbacks=$2 WHERE id=$3',[JSON.stringify({plan,candidate,questions}),JSON.stringify(fallbacks),job.id]);
       }}:undefined);
       if(story.chapters.some(chapter=>untranslated(chapter).length))throw Error("Every paragraph needs an English translation before publication.");
       await progress;
       assignStoryLevel(story);
+      const artwork=(await pool.query('SELECT enabled FROM art_settings WHERE id=1')).rows[0]?.enabled;
       await transaction(pool,async db=>{
         await db.query('INSERT INTO stories VALUES($1,$2,$3,$4)',[story.id,story.title,JSON.stringify(story),Date.now()]);
-        await db.query("UPDATE catalog_jobs SET stage='published',checkpoint=NULL,story_id=$1 WHERE id=$2",[story.id,job.id]);
+        await db.query("UPDATE catalog_jobs SET stage='published',detail=NULL,checkpoint=NULL,story_id=$1 WHERE id=$2",[story.id,job.id]);
+        if(artwork)await db.query("UPDATE catalog_jobs SET stage='light artwork' WHERE id=$1",[job.id]);
       });
-      if((await pool.query('SELECT enabled FROM art_settings WHERE id=1')).rows[0]?.enabled)
-        await queueArtwork(store,story.id);
+      if(artwork)await regenerateArtwork(pool,store,job.id,story.id,false);
     }catch(error){
       await progress.catch(()=>{});
-      await pool.query("UPDATE catalog_jobs SET stage='failed',error=$1 WHERE id=$2 AND stage<>'published'",[(error as Error).message,job.id]);
+      await pool.query("UPDATE catalog_jobs SET stage='failed',error=$1 WHERE id=$2 AND stage NOT IN ('published','deleted','completed')",[(error as Error).message,job.id]);
     }
   }
   async function drain(){
@@ -139,14 +189,18 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
     try {
       locked=(await client.query('SELECT pg_try_advisory_lock(128014,4) AS locked')).rows[0].locked;
       if(!locked)return;
-      await client.query("UPDATE catalog_jobs SET stage='failed',error='Generation was interrupted. Generate again to retry.' WHERE stage NOT IN ('queued','published','failed','deleted')");
+      await client.query("UPDATE catalog_jobs SET stage='failed',error='Generation was interrupted. Generate again to retry.' WHERE stage NOT IN ('queued','published','failed','deleted','completed')");
       while(!closed){
         const jobs=await client.query<ClaimedJob>(`WITH next_jobs AS MATERIALIZED (
-          SELECT id FROM catalog_jobs WHERE stage='queued' ORDER BY created_at,id
+          SELECT j.id FROM catalog_jobs j WHERE j.stage='queued' AND (
+            j.story_id IS NULL OR NOT EXISTS (SELECT 1 FROM catalog_jobs other WHERE other.story_id=j.story_id AND
+              (other.stage NOT IN ('queued','published','completed','failed','deleted') OR
+               (other.stage='queued' AND (other.created_at,other.id)<(j.created_at,j.id)))))
+          ORDER BY j.created_at,j.id
           LIMIT (SELECT greatest(0,concurrency-$1::int) FROM catalog_generation_settings WHERE id=1)
-        ) UPDATE catalog_jobs SET stage='writing' FROM next_jobs
+        ) UPDATE catalog_jobs SET stage=CASE WHEN request ? 'action' OR story_id IS NOT NULL THEN 'starting' ELSE 'writing' END,detail=NULL FROM next_jobs
           WHERE catalog_jobs.id=next_jobs.id AND stage='queued'
-          RETURNING catalog_jobs.id,request,checkpoint`,[running.size]);
+          RETURNING catalog_jobs.id,request,checkpoint,story_id`,[running.size]);
         for(const job of jobs.rows){
           const task=runJob(job).catch(console.error).finally(()=>running.delete(task));
           running.add(task);

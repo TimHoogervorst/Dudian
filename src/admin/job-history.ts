@@ -1,0 +1,79 @@
+import {randomInt,randomUUID} from 'node:crypto';
+import type {Pool} from 'pg';
+import {transaction} from '../postgres/database.ts';
+import {HttpError} from '../store.ts';
+import {focusExamples,planChapters} from '../catalog-chapters.ts';
+import {storyVocabulary} from '../story-levels.ts';
+import {insights} from './insights.ts';
+import {enqueue} from './jobs.ts';
+import {difficulties,validLength} from '../story-plan.ts';
+import {focusBudget} from '../story-difficulty.ts';
+
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+export async function enqueueBatch(pool:Pool,input:any){
+  const {id,start,end,focusCount,difficulty,chapterCount,type}=input??{};
+  if(!uuid.test(id)||typeof start!=='number'||typeof end!=='number'||!storyVocabulary(start)||!storyVocabulary(end)||start>=end||
+    !difficulties.includes(difficulty)||!validLength(chapterCount)||!['book','dialogue','article'].includes(type)||
+    !Number.isInteger(focusCount)||focusCount<0||focusCount>focusBudget(difficulty,chapterCount))
+    throw new HttpError(400,'Choose a valid level range, reading type, length, difficulty and focus count.');
+  const data=await insights(pool);
+  return transaction(pool,async db=>{
+    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[id]);
+    const existing=(await db.query('SELECT request FROM catalog_jobs WHERE batch_id=$1 ORDER BY (request->>\'storyLevel\')::numeric',[id])).rows;
+    if(existing.length){
+      const first=existing[0].request;
+      if(first.storyLevel!==start||existing.at(-1)!.request.storyLevel!==end||first.focusCount!==focusCount||
+        first.difficulty!==difficulty||first.chapterCount!==chapterCount||first.type!==type)throw new HttpError(409,'This request ID belongs to another batch.');
+      return {id};
+    }
+    const coverage=new Map(data.characters.map(c=>[c.text,c.stories]));
+    const used=new Set<string>(),missing:number[]=[];
+    for(let tenth=Math.round(start*10);tenth<=Math.round(end*10);tenth++){
+      const storyLevel=tenth/10,band=storyVocabulary(storyLevel)!.band;
+      const subjects=data.subjects.filter(s=>s.level<=band);
+      const unused=subjects.filter(s=>!used.has(s.zh));
+      const options=unused.length?unused:subjects;
+      const subject=options[randomInt(options.length)].zh;
+      used.add(subject);
+      const demand=new Map(data.suggestions.filter(s=>s.band===band&&s.difficulty===difficulty).map(s=>[s.character,s.total]));
+      const candidates=Object.keys(focusExamples(storyLevel)).map(text=>{
+        const weight=(1+(demand.get(text)??0))/(1+(coverage.get(text)??0));
+        return {text,priority:-Math.log(1-Math.random())/weight};
+      }).sort((a,b)=>a.priority-b.priority);
+      const characters:string[]=[];
+      for(const {text} of candidates){
+        if(!focusCount)break;
+        const size=planChapters(storyLevel,[...characters,text],chapterCount,0).focus.flat().length;
+        if(size<=focusCount)characters.push(text);
+        if(size===focusCount)break;
+      }
+      if(focusCount&&!characters.length){missing.push(storyLevel);continue;}
+      await enqueue(db,{id:randomUUID(),storyLevel,type,difficulty,chapterCount,focusCount,subject,characters},false,id);
+    }
+    if(missing.length)throw new HttpError(400,'No focus fits at '+missing.map(l=>l.toFixed(1)).join(', ')+'. Adjust the count or range.');
+    return {id};
+  });
+}
+
+export async function enqueueAction(pool:Pool,storyId:string,action:string,id:string=randomUUID()){
+  if(!uuid.test(id))throw new HttpError(400,'Invalid job ID.');
+  const result=await pool.query(`INSERT INTO catalog_jobs (id,story_id,request)
+    SELECT $1,id,jsonb_build_object('action',$2::text,'title',title) FROM stories WHERE id=$3
+    ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request
+    WHERE catalog_jobs.story_id=excluded.story_id AND catalog_jobs.request=excluded.request RETURNING id`,[id,action,storyId]);
+  if(!result.rowCount)throw new HttpError(409,'Story unavailable or request ID already used.');
+  return {id};
+}
+
+export async function jobHistory(pool:Pool,page:number,group?:string){
+  if(!Number.isSafeInteger(page)||page<1||page>1000000||group&&!uuid.test(group))throw new HttpError(400,'Invalid history page or job ID.');
+  return (await pool.query(`WITH groups AS (
+    SELECT coalesce(batch_id,id) AS key,max(created_at) AS newest FROM catalog_jobs
+    WHERE ($1::uuid IS NULL OR coalesce(batch_id,id)=$1 OR id=$1)
+    GROUP BY coalesce(batch_id,id) ORDER BY newest DESC,key DESC LIMIT 21 OFFSET $2), visible AS (SELECT * FROM groups ORDER BY newest DESC,key DESC LIMIT 20)
+    SELECT j.id,j.batch_id,j.request,j.stage,j.detail,j.timeline,j.error,j.created_at,j.story_id,s.title,j.fallbacks,
+      s.content->'preview'->'characters' AS focus,(SELECT count(*)>20 FROM groups) AS has_more
+    FROM visible g JOIN catalog_jobs j ON coalesce(j.batch_id,j.id)=g.key
+    LEFT JOIN stories s ON s.id=j.story_id ORDER BY g.newest DESC,g.key DESC,(j.request->>'storyLevel')::numeric,j.id`,[group??null,(page-1)*20])).rows;
+}

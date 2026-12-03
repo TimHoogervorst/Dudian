@@ -13,8 +13,9 @@ import {provider} from './provider.ts';
 import {backupStatus,saveBackupSettings,requestBackup} from './backups.ts';
 import {fork} from 'node:child_process';
 import {catalogArt as art} from './art.ts';
-import {deleteCatalogStory,regeneratePractice,regenerateQuestions,fillTranslations} from './stories.ts';
+import {deleteCatalogStory,fillTranslations} from './stories.ts';
 import {insights,listCatalogStories} from './insights.ts';
+import {enqueueBatch,enqueueAction,jobHistory} from './job-history.ts';
 import {catalogWorker,enqueue,fillCatalog,startupStatus} from './jobs.ts';
 import type {CandidateWriter} from '../story-generation.ts';
 
@@ -88,6 +89,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
         json(result.status,await result.json());return;
       }
       if(req.method==='POST' && url.pathname==='/api/jobs'){json(202,await enqueue(pool,await body(req)));return;}
+      if(req.method==='POST' && url.pathname==='/api/job-batches'){json(202,await enqueueBatch(pool,await body(req)));return;}
       if(url.pathname==='/api/backups' && req.method==='GET'){json(200,await backupStatus(pool));return;}
       if(url.pathname==='/api/backups' && req.method==='POST'){await saveBackupSettings(pool,await body(req));json(200,await backupStatus(pool));return;}
       if(url.pathname==='/api/backups/run' && req.method==='POST'){await requestBackup(pool);json(202,await backupStatus(pool));return;}
@@ -108,21 +110,19 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       }
       const retry=/^\/api\/jobs\/([a-f0-9-]{36})\/retry$/.exec(url.pathname);
       if(req.method==='POST' && retry){
-        const result=await pool.query("UPDATE catalog_jobs SET stage='queued',error=NULL WHERE id=$1 AND stage='failed' RETURNING id",[retry[1]]);
+        const result=await pool.query("UPDATE catalog_jobs SET stage='queued',detail=NULL,error=NULL WHERE id=$1 AND stage='failed' RETURNING id",[retry[1]]);
         if(!result.rowCount)throw new HttpError(409,'Only a failed job can be retried.');
         json(202,result.rows[0]);return;
       }
       if(req.method==='GET' && url.pathname==='/api/jobs'){
-        json(200,(await pool.query(`SELECT j.id,j.request,j.stage,j.error,j.fallbacks,(j.checkpoint ? 'candidate') AS resumable,j.story_id,s.title,s.content->'preview'->'characters' AS focus
-          FROM catalog_jobs j LEFT JOIN stories s ON s.id=j.story_id ORDER BY j.created_at DESC,j.id LIMIT 30`)).rows);return;
+        json(200,await jobHistory(pool,Number(url.searchParams.get('page')??1),url.searchParams.get('group')??undefined));return;
       }
-      const manage=/^\/api\/stories\/([^/]+)\/(delete|regenerate-practice|regenerate-questions|fill-translations)$/.exec(url.pathname);
+      const manage=/^\/api\/stories\/([^/]+)\/(delete|regenerate-practice|regenerate-questions|regenerate-artwork|fill-translations)$/.exec(url.pathname);
       if(req.method==='POST' && manage){
         const id=decodeURIComponent(manage[1]);
         if(manage[2]==='delete'){await deleteCatalogStory(pool,id);json(200,{deleted:true});}
         else if(manage[2]==='fill-translations')json(200,await fillTranslations(pool,id,write));
-        else if(manage[2]==='regenerate-questions')json(200,await regenerateQuestions(pool,id,write));
-        else json(200,await regeneratePractice(pool,id));
+        else json(202,await enqueueAction(pool,id,manage[2],(await body(req))?.id));
         return;
       }
       if(req.method==='GET' && url.pathname==='/api/story'){
@@ -135,7 +135,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
         })}))});return;
       }
       const ctx={req,res,url,json,store,body:()=>body(req)};
-      if(await provider(ctx)||await art(ctx))return;
+      if(await provider(ctx)||await art(ctx,id=>enqueueAction(pool,id,'regenerate-artwork')))return;
       throw new HttpError(404,'Unknown admin endpoint.');
     }catch(e){
       if(!res.headersSent)json(e instanceof HttpError?e.status:500,{error:e instanceof HttpError?e.message:'Unable to complete the admin request.'});

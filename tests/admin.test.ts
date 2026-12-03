@@ -8,7 +8,9 @@ import {createAdmin} from '../src/admin/server.ts';
 import {createApp} from '../src/server.ts';
 import {insights} from '../src/admin/insights.ts';
 import {initializeDatabase} from '../src/postgres/database.ts';
-import {catalogPlan} from '../src/admin/jobs.ts';
+import {catalogPlan,catalogWorker} from '../src/admin/jobs.ts';
+import {regenerateQuestions} from '../src/admin/stories.ts';
+import {enqueueBatch,enqueueAction,jobHistory} from '../src/admin/job-history.ts';
 
 test('admin deletion removes one learner, their sessions and dependent practice data',async t=>{
   const learner=await testStore(),pool=learner.db.pool,other=await testStore(pool);
@@ -126,9 +128,19 @@ test('private manual generation publishes the verified focus and preserves reade
   const manage='/api/stories/'+story.id;
   assert.equal((await post(manage+'/delete',{})).status,401);
   await store.db.prepare('INSERT INTO quiz_attempts(story_id,chapter,question,choice) VALUES($1,0,0,1)').run(story.id);
+  async function completed(response:Response){
+    assert.equal(response.status,202);
+    const {id}=await response.json();
+    for(let i=0;i<100;i++){
+      const {rows:[job]}=await pool.query('SELECT stage,error,timeline FROM catalog_jobs WHERE id=$1',[id]);
+      assert.notEqual(job.stage,'failed',job.error);
+      if(job.stage==='completed'){assert.ok(job.timeline.length>=3);return;}
+      await delay(100);
+    }
+    assert.fail('Job did not complete');
+  }
   const practice=await post(manage+'/regenerate-practice',{},token);
-  assert.equal(practice.status,200);
-  assert.deepEqual((await practice.json()).focus,['你']);
+  await completed(practice);
   const refreshed=await store.story(story.id);
   assert.deepEqual(refreshed.chapters[0].paragraphs,story.chapters[0].paragraphs);
   assert.deepEqual(refreshed.chapters[0].questions![0],story.chapters[0].questions![0]);
@@ -136,8 +148,7 @@ test('private manual generation publishes the verified focus and preserves reade
   failWriting=false;
   assert.equal((await post(manage+'/regenerate-questions',{})).status,401);
   const regenerated=await post(manage+'/regenerate-questions',{},token);
-  assert.equal(regenerated.status,200);
-  assert.deepEqual(await regenerated.json(),{questions:1});
+  await completed(regenerated);
   const preview=await fetch(base(admin)+'/api/story?id='+story.id,{headers:{Authorization:'Bearer '+token}});
   assert.deepEqual((await preview.json()).chapters[0].checks,[{prompt:'You?',choices:['You','Me','Yes'],correct:0}]);
   assert.equal((await post(manage+'/delete',{},token)).status,200);
@@ -165,11 +176,11 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   await pool.query('ALTER TABLE score_tracking DROP COLUMN fit_revision');
   await pool.query('DROP INDEX stories_level_idx');
   await pool.query("UPDATE stories SET content=content-'storyLevel' WHERE id='tea-shop'");
-  await pool.query('DROP TABLE catalog_jobs');
+  await pool.query('DROP TABLE catalog_jobs; DROP FUNCTION catalog_job_event()');
   await pool.query('ALTER TABLE score_tracking DROP COLUMN last_milestone_practice');
   await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,19);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,20);
   assert.equal((await store.story('tea-shop')).storyLevel,0.8);
   const result=await insights(pool);
   assert.equal(result.all.count,1);
@@ -237,7 +248,7 @@ test('retrying a failed catalog job resumes its saved draft and publishes once',
     if(prompt.startsWith('Write a chapter comprehension')){
       if(failQuestions)throw Error('Provider interruption');
       return JSON.stringify({questions:[{prompt:bilingual('我','Who?'),choices:[
-        bilingual('我','Me'),bilingual('你','You'),bilingual('是','Yes')],correct:0,paragraph:0,token:0,word:'我',characters:['我']}]});
+        bilingual('我','Me'),bilingual('你','You'),bilingual('是','Yes')],correct:0,paragraph:0,token:0,word:'我',characters:prompt.includes('Eligible target characters: 我')?['我']:[]}]});
     }
     drafts++;
     return JSON.stringify({title:'Hello',teaser:sentence,chapters:[chapter]});
@@ -247,9 +258,9 @@ test('retrying a failed catalog job resumes its saved draft and publishes once',
   const post=(path:string,input:unknown,token='')=>fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(input)});
   const {token}=await (await post('/api/login',{username:'operator',password:'test-password'})).json();
   const id=randomUUID();
-  async function waitFor(stage:string){
+  async function waitFor(stage:string,jobId=id){
     for(let i=0;i<100;i++){
-      const {rows}=await pool.query('SELECT stage,checkpoint,story_id FROM catalog_jobs WHERE id=$1',[id]);
+      const {rows}=await pool.query('SELECT stage,checkpoint,story_id FROM catalog_jobs WHERE id=$1',[jobId]);
       if(rows[0]?.stage===stage)return rows[0];
       await delay(100);
     }
@@ -266,4 +277,87 @@ test('retrying a failed catalog job resumes its saved draft and publishes once',
   assert.equal(published.checkpoint,null);
   assert.equal(drafts,1);
   assert.equal((await store.stories()).length,2);
+  const reinforcement=randomUUID();
+  assert.equal((await post('/api/jobs',{id:reinforcement,characters:[],focusCount:0,storyLevel:0,type:'book',difficulty:'easy',chapterCount:1},token)).status,202);
+  const plain=await waitFor('published',reinforcement);
+  assert.deepEqual((await store.story(plain.story_id)).preview?.characters,[]);
+});
+
+test('batch submissions keep exact level selections, share settings and deduplicate concurrent retries',async()=>{
+  const store=await testStore(),pool=store.db.pool;
+  const request={id:randomUUID(),start:2,end:2.5,difficulty:'medium',type:'book',chapterCount:4,focusCount:4};
+  await Promise.all([enqueueBatch(pool,request),enqueueBatch(pool,request)]);
+  const rows=await jobHistory(pool,1,request.id);
+  assert.deepEqual(rows.map(row=>row.request.storyLevel),[2,2.1,2.2,2.3,2.4,2.5]);
+  assert.equal(new Set(rows.map(row=>row.request.subject)).size,6);
+  for(const {request:r,timeline} of rows){
+    assert.deepEqual([r.type,r.chapterCount,r.difficulty],['book',4,'medium']);
+    assert.ok(r.plannedCharacters.length>0&&r.plannedCharacters.length<=4);
+    assert.deepEqual(catalogPlan(r).catalogTargets,r.plannedCharacters);
+    assert.equal(timeline[0].stage,'queued');
+  }
+  await assert.rejects(enqueueBatch(pool,{...request,end:2.4}),/another batch/);
+  const zero={...request,id:randomUUID(),focusCount:0};
+  await enqueueBatch(pool,zero);
+  for(const row of await jobHistory(pool,1,zero.id)){
+    assert.deepEqual(row.request.characters,[]);
+    assert.equal(catalogPlan(row.request).ceiling,0);
+  }
+  assert.equal((await jobHistory(pool,1)).length,12);
+});
+
+test('retrying failed artwork keeps the visible pair and reuses the saved light cover',async t=>{
+  const store=await testStore(),pool=store.db.pool;
+  const jpeg=(n:number)=>Buffer.from([255,216,255,n]);
+  await pool.query("INSERT INTO story_art(id,status,image,dark_image) VALUES('tea-shop','ready',$1,$2)",[jpeg(1),jpeg(2)]);
+  await pool.query("UPDATE art_provider SET provider='api'");
+  await pool.query("INSERT INTO artwork_credentials(id,key) VALUES(1,'test') ON CONFLICT(id) DO UPDATE SET key='test'");
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async()=>{
+    calls++;
+    if(calls===2)return new Response('unavailable',{status:503});
+    return Response.json({data:[{b64_json:jpeg(calls===1?3:4).toString('base64')}]});
+  });
+  const {id}=await enqueueAction(pool,'tea-shop','regenerate-artwork');
+  const stop=catalogWorker(pool,store);
+  try{
+    async function waitFor(stage:string){
+      for(let i=0;i<100;i++){
+        const [job]=await jobHistory(pool,1,id);
+        if(job.stage===stage)return job;
+        await delay(50);
+      }
+      assert.fail('Artwork job did not reach '+stage);
+    }
+    const pair=async()=>(await pool.query("SELECT image,dark_image FROM story_art WHERE id='tea-shop'")).rows[0];
+    const failed=await waitFor('failed');
+    assert.match(failed.error,/503/);
+    assert.deepEqual(await pair(),{image:jpeg(1),dark_image:jpeg(2)});
+    await pool.query("UPDATE catalog_jobs SET stage='queued',error=NULL WHERE id=$1",[id]);
+    const finished=await waitFor('completed');
+    assert.deepEqual(await pair(),{image:jpeg(3),dark_image:jpeg(4)});
+    assert.equal(calls,3);
+    assert.ok(finished.timeline.some((event:{stage:string})=>event.stage==='failed'));
+  }finally{await stop();}
+});
+
+test('question regeneration resumes at the failed chapter and publishes every chapter together',async()=>{
+  const store=await testStore(),pool=store.db.pool;
+  const story=await store.story('tea-shop');
+  const chapter={title:'Hello',paragraphs:[[{text:'我',entry:'我',sense:1}]]};
+  await store.saveStory({...story,id:'two-chapters',storyLevel:0,difficulty:'easy',chapters:[chapter,{...chapter,title:'Again'}]});
+  const {id}=await enqueueAction(pool,'two-chapters','regenerate-questions');
+  let calls=0;
+  const write=async()=>{
+    calls++;
+    if(calls===2)throw Error('Second chapter unavailable');
+    return JSON.stringify({questions:[{prompt:{en:'Who speaks?'},choices:[{en:'Me'},{en:'You'},{en:'Him'}],
+      correct:0,paragraph:0,token:0,word:'我',characters:[]}]});
+  };
+  await assert.rejects(regenerateQuestions(pool,'two-chapters',write,id),/Second chapter/);
+  const original=await store.story('two-chapters');
+  assert.ok(original.chapters.every(c=>!c.questions));
+  await regenerateQuestions(pool,'two-chapters',write,id);
+  assert.equal(calls,3);
+  assert.ok((await store.story('two-chapters')).chapters.every(c=>c.questions?.length===1));
 });

@@ -1,7 +1,7 @@
 import readArt from '../features/art.ts';
 import type { Context } from '../server.ts';
 import { HttpError } from '../store.ts';
-import { artSettings,setArtSettings,imageType,imageLimit,queueArtwork,generateDarkArtwork } from '../cover-art.ts';
+import { artSettings,setArtSettings,imageType,imageLimit,generateDarkArtwork,artworkPairRenderer } from '../cover-art.ts';
 import type { IncomingMessage } from 'node:http';
 import { workerOnline,coverWorkerModels } from '../subscription-art.ts';
 import { imageModels } from '../cover-art.ts';
@@ -18,7 +18,7 @@ async function upload(req:IncomingMessage) {
   imageType(bytes);
   return bytes;
 }
-export async function catalogArt({url,req,res,store,json,body}:Context) {
+export async function catalogArt({url,req,res,store,json,body}:Context,enqueueCover:(id:string)=>Promise<{id:string}>) {
   const status=/^\/api\/stories\/([^/]+)\/art\/status$/.exec(url.pathname);
   if(status && req.method==='GET'){
     const id=decodeURIComponent(status[1]);
@@ -53,7 +53,8 @@ export async function catalogArt({url,req,res,store,json,body}:Context) {
       void generateDarkArtwork(store,id).catch(e=>console.error('Dark cover:',e.message));
       json(202,{accepted:true});
     }else if(match[2]==='retry' && req.method==='POST'){
-      await queueArtwork(store,id,undefined,undefined,true);json(202,{accepted:true});
+      await artworkPairRenderer(store,id);
+      json(202,{accepted:true,...await enqueueCover(id)});
     }else return false;
   }
   return true;

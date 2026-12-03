@@ -77,7 +77,7 @@ function promptFor(plan:StoryPlan,dictionary:Lexicon) {
       'Chapter focus assignments in order: '+JSON.stringify(plan.chapterPlan.focus)+'. Each chapter must use every assigned character in chapter text. Only familiar, previously assigned or currently assigned characters are allowed. Compound examples: '+JSON.stringify(plan.chapterPlan.examples),
       'Assigned ordinary names: '+JSON.stringify(plan.chapterPlan.names)+'. Encode personal names in chapter and teaser tokens as NAME@name. Dialogue names must match the assignments in order.'
     ]:[]),
-    ...(plan.catalogTargets?['Practice the selected characters in the chapter text: '+plan.catalogTargets.join('、')+'. Reuse them naturally where the reading length allows.']:[]),
+    ...(plan.catalogTargets?.length===0?['Write a reinforcement story using familiar characters only.']:plan.catalogTargets?['Practice the selected characters in the chapter text: '+plan.catalogTargets.join('、')+'. Reuse them naturally where the reading length allows.']:[]),
     'Write exactly '+plan.chapterCount+' chapter(s).',
     ...(plan.catalogTargets?[]:['Use each teaching word at least once: '+[...plan.newWords,...(plan.compound?[plan.compound]:[])].join('、')]),
     ...(plan.chapterCount>1&&!plan.catalogTargets?['Introduce and revisit focus words according to the chapter schedule. Build each scene around its assigned words. Avoid front-loading later targets.',
@@ -297,7 +297,7 @@ function verifiedPlan(plan:StoryPlan, chapters:Chapter[]):StoryPlan {
       chapter.focus=[...present].filter(char=>plan.catalogTargets!.includes(char)||!plan.characters!.available.includes(char));
       for(const char of chapter.focus)focus.add(char);
     }
-    if(!focus.size)throw new CandidateError('Use at least one selected focus character in the chapter text.',0);
+    if(plan.catalogTargets!.length && !focus.size)throw new CandidateError('Use at least one selected focus character in the chapter text.',0);
     return {...plan,newCharacters:[...focus],newWords:[],reviewWords:[],reviewCharacters:[],compound:undefined};
   }
   const evidence=new Map<string,{sentences:Set<string>,words:Set<string>}>();
@@ -349,7 +349,7 @@ function previewFor(plan:StoryPlan,chapters:Chapter[]) {
   });
   return {characters,reviewCharacters:plan.reviewCharacters,words:plan.newWords.map(wordPreview),compound:plan.compound?wordPreview(plan.compound):undefined,review:plan.reviewWords.map(wordPreview)};
 }
-export type GenerationStage = 'planning'|'writing'|'checking'|'revising'|'questions'|'saving';
+export type GenerationStage = 'planning'|'writing'|'checking'|'revising'|'questions'|'word practice'|'saving';
 export async function generateStory(store:ReadingStore,plan:StoryPlan,write:CandidateWriter=generateText,
   report:(stage:GenerationStage,detail?:string)=>void=()=>{}) {
   const story=await generateReading(plan,write,await planWordReviews(store,plan),report);
@@ -361,6 +361,7 @@ export async function generateStory(store:ReadingStore,plan:StoryPlan,write:Cand
 // Exam readings use the same writer and validation without creating a Library story.
 export interface DraftCheckpoint {
   candidate?:any;
+  chapterQuestions?:(index:number,chapter:Chapter,generate:()=>Promise<NonNullable<Chapter['questions']>>)=>Promise<NonNullable<Chapter['questions']>>;
   save:(candidate:any,fallbacks:{form:string;location:string}[])=>Promise<void>;
 }
 function fallbackLocations(candidate:any){
@@ -441,14 +442,18 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
         preview:{...previewFor(finalPlan,accepted.chapters),wordReview}};
       assignStoryLevel(story);
       const questionPlan={...finalPlan,storyLevel:story.storyLevel};
-      report('questions');
-      for(const section of story.chapters){
+      for(const [index,section] of story.chapters.entries()){
+        report('questions','Chapter '+(index+1)+' of '+story.chapters.length);
         const questionBackground=plan.storyLevel===undefined?[...dictionary.keys()]:plan.background;
         const allowedWords=new Set([...questionBackground,...section.paragraphs.flat().flatMap(t=>t.entry?[t.entry]:[]),
           ...section.paragraphs.flat().filter(t=>t.cast).map(t=>t.text),...section.names??[]]);
-        section.questions=await generateQuestions(section,questionPlan,[...allowedWords],write,examTargets);
+        const generate=()=>generateQuestions(section,questionPlan,[...allowedWords],write,examTargets);
+        section.questions=checkpoint?.chapterQuestions?await checkpoint.chapterQuestions(index,section,generate):await generate();
       }
-      rounds.forEach(({chapter,words},i)=>story.chapters[chapter].questions!.push(...wordReviewCards(story.chapters,chapter,words,i+1)));
+      rounds.forEach(({chapter,words},i)=>{
+        report('word practice','Chapter '+(chapter+1)+' of '+story.chapters.length);
+        story.chapters[chapter].questions!.push(...wordReviewCards(story.chapters,chapter,words,i+1));
+      });
       return story;
     } catch (error) {
       if (!(error instanceof CandidateError)) throw error;

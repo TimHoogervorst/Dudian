@@ -1,4 +1,8 @@
 const paths = {
+  check: 'm4 12 5 5L20 6',
+  activity: 'M2 12h5l3-8 4 16 3-8h5',
+  alert: 'm12 3 10 18H2Zm0 6v5m0 2v1',
+  minus: 'M5 12h14',
   person: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 7 0 0 1 16 0v2',
   logout: 'M10 4H4v16h6m4-12 4 4-4 4m-6-4h10',
   lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3',

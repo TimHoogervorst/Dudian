@@ -2,7 +2,7 @@ import {focusDeck} from './focus-deck.js';
 import {icon} from '/icons.js';
 const main=document.querySelector('main'), nav=document.querySelector('nav'), logout=document.querySelector('#logout'), notice=document.querySelector('#notice');
 const tokenKey='dudian.admin.token';
-const pages=['Overview','Users','Characters','Generate','Stories','Settings'];
+const pages=['Overview','Users','Characters','Generate','Stories','Jobs','Settings'];
 let data,revision=0,timer,cohort='active';
 function el(tag,text,cls){
   const node=document.createElement(tag);
@@ -109,7 +109,7 @@ logout.prepend(icon('logout'));
 document.addEventListener('pointerdown',event=>{if(!account.contains(event.target))account.open=false;});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&account.open){account.open=false;account.querySelector('summary').focus();}});
 document.querySelector('.skip').onclick=event=>{event.preventDefault();main.focus();};
-for(const [page,mark] of [['Overview','flag'],['Users','person'],['Characters','dictionary'],['Generate','pencil'],['Stories','book']]){
+for(const [page,mark] of [['Overview','flag'],['Users','person'],['Characters','dictionary'],['Generate','pencil'],['Stories','book'],['Jobs','flag']]){
   const tab=link(page,page.toLowerCase());tab.prepend(icon(mark));nav.append(tab);
 }
 function overview(){
@@ -233,8 +233,7 @@ async function storyList(version){
         const result=await api(path+(deleting?'/delete':'/regenerate-practice'),{});
         data=null;
         if(version===revision){
-          await render();
-          notice.textContent=deleting?'Story deleted.':result.cards+' review cards generated. Focus: '+(result.focus.join(' · ')||'none')+'.';
+          if(deleting){await render();notice.textContent='Story deleted.';}else submittedJob(result);
         }
       }finally{for(const b of actions.children)b.disabled=false;}
     }
@@ -247,12 +246,18 @@ async function storyList(version){
       notice.textContent='Generating questions for '+s.title+'…';
       try{
         const result=await api(path+'/regenerate-questions',{});
-        if(version===revision)notice.textContent=result.questions+' questions regenerated for '+s.title+'.';
+        if(version===revision)submittedJob(result);
       }finally{for(const b of actions.children)b.disabled=false;}
-    }),button('Delete',()=>change(true),'delete-story'));
+    }));
+    actions.append(button('Regenerate artwork',async()=>{const result=await api(path+'/regenerate-artwork',{});if(version===revision)submittedJob(result);}));
+    actions.append(button('Delete',()=>change(true),'delete-story'));
     row.append(thumb,details,actions);return row;
   },list,12);
 }
+function submittedJob(result,batch=false){
+  notice.replaceChildren(document.createTextNode(batch?'Stories queued. ':'Job queued. '),link(batch?'View batch':'View job','jobs/'+result.id));
+}
+
 async function generateStories(version){
   const banner=el('section',undefined,'sheet');
   banner.hidden=true;
@@ -267,6 +272,22 @@ async function generateStories(version){
   slider.min='0';slider.max='6';slider.step='0.1';slider.value='0';slider.id='story-level';
   const levelField=el('fieldset',undefined,'story-length'),levelLabel=el('label','Story level'),levelValue=el('output');
   levelLabel.htmlFor=slider.id;levelValue.htmlFor.add(slider.id);levelField.append(levelLabel,levelValue,slider);
+  const end=slider.cloneNode();end.id='story-level-end';end.value=slider.value;
+  slider.setAttribute('aria-label','Starting story level');end.setAttribute('aria-label','Ending story level');
+  const range=el('div',undefined,'level-range');
+  const rangeLabels=el('div',undefined,'range-labels'),startLabel=el('label'),endLabel=el('label');
+  startLabel.htmlFor=slider.id;endLabel.htmlFor=end.id;rangeLabels.append(startLabel,endLabel);
+  range.append(slider,end);levelField.append(rangeLabels,range);
+  range.onpointerdown=event=>{
+    if(event.target!==range)return;
+    const rect=range.getBoundingClientRect();
+    const level=Math.max(0,Math.min(6,Math.round((event.clientX-rect.left)/rect.width*60)/10));
+    const handle=Math.abs(level-Number(slider.value))<Math.abs(level-Number(end.value))?slider:end;
+    handle.value=String(level);handle.focus();handle.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  const count=input('range');count.min='0';count.step='1';
+  const countLabel=field('Focus character limit',count),countValue=el('output');countLabel.append(countValue);
+  let desiredCount;
   const profile=()=>data.storyLevels[Math.round(Number(slider.value)*10)];
   const types=storyChoices('Reading type','type',[
     ['book','Book','book'],['article','Article','newspaper'],['dialogue','Dialogue','conversation']
@@ -286,10 +307,11 @@ async function generateStories(version){
   plan.setAttribute('aria-label','Story preview');
   const jobList=el('section'),choices=el('div'),catalog=el('section'),ranks=el('details');
   ranks.append(el('summary','Browse ranked suggestions ('+data.suggestions.length+')'),choices);
-  const generate=submit('Generate story');generate.append(icon('arrow'));
-  form.append(levelField,types,difficultyGroup,length,subjectSlot,focus,overrides,ranks,generate);
+  const generate=submit('Generate story');
+  generate.addEventListener('click',event=>{if(event.detail>1)event.preventDefault();});
+  form.append(levelField,types,difficultyGroup,length,subjectSlot,countLabel,focus,overrides,ranks,generate);
   const layout=el('div',undefined,'practice-layout');layout.append(form,plan);
-  main.append(el('h2','Create a story'),layout,el('h2','Recent generation'),jobList,el('h2','Catalog coverage'),catalog);
+  main.append(el('h2','Create a story'),layout,jobList,el('h2','Catalog coverage'),catalog);
   let requestId=crypto.randomUUID(),previousBand;
   const entryByText=new Map(data.characters.map(c=>[c.text,c]));
   const difficulty=()=>form.elements.namedItem('difficulty').value;
@@ -320,7 +342,22 @@ async function generateStories(version){
     const curriculum=data.characters.filter(c=>focusPool.includes(c.text)).sort((a,b)=>
       (bandDemand.get(b.text)??0)-(bandDemand.get(a.text)??0)||a.stories-b.stories||Number(b.level===audience)-Number(a.level===audience));
     const ranked=[...new Set([...demand.keys(),...curriculum.map(c=>c.text)])];
-    const limit=data.focusBudgets[task][Number(chapters.value)-1];
+    const maximum=data.focusBudgets[task][Number(chapters.value)-1];
+    const limit=Math.min(desiredCount??maximum,maximum);
+    count.max=String(maximum);count.value=String(limit);countValue.value=limit+' of '+maximum;
+    const batch=Number(end.value)>level;
+    startLabel.textContent='From '+level.toFixed(1);endLabel.textContent='Through '+Number(end.value).toFixed(1);
+    end.setAttribute('aria-valuetext',Number(end.value).toFixed(1));
+    for(const node of [subjectSlot,focus,overrides,ranks])node.hidden=batch;
+    if(batch){
+      const size=Math.round((Number(end.value)-level)*10)+1;
+      levelValue.value=level.toFixed(1)+' – '+Number(end.value).toFixed(1);
+      generate.textContent='Generate '+size+' stories';generate.disabled=false;
+      plan.replaceChildren(el('h3','Batch preview'),el('p',levelValue.value+' · '+form.elements.namedItem('type').value+' · '+task+' · '+lengthValue.value),
+        el('p','Random subject per level. '+(limit?'Up to '+limit+' eligible focus characters per story.':'Familiar vocabulary only.')));
+      return;
+    }
+    generate.textContent='Generate story';
     const examples=profile().examples;
     function plannedCharacters(selected){
       const planned=new Set(selected);
@@ -350,7 +387,7 @@ async function generateStories(version){
     }));
     if(previousFocus)focusOptions.querySelector('[data-focus-control="'+previousFocus+'"]')?.focus({preventScroll:true});
     const selected=deck.selected(),planned=plannedCharacters(selected);
-    generate.disabled=!selected.length||planned.size>limit||selected.some(c=>!examples[c]);
+    generate.disabled=(!selected.length&&limit>0)||planned.size>limit||selected.some(c=>!examples[c]);
     const subject=form.elements.namedItem('subject').value;
     const readingType=form.elements.namedItem('type').value;
     plan.replaceChildren(el('h3','Story preview'),el('p',[readingType,difficulty(),levelValue.value,lengthValue.value,subject].filter(Boolean).join(' · '),'plan-format'));
@@ -361,7 +398,7 @@ async function generateStories(version){
       tile.append(glyph,el('small',selected.includes(text)?examples[text]:'Companion'));targets.append(tile);
     }
     if(planned.size>limit)plan.append(el('p','Companions count toward the limit. Remove or reroll a selected card.'));
-    plan.append(selected.length?targets:el('p','Select at least one focus card.'));
+    plan.append(selected.length?targets:el('p',limit?'Select a focus character.':'Familiar vocabulary only.'));
     plan.append(el('h4','Available background vocabulary'));
     const background=el('details'),available=data.characters.filter(c=>c.sublevel<=level);
     const glyphs=el('p',available.map(c=>c.text).join(' '));glyphs.lang='zh-Hans';
@@ -372,16 +409,23 @@ async function generateStories(version){
     const options=data.storyLevels.filter(p=>p.examples[s.character]);
     const nearest=options.sort((a,b)=>Math.abs(a.hskLabel-s.band)-Math.abs(b.hskLabel-s.band) ||
       Math.abs(a.level-profile().level)-Math.abs(b.level-profile().level))[0];
-    slider.value=String(nearest.level);form.elements.namedItem('difficulty').value=s.difficulty;
+    slider.value=end.value=String(nearest.level);form.elements.namedItem('difficulty').value=s.difficulty;
+    if(desiredCount===0)desiredCount=undefined;
     preview();deck.include(s.character);preview();plan.scrollIntoView({block:'nearest'});
   }
   function includeCustom(){
     const text=character.value.trim(),item=entryByText.get(text);
     if(!item||!profile().examples[text]){report(Error('Choose a focus character eligible at this story level.'));return;}
+    if(Number(count.value)===0){report(Error('Increase the focus limit to include a character.'));return;}
     deck.include(text);character.value='';notice.textContent='';preview();
   }
   character.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();includeCustom();}};
-  form.oninput=event=>{if(event.target!==character)preview();};preview();
+  form.oninput=event=>{
+    if(event.target===count)desiredCount=Number(count.value);
+    if(event.target===slider && Number(slider.value)>Number(end.value))end.value=slider.value;
+    if(event.target===end && Number(end.value)<Number(slider.value))slider.value=end.value;
+    if(event.target!==character)preview();
+  };preview();
   browse(data.suggestions,s=>{
     const row=el('div',undefined,'row');row.append(el('strong',s.character),el('span','HSK '+s.band+' · '+s.difficulty),el('small',s.review+' review · '+s.first+' first exposure'),button('Include suggestion',()=>choose(s)));return row;
   },choices,10);
@@ -429,29 +473,108 @@ async function generateStories(version){
     }),delay);
   }
   async function jobs(){
-    const [rows,status]=await Promise.all([api('jobs'),api('catalog-readiness')]);if(version!==revision)return;
+    const status=await api('catalog-readiness');if(version!==revision)return;
     showReadiness(status);
-    jobList.replaceChildren();
-    if(!rows.length)jobList.append(el('p','No catalog generation requests yet.','empty'));
-    for(const j of rows){
-      const row=el('div',undefined,'row');row.append(el('strong',j.stage),el('span','Requested '+(j.request.plannedCharacters??j.request.characters??[j.request.character]).join(' · ')));
-      if(j.story_id)row.append(link(j.title,'story/'+j.story_id),el('span','Verified '+j.focus.map(c=>c.text).join(' ')));
-      if(j.stage==='failed')row.append(button(j.resumable?'Resume':'Retry',async()=>{await api('jobs/'+j.id+'/retry',{});await jobs();}));
-      if(j.fallbacks?.length)row.append(el('small','General meanings · '+j.fallbacks.map(f=>f.form+' ('+f.location+')').join(', ')));
-      if(j.error)row.append(el('span',j.error));jobList.append(row);
-    }
-    if(rows.some(j=>j.story_id&&!data.stories.some(story=>story.id===j.story_id))){
-      data=null;await render();return;
-    }
-    clearTimeout(timer);
-    if(status.pending.some(job=>job.stage!=='failed')||rows.some(j=>!['published','failed','deleted'].includes(j.stage)))pollJobs(1500);
-    else if(jobList.dataset.waiting){data=null;await render();}
-    else pollJobs(10000);
-    jobList.dataset.waiting=rows.some(j=>!['published','failed','deleted'].includes(j.stage))?'yes':'';
+    pollJobs(status.pending.some(job=>job.stage!=='failed')?1500:10000);
   }
-  formAction(form,async()=>{await api('jobs',{id:requestId,characters:deck.selected(),storyLevel:profile().level,difficulty:difficulty(),type:form.elements.namedItem('type').value,chapterCount:Number(chapters.value),subject:form.elements.namedItem('subject').value});requestId=crypto.randomUUID();await jobs();});
+  formAction(form,async()=>{
+    const start=profile().level,through=Number(end.value),batch=start!==through;
+    const settings={id:requestId,type:form.elements.namedItem('type').value,difficulty:difficulty(),
+      chapterCount:Number(chapters.value),focusCount:Number(count.value)};
+    const result=batch?await api('job-batches',{...settings,start,end:through}):
+      await api('jobs',{...settings,storyLevel:start,characters:deck.selected(),subject:form.elements.namedItem('subject').value});
+    requestId=crypto.randomUUID();
+    if(version===revision)jobList.replaceChildren(link(batch?'View submitted batch':'View submitted job','jobs/'+result.id));
+  });
   await jobs();
 }
+async function showJobs(version,part){
+  const page=part?.startsWith('page-')?Number(part.slice(5)):1;
+  const group=part&&!part.startsWith('page-')?part:'';
+  const list=el('section',undefined,'job-history');main.append(list);
+  const open=new Set(group?[group]:[]);
+  let previous;
+  const terminal=new Set(['published','completed','failed','deleted']);
+  const names={'regenerate-questions':'Regenerate questions','regenerate-practice':'Regenerate word practice','regenerate-artwork':'Regenerate artwork'};
+  const states={
+    failed:['Failed','alert'],running:['Running','activity'],queued:['Queued','short'],
+    completed:['Completed','check'],deleted:['Deleted','minus']
+  };
+  function stateFor(stage){
+    if(stage==='published')return 'completed';
+    return Object.hasOwn(states,stage)?stage:'running';
+  }
+  function badge(state,label=states[state][0]){
+    const tag=el('span',label,'job-badge '+state);
+    tag.prepend(icon(states[state][1]));return tag;
+  }
+  function disclosure(id,title,badges,detail){
+    const details=el('details');details.open=open.has(id);
+    const summary=el('summary'),text=el('span',title,'job-title'),status=el('span',undefined,'job-states');
+    if(detail)text.append(el('small',detail));
+    status.append(...badges);summary.append(text,status);details.append(summary);
+    details.ontoggle=()=>{if(details.isConnected){if(details.open)open.add(id);else open.delete(id);}};
+    return details;
+  }
+  function job(row){
+    const r=row.request,focus=r.plannedCharacters??r.characters??(r.character?[r.character]:[]);
+    const state=stateFor(row.stage);
+    const published=!!row.story_id&&!r.action;
+    const label=[names[r.action]??'Create story',r.storyLevel!=null?'Level '+r.storyLevel.toFixed(1):'',row.title??r.title].filter(Boolean).join(' · ');
+    const step=[published&&state!=='completed'?'Story published':'',state==='running'?row.stage:'',row.detail].filter(Boolean).join(' · ');
+    const statusLabel=published&&state==='failed'?'Artwork failed':row.stage==='published'?'Published':states[state][0];
+    const details=disclosure(row.id,label,[badge(state,statusLabel)],step);
+    details.append(el('small',new Date(row.created_at).toLocaleString()));
+    if(!r.action){
+      details.append(el('p',[r.type,r.difficulty,r.chapterCount+' chapters',r.subject,r.startup?'Startup catalog':''].filter(Boolean).join(' · ')),
+        el('p',focus.length+(r.focusCount!=null?' of '+r.focusCount:'')+' focus characters'+(focus.length?' · '+focus.join(' '):'')));
+    }
+    if(row.focus && !r.action)details.append(el('p','Verified focus · '+(row.focus.map(c=>c.text).join(' ')||'Reinforcement only')));
+    if(row.story_id)details.append(link(row.title??'Open story','story/'+encodeURIComponent(row.story_id)));
+    if(row.timeline.length){
+      const steps=el('ol',undefined,'job-timeline');
+      for(const event of row.timeline){
+        const item=el('li',[event.stage,event.detail,event.error].filter(Boolean).join(' · '));
+        item.prepend(el('time',new Date(event.time).toLocaleTimeString()));steps.append(item);
+      }
+      details.append(steps);
+    }
+    if(row.error)details.append(el('p',row.error));
+    if(row.fallbacks?.length)details.append(el('p','General meanings · '+row.fallbacks.map(f=>f.form+' ('+f.location+')').join(', ')));
+    if(row.stage==='failed')details.append(button('Retry',async()=>{await api('jobs/'+row.id+'/retry',{});await refresh();}));
+    return details;
+  }
+  async function refresh(){
+    const rows=await api('jobs?page='+page+(group?'&group='+encodeURIComponent(group):''));
+    if(version!==revision)return;
+    const snapshot=JSON.stringify(rows);
+    if(previous!==snapshot){
+      previous=snapshot;const grouped=new Map();
+      for(const row of rows){const key=row.batch_id??row.id;if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(row);}
+      const items=[];
+      if(group)items.push(link('← All jobs','jobs'));
+      for(const [key,children] of grouped){
+        if(!children[0].batch_id){items.push(job(children[0]));continue;}
+        const counts=new Map();
+        for(const row of children){
+          const state=stateFor(row.stage);
+          counts.set(state,(counts.get(state)??0)+1);
+        }
+        const badges=Object.keys(states).filter(state=>counts.has(state)).map(state=>badge(state,counts.get(state)+' '+state));
+        const batch=disclosure(key,'Story batch · '+children[0].request.storyLevel.toFixed(1)+' – '+children.at(-1).request.storyLevel.toFixed(1),badges);
+        batch.append(...children.map(job));items.push(batch);
+      }
+      if(!rows.length)items.push(el('p','No generation jobs here yet.'));
+      if(!group && page>1)items.push(link('Newer jobs','jobs/page-'+(page-1)));
+      if(!group && rows[0]?.has_more)items.push(link('Older jobs','jobs/page-'+(page+1)));
+      list.replaceChildren(...items);
+    }
+    clearTimeout(timer);
+    timer=setTimeout(()=>refresh().catch(report),rows.some(j=>!terminal.has(j.stage))?1500:10000);
+  }
+  await refresh();
+}
+
 async function render(){
   const version=++revision;clearTimeout(timer);notice.textContent='';
   const signed=!!sessionStorage.getItem(tokenKey);nav.hidden=account.hidden=!signed;account.open=false;
@@ -461,13 +584,14 @@ async function render(){
   const title=pages.find(p=>p.toLowerCase()===page)??'Story';
   main.replaceChildren(el('h1',title),el('p','Loading…'));document.title=title+' · Dudian';
   try{
-    if(['overview','characters','generate'].includes(page)&&!data){const latest=await api('insights');if(version!==revision)return;data=latest;}
+    if(page==='generate'||['overview','characters'].includes(page)&&!data){const latest=await api('insights');if(version!==revision)return;data=latest;}
     if(version!==revision)return;
     const heading=el('div',undefined,'page-heading');heading.append(el('h1',title));main.replaceChildren(heading);
     if(['overview','characters','generate','stories'].includes(page))heading.append(button('Refresh data',async()=>{data=null;await render();}));
     if(page==='overview')overview();
     else if(page==='characters')characters(decodeURIComponent(part??''));
     else if(page==='generate')await generateStories(version);
+    else if(page==='jobs')await showJobs(version,part);
     else if(page==='stories')await storyList(version);
     else if(page==='users'){
       const users=await api('users');if(version!==revision)return;
@@ -508,12 +632,13 @@ async function render(){
     }else if(page==='story'){
       const s=await api('story?id='+encodeURIComponent(part));if(version!==revision)return;
       main.replaceChildren(link('← Stories','stories'),el('h1',s.title));
+      if(!s.cover)main.append(button('Regenerate artwork',async()=>submittedJob(await api('stories/'+encodeURIComponent(s.id)+'/regenerate-artwork',{}))));
       if(s.cover){
         const art='stories/'+encodeURIComponent(s.id)+'/art';
         const tools=el('details'),prompt=el('textarea');prompt.readOnly=true;prompt.value=s.cover.prompt;
         const state=await api(art+'/status');if(version!==revision)return;
         tools.append(el('summary','Cover artwork'),field('Illustration prompt',prompt),el('p',state.error??state.status),
-          upload('Import cover',art+'/image'),button('Generate or retry cover',async()=>{await api(art+'/retry',{});notice.textContent='Cover request accepted.';}));
+          upload('Import cover',art+'/image'),button('Regenerate artwork',async()=>submittedJob(await api('stories/'+encodeURIComponent(s.id)+'/regenerate-artwork',{}))));
         if(s.cover.reference!==false)tools.append(button('Download reference portrait',async()=>{
           const r=await fetch('/api/cast/baobao/portrait',{headers:{Authorization:'Bearer '+sessionStorage.getItem(tokenKey)}});
           if(!r.ok)throw Error('Portrait unavailable.');

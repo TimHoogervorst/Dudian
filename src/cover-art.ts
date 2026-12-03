@@ -1,6 +1,8 @@
 import { imageType,portrait } from './cover-image.ts';
 export { imageType,portrait,imageLimit } from './cover-image.ts';
 import { HttpError,type ReadingStore } from './store.ts';
+import {coverTemplate} from './cover-template.ts';
+import {numberSentences} from './cover-text.ts';
 import { subscriptionCover } from './subscription-art.ts';
 import { randomUUID } from 'node:crypto';
 
@@ -62,6 +64,17 @@ async function renderer(store:ReadingStore,request:typeof fetch,subscription:typ
   if(!credential)throw new HttpError(409,'Reconnect the artwork API key in Settings.');
   const key=String(credential.key);
   return (prompt:string,bytes?:Buffer)=>paidCover(key,settings.apiModel,prompt,bytes,request);
+}
+export async function artworkPairRenderer(store:ReadingStore,id:string){
+  const story=await store.story(id);
+  const tokens=numberSentences(story.chapters[0].paragraphs[0]).filter(t=>t.sentence===0);
+  const cover=story.cover??{...coverTemplate(story),tokens,teaser:tokens.map(t=>t.text).join('')};
+  const draw=await renderer(store,fetch,subscriptionCover);
+  return {
+    cover,
+    light:async()=>draw(cover.prompt,cover.reference===false?undefined:await portrait(store)),
+    dark:(light:Buffer)=>draw(nightPrompt,light)
+  };
 }
 type Render=Awaited<ReturnType<typeof renderer>>;
 
