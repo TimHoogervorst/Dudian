@@ -127,6 +127,7 @@
 .page-home .story-shelf{grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.65rem,1.5vw,1.4rem);margin:.75rem 0}
 .page-home .managed-story .shelf-art,.page-home .draft-art{display:block;width:100%;height:auto;max-height:none;aspect-ratio:1.58;object-fit:cover}
 .page-home .draft-story{display:block}
+.request-stories{display:grid;place-items:center;min-height:6rem;border:1px dashed var(--line);border-radius:1rem}
 .page-home .shelf-copy{padding:.8rem 1rem 1rem}
 .page-home .shelf-title{font-size:clamp(1.1rem,1.7vw,1.6rem)}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){

@@ -37,6 +37,7 @@ try{
       GRANT UPDATE(requested) ON backup_runtime TO dudian_admin;
       GRANT SELECT ON reader_registration TO dudian_admin;
       GRANT SELECT,INSERT,UPDATE ON catalog_jobs TO dudian_admin;
+      GRANT SELECT,UPDATE(status) ON story_requests TO dudian_admin;
       GRANT DELETE ON stories,story_art,story_levels TO dudian_admin;
       ALTER ROLE dudian_admin BYPASSRLS;
       GRANT pg_read_all_data TO dudian_backup;

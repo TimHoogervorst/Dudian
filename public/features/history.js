@@ -81,7 +81,7 @@ export function setup(ui) {
   }
   ui.route('home',async context=>{
     const {root,signal}=context;
-    const [{stories,current},progress]=await Promise.all([api('/api/history?home&focus',undefined,signal),api('/api/reading-progress',undefined,signal)]);
+    const [{stories,current},progress]=await Promise.all([api('/api/history?home&focus',undefined,signal),api('/api/reading-progress?dashboard',undefined,signal)]);
     if(signal.aborted)return;
     const featured=current??stories[0];
     const overview=el('div',null,'dashboard-overview');
@@ -108,7 +108,25 @@ export function setup(ui) {
     const shelf=el('section');
     const bar=el('header',null,'shelf-heading');
     bar.append(el('h2','More stories'),link('See all →','#/stories','text-link'));
-    const list=listing(stories.filter(story=>story.id!==featured?.id));
+    const more=stories.filter(story=>story.id!==featured?.id);
+    const list=listing(more);
+    if(more.length<3){
+      if(!more.length)list.replaceChildren();
+      const tile=el('li',null,'request-stories');
+      const button=el('button');
+      const labels={requested:'Requested',completed:'Request completed',cancelled:'Request cancelled'};
+      function show(status){
+        button.textContent=labels[status]??'Request more';
+        button.disabled=Boolean(status);
+      }
+      show(progress.requestStatus);
+      button.onclick=async()=>{
+        button.disabled=true;
+        try{show((await api('/api/story-requests',{},signal)).requestStatus);}
+        catch(error){if(!signal.aborted){show(null);ui.notice(error.message);}}
+      };
+      tile.append(button);list.append(tile);
+    }
     shelf.append(bar,list);
     const footer=el('footer',null,'home-footer');
     const links=el('nav');

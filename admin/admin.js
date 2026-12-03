@@ -2,7 +2,7 @@ import {focusDeck} from './focus-deck.js';
 import {icon} from '/icons.js';
 const main=document.querySelector('main'), nav=document.querySelector('nav'), logout=document.querySelector('#logout'), notice=document.querySelector('#notice');
 const tokenKey='dudian.admin.token';
-const pages=['Overview','Users','Characters','Generate','Stories','Jobs','Settings'];
+const pages=['Overview','Users','Characters','Generate','Stories','Jobs','Requests','Settings'];
 let data,revision=0,timer,cohort='active';
 function el(tag,text,cls){
   const node=document.createElement(tag);
@@ -109,7 +109,7 @@ logout.prepend(icon('logout'));
 document.addEventListener('pointerdown',event=>{if(!account.contains(event.target))account.open=false;});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&account.open){account.open=false;account.querySelector('summary').focus();}});
 document.querySelector('.skip').onclick=event=>{event.preventDefault();main.focus();};
-for(const [page,mark] of [['Overview','flag'],['Users','person'],['Characters','dictionary'],['Generate','pencil'],['Stories','book'],['Jobs','flag']]){
+for(const [page,mark] of [['Overview','flag'],['Users','person'],['Characters','dictionary'],['Generate','pencil'],['Stories','book'],['Jobs','flag'],['Requests','conversation']]){
   const tab=link(page,page.toLowerCase());tab.prepend(icon(mark));nav.append(tab);
 }
 function overview(){
@@ -575,6 +575,46 @@ async function showJobs(version,part){
   await refresh();
 }
 
+async function showRequests(version){
+  const list=el('section');
+  main.append(list);
+  let previous;
+  function requestRow(request){
+    const row=el('div',undefined,'row');
+    const labels={requested:'Requested',completed:'Completed',cancelled:'Cancelled'};
+    const badge=el('span',labels[request.status],'job-badge '+request.status);
+    if(request.status==='completed')badge.prepend(icon('check'));
+    row.append(el('strong','HSK '+(request.level_step/10).toFixed(1)),el('span',request.username),
+      el('small',new Date(request.created_at).toLocaleString()),badge);
+    if(request.status==='requested'){
+      const actions=el('div',undefined,'request-actions');
+      for(const [label,status] of [['Complete','completed'],['Cancel','cancelled']]){
+        actions.append(button(label,async()=>{
+          actions.inert=true;
+          try{await api('requests/'+request.id,{status});}
+          finally{actions.inert=false;if(version===revision)await render();}
+        }));
+      }
+      row.append(actions);
+    }
+    return row;
+  }
+  async function refresh(){
+    try{
+      const rows=await api('requests');
+      if(version!==revision)return;
+      const snapshot=JSON.stringify(rows);
+      if(snapshot!==previous){
+        if(rows.length)browse(rows,requestRow,list);
+        else list.replaceChildren(el('p','No story requests yet.'));
+        previous=snapshot;
+      }
+    }catch(error){if(version===revision)report(error);}
+    finally{if(version===revision)timer=setTimeout(refresh,10000);}
+  }
+  await refresh();
+}
+
 async function render(){
   const version=++revision;clearTimeout(timer);notice.textContent='';
   const signed=!!sessionStorage.getItem(tokenKey);nav.hidden=account.hidden=!signed;account.open=false;
@@ -592,6 +632,7 @@ async function render(){
     else if(page==='characters')characters(decodeURIComponent(part??''));
     else if(page==='generate')await generateStories(version);
     else if(page==='jobs')await showJobs(version,part);
+    else if(page==='requests')await showRequests(version);
     else if(page==='stories')await storyList(version);
     else if(page==='users'){
       const users=await api('users');if(version!==revision)return;

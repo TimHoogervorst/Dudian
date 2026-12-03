@@ -61,6 +61,19 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       if(req.method==='POST' && url.pathname==='/api/logout'){sessions.delete(token);json(200,{});return;}
       if(req.method==='GET' && url.pathname==='/api/stories'){json(200,await listCatalogStories(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/insights'){json(200,await insights(pool));return;}
+      if(req.method==='GET' && url.pathname==='/api/requests'){
+        json(200,(await pool.query(`SELECT r.id,a.username,r.level_step,r.status,r.created_at
+          FROM story_requests r JOIN accounts a ON a.id=r.account_id
+          ORDER BY (r.status='requested') DESC,r.created_at DESC,r.id`)).rows);return;
+      }
+      const request=/^\/api\/requests\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(url.pathname);
+      if(req.method==='POST' && request){
+        const status=(await body(req))?.status;
+        if(status!=='completed'&&status!=='cancelled')throw new HttpError(400,'Choose Complete or Cancel.');
+        const result=await pool.query("UPDATE story_requests SET status=$2 WHERE id=$1 AND status='requested'",[request[1],status]);
+        if(!result.rowCount)throw new HttpError(409,'This request is no longer pending.');
+        json(200,{});return;
+      }
       if(req.method==='GET' && url.pathname==='/api/users'){
         json(200,(await pool.query(`SELECT a.id,a.username,p.id IS NOT NULL AS pending FROM accounts a
           LEFT JOIN pending_accounts p ON a.id=p.id ORDER BY lower(a.username)`)).rows);return;

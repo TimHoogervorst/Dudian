@@ -25,7 +25,7 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   await pool.query(`DROP FUNCTION catalog_job_event() CASCADE; ALTER TABLE catalog_jobs DROP COLUMN batch_id, DROP COLUMN timeline, DROP COLUMN detail, DROP COLUMN pending_light;
     DROP VIEW pending_accounts; DROP TABLE artwork_credentials,backup_settings,backup_runtime;
     DROP FUNCTION next_backup(text[],text,timestamptz); ALTER TABLE art_settings ADD COLUMN key text;
-    DROP TABLE reader_registration,password_setup,catalog_generation_settings;
+    DROP TABLE reader_registration,password_setup,catalog_generation_settings,story_requests;
     ALTER TABLE accounts ALTER COLUMN password_hash SET NOT NULL;
     ALTER TABLE reader_preferences DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone;
     ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job;
@@ -51,8 +51,8 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   assert.equal((await post(story+'/position',{chapter:1,paragraph:0},cookies[1])).status,200);
   assert.deepEqual(await position(cookies[0]),{chapter:0,paragraph:1});
   assert.deepEqual((await pool.query('SELECT DISTINCT appearance FROM reader_preferences')).rows,[{appearance:'light'}]);
-  await pool.query('INSERT INTO dudian_schema_versions VALUES(21)');
-  await assert.rejects(initializeDatabase(pool),/21 exceeds supported version 20/);
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(22)');
+  await assert.rejects(initializeDatabase(pool),/22 exceeds supported version 21/);
 });
 
 test('all signed-out operations have independent per-IP windows and logout clears an expired cookie',async t=>{

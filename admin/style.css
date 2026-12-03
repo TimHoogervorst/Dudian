@@ -120,6 +120,9 @@ main > label { width:max-content; max-width:100% }
 .job-badge.queued {color:#724d13;background:#f8edcf}
 .job-badge.failed {color:#90362f;background:#f9e3dd}
 .job-badge.deleted {color:#55534d;background:#ece9e2}
+.job-badge.requested {color:#55534d;background:#ece9e2}
+.job-badge.cancelled {color:#79372e;background:#f9e3dd}
+.request-actions {display:flex;gap:.45rem;margin-left:auto}
 @media(max-width:640px){
   .job-history summary {grid-template-columns:auto minmax(0,1fr)}
   .job-states {grid-column:2;justify-content:start}
