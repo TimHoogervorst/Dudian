@@ -10,6 +10,8 @@ import {questionLanguages} from '../question-language.ts';
 import {body} from '../http-body.ts';
 import {generationWorker} from '../generation-job.ts';
 import {provider} from './provider.ts';
+import {backupStatus,saveBackupSettings,requestBackup} from './backups.ts';
+import {fork} from 'node:child_process';
 import {catalogArt as art} from './art.ts';
 import {deleteCatalogStory,regeneratePractice,regenerateQuestions,fillTranslations} from './stories.ts';
 import {insights,listCatalogStories} from './insights.ts';
@@ -59,8 +61,8 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       if(req.method==='GET' && url.pathname==='/api/stories'){json(200,await listCatalogStories(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/insights'){json(200,await insights(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/users'){
-        json(200,(await pool.query(`SELECT a.id,a.username,s.account_id IS NOT NULL AS pending FROM accounts a
-          LEFT JOIN password_setup s ON a.id=s.account_id ORDER BY lower(a.username)`)).rows);return;
+        json(200,(await pool.query(`SELECT a.id,a.username,p.id IS NOT NULL AS pending FROM accounts a
+          LEFT JOIN pending_accounts p ON a.id=p.id ORDER BY lower(a.username)`)).rows);return;
       }
       if(req.method==='POST' && url.pathname==='/api/users/delete'){
         const {id,username}=await body(req)??{};
@@ -86,6 +88,9 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
         json(result.status,await result.json());return;
       }
       if(req.method==='POST' && url.pathname==='/api/jobs'){json(202,await enqueue(pool,await body(req)));return;}
+      if(url.pathname==='/api/backups' && req.method==='GET'){json(200,await backupStatus(pool));return;}
+      if(url.pathname==='/api/backups' && req.method==='POST'){await saveBackupSettings(pool,await body(req));json(200,await backupStatus(pool));return;}
+      if(url.pathname==='/api/backups/run' && req.method==='POST'){await requestBackup(pool);json(202,await backupStatus(pool));return;}
       if(url.pathname==='/api/generation-settings'){
         if(req.method==='GET'){
           json(200,(await pool.query('SELECT concurrency FROM catalog_generation_settings WHERE id=1')).rows[0]);return;
@@ -142,5 +147,18 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
 }
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
   const app=await createAdmin(database(),process.env.ADMIN_USERNAME??'',process.env.ADMIN_PASSWORD??'');
+  if(process.env.BACKUP_DIR){
+    const worker=new URL('../../scripts/reader-backup.mjs',import.meta.url);
+    let child:ReturnType<typeof fork>;
+    let retry:ReturnType<typeof setTimeout>;
+    let closing=false;
+    function start(){
+      child=fork(worker,['schedule'],{execArgv:[]});
+      child.once('error',error=>console.error('Backup scheduler:',error));
+      child.once('close',()=>{if(!closing)retry=setTimeout(start,5000);});
+    }
+    app.once('close',()=>{closing=true;clearTimeout(retry);child.kill();});
+    start();
+  }
   app.listen(Number(process.env.PORT??3001),process.env.HOST??'127.0.0.1');
 }

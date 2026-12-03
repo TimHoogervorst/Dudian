@@ -52,6 +52,8 @@ For hosted use, set `READER_ORIGIN` to the public HTTPS origin and point the HTT
 
 To stop the app, run `docker compose down`. PostgreSQL keeps stories and progress in the `postgres-data` volume. Only Admin mounts the `reader-data` provider volume. The reader web container has no database credential. Compose provisions restricted database logins for the API and admin after applying migrations.
 
+Compose stores scheduled backups in the `backup-data` volume by default. Open **Admin Center → Settings → Backups** to manage them. To use another disk, set `BACKUP_DIR`. See [backup setup and recovery](docs/backups.md).
+
 ## Development
 
 The web entry point is `src/web.ts` (`npm start`). It proxies to `BACKEND_URL`. The Fastify API runs with `npm run serve`, and `src/admin/server.ts` serves the private admin center. Use Compose for the full stack. For native startup, run `npm run db:migrate` with the owner connection and paths for `READER_CREDENTIAL_PATH`, `ADMIN_CREDENTIAL_PATH`, and `ADMIN_SERVICE_SECRET_FILE`. Start each database service with its own provisioned login and `READER_PASSWORD_FILE` pointing to its password. Both services read the shared service token from `ADMIN_SERVICE_SECRET_FILE`; admin calls the API at `BACKEND_URL`. The API defaults to port 3002 and uses `READER_ORIGIN` for setup links, browser origin checks, and secure cookies.

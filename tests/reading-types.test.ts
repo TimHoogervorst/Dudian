@@ -70,6 +70,7 @@ test('chat, recipe and baby book content survives generation, questions and stor
     assert.deepEqual(saved.chapters[0].sections,chapter.sections);
     assert.equal(saved.chapters[0].questions?.length,3);
     assert.equal(saved.cover?.reference,false);
-    assert.match(saved.cover!.prompt,format.type==='article'?/photograph/:format.type==='dialogue'?/colored-pencil/:/gouache/);
+    assert.match(saved.cover!.prompt,/Chinese brush ink and colored pencil on textured midnight-indigo paper/);
+    assert.match(saved.cover!.prompt,format.type==='article'?/first document/:format.type==='dialogue'?/learner’s point of view/:/one clear action/);
   }
 });

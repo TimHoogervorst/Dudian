@@ -4,3 +4,5 @@ runtime
 node_modules
 .env
 .scratch
+**/dudian-*.dump
+**/.dudian-backup.partial

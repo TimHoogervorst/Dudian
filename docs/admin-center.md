@@ -24,6 +24,7 @@ Use the reader’s logo, masthead, icons, typography, and paper-and-red color pa
 | Characters | Browse and search using the reader dictionary’s interaction pattern. Open a character to see its average recorded reading strength across all learners and the number with a score out of the total. An unscored learner contributes to the total population only. If nobody has a score, show “No recorded scores.” |
 | Stories | Browse published readings, inspect chapter questions and their answer keys, regenerate questions or word practice for a whole story, or delete a story from the shared catalog. |
 | Generate | Inspect verified character focus coverage by HSK band and Easy, Medium, or Hard difficulty. Show which characters have multiple practice stories, which have none, and where active learners still need a suitable unfinished story. Open manual generation from a ranked suggestion or choose a custom focus. |
+| Jobs | Browse generation history newest first, page through older entries and expand a batch or job to inspect its progress. |
 
 Use existing learner records to calculate aggregate insights. The user directory needs no duplicate learning profile. Label each metric with its population so an all-learner character average and a 30-day recommendation count can be interpreted together.
 
@@ -48,6 +49,24 @@ Fill slots from ranked suggestions for the selected audience and difficulty firs
 4. Publish automatically after successful validation. Show requested and verified focus in the result. Failed jobs retain their draft for repair and resume.
 5. Use published chapter evidence for subsequent coverage rankings. See [chapter verification](catalog-chapter-verification.md).
 
+## Story batches and generation jobs
+
+When both level handles coincide, keep the single-story subject and editable focus cards. With different endpoints, request one story per tenth including both endpoints. Share reading type, difficulty and length across the batch. Draw a subject eligible for each level and avoid repeats where possible. Draw focus characters from each level’s eligible pool, giving more weight to learner need and low catalog coverage.
+
+The focus slider sets an upper bound including required companion characters. Its maximum follows the existing difficulty and length budget. Aim to fill the chosen count. Zero requests reinforcement using familiar vocabulary with no planned introductions.
+
+If fewer characters fit at a level, show the actual and requested counts in its job details, for example **3 of 4 focus characters**. If a positive request cannot fit even one at any selected level, identify each affected level before queuing any jobs.
+
+Label the batch action with its story count. One click queues the stories with their subjects and focus selections already saved. Run them under the existing concurrency setting. Replace Recent generation with a link to the submitted job or batch. Keep the generation actions on the story page and link each submission to Jobs.
+
+A deliberate batch submission requests a new story at every selected level, including levels with existing stories. Double-clicks and network retries of the same submission return the original batch. The startup action continues to fill missing levels.
+
+Group batch jobs by level under a summary of their outcomes. A job timeline retains completed steps, shows the current step and exposes chapter progress and errors where available. Retry continues the same job from its latest saved checkpoint with its original selections and failed attempt visible. A new regeneration request creates a fresh job. Include startup catalog jobs and historical entries using the status each recorded.
+
+Publication makes the story readable while artwork finishes. If artwork fails, show **Story published · artwork failed** with a story link and a retry action. **Regenerate Artwork** generates light artwork and then its dark companion. Keep the current pair visible until both replacements are ready, and reuse successful light artwork when retrying the dark step.
+
+When regenerating questions or word practice, keep the current material available throughout the story until the replacement for every applicable chapter is ready. Save completed chapter work so a failed attempt can resume before publishing the replacement as a whole.
+
 ## Acceptance checks
 
 - A signed-in learner can read and practice through the public service. The public service offers no route to generate a catalog story or retrieve admin insights. An admin request through the tunnel still requires admin authentication.
@@ -67,19 +86,19 @@ Fill slots from ranked suggestions for the selected audience and difficulty firs
 - A selected character counts on its first appearance. An incidental character above the familiar range also counts when it falls within the validation ceiling. The [story level spec](story-levels.md) defines the focus window, validation ceilings and published HSK labels.
 - The private admin service manages artwork and the shared AI installation. Refresh-token rotation is coordinated between services. Jobs and catalog publication are persisted in PostgreSQL.
 
-## Planned backups in Settings
+## Backups in Settings
 
 A full backup preserves learner accounts, progress, the shared catalog with its generated covers, and ordinary Admin settings such as the registration policy. Exclude AI provider connection files and the saved artwork API key from the archive itself. After restoring, the operator reconnects the provider.
 
 The default schedule runs daily at 06:00. Show the schedule's time zone and let the administrator edit it and add or remove daily run times. If Docker was offline for one or more scheduled runs, take one catch-up backup on startup and then resume the schedule. Show the last successful backup, the latest failure when applicable, and the next scheduled run.
 
-Show “Backup location required” until the operator configures a destination. Start scheduling automatically once that directory is writable. Let the administrator pause and resume the schedule. If the destination becomes unavailable, report the failed run and preserve existing archives.
+Compose provides a writable backup volume by default and starts scheduling automatically. Native installations show “Backup location required” until a destination is configured. The administrator can pause and resume the schedule. If the destination becomes unavailable, report the failed run and preserve existing archives.
 
 Provide a “Back up now” button. A successful manual run counts toward retention and leaves the next scheduled time in place. While a backup is running, show its status and prevent overlapping runs.
 
 Keep the three most recent successful backups by default. The administrator can set the count to any positive integer. After a successful backup, remove the oldest archives until the count is within the limit. A failed run preserves all previous backups. A reduced limit takes effect at the next successful backup.
 
-Compose mounts an operator-selected host directory at `/backups`. Provide a documented Docker command to restore a selected archive into a fresh database while the Admin Center is offline. See the [backup decision](adr/0013-back-up-the-reader-as-a-unit.md).
+Compose mounts an operator-selected host directory at `/backups`. The operator can restore a selected archive into a fresh database while the Admin Center is offline. See the [backup and recovery instructions](backups.md) and [backup decision](adr/0013-back-up-the-reader-as-a-unit.md).
 
 Restored learner accounts retain their passwords and progress. Invalidate all restored browser sessions and outstanding password setup links before serving requests. Learners sign in again, and the administrator can issue fresh setup links.
 

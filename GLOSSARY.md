@@ -87,6 +87,18 @@ The characters a story is designed to practice. Every learner sees the same focu
 
 The level selected for a catalog story, from 0 to 6 in tenths. It sets the range of characters the story can use as familiar reading material.
 
+**Story batch**
+
+A group of catalog stories requested together, one for each tenth of a story level from the selected start through the selected end. All stories in the batch share a reading type, difficulty and story length.
+
+**Generation job**
+
+One requested generation action for one catalog story. Each story in a batch has its own generation job. Regenerating questions, word practice or artwork for an existing story also creates a generation job.
+
+**Job step**
+
+A stage of work within a generation job, such as revising a chapter or generating its questions. A step can show progress for individual chapters or other units of work.
+
 **Character sublevel**
 
 The point on the story level scale at which a character becomes part of the familiar reading material. A story may introduce the character as a focus before that point.

@@ -8,7 +8,7 @@ export const imageModels=['gpt-image-2.5-sunburst','gpt-image-2.5-flare','gpt-im
 
 export async function artSettings(store:ReadingStore) {
 
-  const row=(await store.db.prepare("SELECT enabled,key<>'' AS configured FROM art_settings WHERE id=1").get())!;
+  const row=(await store.db.prepare("SELECT enabled,EXISTS(SELECT FROM artwork_credentials WHERE id=1) AS configured FROM art_settings WHERE id=1").get())!;
   const provider=String((await store.db.prepare('SELECT provider FROM art_provider WHERE id=1').get())!.provider);
   const models=(await store.db.prepare('SELECT "apiModel","codexModel" FROM cover_models WHERE id=1').get())!;
   return {enabled:!!row.enabled,configured:!!row.configured,provider,apiModel:String(models.apiModel),codexModel:String(models.codexModel)};
@@ -25,7 +25,8 @@ export async function setArtSettings(store:ReadingStore,input:any) {
   if(provider==='api' && input.enabled && !key && !current.configured)throw new HttpError(400,'Enter an image API key to enable paid API covers.');
   await store.db.prepare('UPDATE art_provider SET provider=$1 WHERE id=1').run(provider);
   await store.db.prepare('UPDATE cover_models SET "apiModel"=$1,"codexModel"=$2 WHERE id=1').run(apiModel,codexModel);
-  await store.db.prepare("UPDATE art_settings SET enabled=$1,key=coalesce($2,key) WHERE id=1").run(Number(input.enabled),key||null);
+  if(key)await store.db.prepare('INSERT INTO artwork_credentials VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET key=excluded.key').run(key);
+  await store.db.prepare("UPDATE art_settings SET enabled=$1 WHERE id=1").run(Number(input.enabled));
   return await artSettings(store);
 }
 async function paidCover(key:string,model:string,prompt:string,bytes:Buffer|undefined,request:typeof fetch){
@@ -57,7 +58,9 @@ async function renderer(store:ReadingStore,request:typeof fetch,subscription:typ
   const settings=await artSettings(store);
   if(settings.provider==='api' && !settings.enabled)throw new HttpError(409,'Enable paid API covers in Settings first.');
   if(settings.provider==='subscription')return (prompt:string,bytes?:Buffer)=>subscription(prompt,bytes,settings.codexModel);
-  const key=String((await store.db.prepare('SELECT key FROM art_settings WHERE id=1').get())!.key);
+  const credential=await store.db.prepare('SELECT key FROM artwork_credentials WHERE id=1').get();
+  if(!credential)throw new HttpError(409,'Reconnect the artwork API key in Settings.');
+  const key=String(credential.key);
   return (prompt:string,bytes?:Buffer)=>paidCover(key,settings.apiModel,prompt,bytes,request);
 }
 type Render=Awaited<ReturnType<typeof renderer>>;

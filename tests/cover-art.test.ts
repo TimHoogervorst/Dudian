@@ -38,7 +38,8 @@ test('subscription retries never invoke the paid provider, including with a save
   const draw=async(prompt:string,reference:Buffer|undefined)=>{
     assert.ok(reference);
     if(++images===1){
-      assert.equal(prompt,'Draw 包包 in the rain.');
+      assert.match(prompt,/^Draw 包包 in the rain\./);
+      assert.match(prompt,/Chinese brush ink and colored pencil on textured midnight-indigo paper/);
       light=Buffer.concat([reference,Buffer.from('day')]);
       return light;
     }
@@ -82,7 +83,7 @@ test('regenerating a cover replaces the pair even if its previous dark edit fini
   });
   await active;
   await queueArtwork(store,'rain',undefined,async(prompt,reference)=>{
-    if(prompt==='Draw 包包 in the rain.')return replacement;
+    if(prompt.startsWith('Draw 包包 in the rain.'))return replacement;
     assert.deepEqual(reference,replacement);
     return night;
   },true);
@@ -125,7 +126,7 @@ test('cover defaults, API key privacy, edits, failures, retries and manual impor
     const form=options?.body;
     assert.ok(form instanceof FormData);
     assert.equal(form.get('model'),'gpt-image-2.6-flare');
-    assert.equal(form.get('prompt'),'Draw 包包 in the rain.');
+    assert.match(String(form.get('prompt')),/^Draw 包包 in the rain\.[\s\S]*midnight-indigo paper/);
     assert.ok(form.get('image[]') instanceof Blob);
     return waiting;
   });
@@ -162,7 +163,7 @@ test('artwork for a document uses its prompt without a character portrait',async
       assert.ok(options.body.get('image[]') instanceof Blob);
     }else{
       assert.equal(url,'https://api.openai.com/v1/images/generations');
-      assert.equal(JSON.parse(String(options?.body)).prompt,'A station notice');
+      assert.match(JSON.parse(String(options?.body)).prompt,/^A station notice[\s\S]*midnight-indigo paper/);
     }
     const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV1sAAAAASUVORK5CYII=';
     return Response.json({data:[{b64_json:png}]});
@@ -183,7 +184,8 @@ test('saved baby books featuring Bāobāo use the standalone template on retry',
     called=true;
     assert.ok(reference===undefined,'expected a portrait-free job');
     assert.doesNotMatch(prompt,/supplied reference/);
-    assert.match(prompt,/gouache/);
+    assert.match(prompt,/midnight-indigo paper/);
+    assert.match(prompt,/one clear action/);
     throw Error('fixture complete');
   });
   await waitForArt(store,'baby','failed');

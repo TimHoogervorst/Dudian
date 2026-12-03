@@ -1,4 +1,4 @@
-import { coverTemplate } from './cover-template.ts';
+import { coverTemplate,withCoverStyle } from './cover-template.ts';
 import { LearnerDatabase } from './postgres/learner-database.ts';
 import {assignStoryLevel,prepareCover,vocabularyCounts} from './catalog-metadata.ts';
 import type { Difficulty } from './story-plan.ts';
@@ -43,6 +43,7 @@ export class ReadingStore {
     if(!this.db.catalogWriter && band>1 && band>bandAt(learnerStep(await hskReadingProgress(this.db))))
       throw new HttpError(403,'This story is locked at your current HSK level.');
     if(story.format && story.cover)Object.assign(story.cover,coverTemplate(story));
+    else if(story.cover)story.cover.prompt=withCoverStyle(story.cover.prompt);
     return story;
   }
   async stories() {

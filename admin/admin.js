@@ -44,6 +44,53 @@ function formAction(form,action){
   };
 }
 function submit(text){const b=el('button',text,'primary');b.type='submit';return b;}
+function backupPanel(initial,version){
+  const form=el('form'),times=el('div'),choices=el('div'),summary=el('div'),zone=input('text',initial.zone);
+  const zones=el('datalist');zones.id='backup-zones';zone.setAttribute('list',zones.id);zone.required=true;
+  for(const name of ['UTC',...(Intl.supportedValuesOf?.('timeZone')??[])]){
+    const option=el('option');option.value=name;zones.append(option);
+  }
+  const keep=input('number',initial.retention),paused=input('checkbox');
+  keep.min='1';keep.step='1';keep.required=true;paused.checked=initial.paused;
+  function addTime(value){
+    const row=el('div',undefined,'controls'),time=input('time',value);
+    time.required=true;
+    row.append(field('Daily run time',time),button('Remove',()=>row.remove()));times.append(row);
+    return time;
+  }
+  for(const value of initial.times)addTime(value);
+  choices.append(times,button('Add time',()=>addTime('').focus()));
+  form.append(choices,field('Time zone',zone),zones,field('Backups to keep',keep),
+    field('Pause scheduled backups',paused),submit('Save backup settings'));
+  const run=button('Back up now',async()=>{
+    run.disabled=true;
+    try{draw(await api('backups/run',{}));}catch(error){run.disabled=false;throw error;}
+  });
+  function draw(state){
+    const format=value=>new Date(value).toLocaleString(undefined,{timeZone:state.zone,timeZoneName:'short'});
+    const busy=state.online&&(state.running||state.requested);
+    const status=!state.configured?'Backup location required. Set BACKUP_DIR before starting Admin.':
+      !state.online?'Backup worker offline.':busy?(state.running?'Backup in progress.':'Backup queued.'):
+      !state.writable?'Backup destination unavailable.':state.paused?'Schedule paused.':'Schedule active.';
+    summary.replaceChildren(el('p',status),el('p','Last successful backup: '+(state.succeeded?format(state.succeeded):'None yet')));
+    if(state.failed)summary.append(el('p','Latest failure: '+format(state.failed)+'. '+state.error));
+    if(state.configured&&!state.paused&&state.next_at)summary.append(el('p','Next scheduled backup: '+format(state.next_at)));
+    run.disabled=!state.configured||!state.online||!state.writable||busy;
+  }
+  draw(initial);
+  main.append(el('h2','Backups'),summary,run,form);
+  formAction(form,async()=>{
+    const values=Array.from(times.querySelectorAll('input'),control=>control.value);
+    draw(await api('backups',{times:values,zone:zone.value.trim(),retention:keep.valueAsNumber,paused:paused.checked}));
+    notice.textContent='Backup settings saved.';
+  });
+  async function refresh(){
+    try{const state=await api('backups');if(version===revision)draw(state);}
+    catch(error){if(version===revision)report(error);}
+    if(version===revision)timer=setTimeout(refresh,5000);
+  }
+  timer=setTimeout(refresh,5000);
+}
 function signIn(){
   main.replaceChildren(el('h1','Admin sign-in'));
   const form=el('form',undefined,'signin'),name=input('text'),password=input('password');
@@ -490,6 +537,8 @@ async function render(){
         }
       }
     }else if(page==='settings'){
+      const backups=await api('backups');if(version!==revision)return;
+      backupPanel(backups,version);
       const generation=await api('generation-settings');if(version!==revision)return;
       const queueForm=el('form'),limit=input('number',generation.concurrency);
       limit.min='1';limit.max='12';limit.step='1';limit.required=true;

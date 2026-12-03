@@ -48,11 +48,13 @@ Render Article in the Book reader’s single column with the same type size, spa
 
 Generate one Introduction image per session. Use the same visual direction for automatic artwork and the copyable illustration prompt.
 
+Draw every cover in Chinese brush ink and colored pencil on textured midnight-indigo paper. Let expressive contours swell from a fine line into a broad stroke and lift into a broken dry-brush tip. Build light with short pencil strokes and leave the paper visible in the shadows. Follow the reading’s time of day. Give faces, hands, and objects carrying the action the warmest colors.
+
 | Type | Art direction | Example |
 | --- | --- | --- |
-| Book | Warm ink-and-gouache storybook illustrations. Use a single clear action and simple shapes for baby books, and richer scenes for chapter books. Attach Bāobāo’s reference portrait only for the children’s book stage. Baby and chapter books use the passage alone. | Bāobāo peers under the kitchen table for the missing cup. |
-| Article | Natural-light editorial photography with a clear subject. For a mixed session, illustrate the first document. | A recipe opens with a close view of scallions, noodles, and a pot on a kitchen counter. |
-| Dialogue | Candid slice-of-life illustrations in colored pencil, framed from the learner’s point of view. Show the place or object the participants are talking about. | For a family chat about dinner, the learner is in the shop looking down at the last bunch of scallions. |
+| Book | Use a single clear action and simple shapes for baby books, and richer scenes for chapter books. For children’s books, use Bāobāo’s reference portrait for his proportions and features. Choose his pose and the scene composition from the passage. | Bāobāo peers under the kitchen table for the missing cup. |
+| Article | Illustrate the first document in its everyday setting. Use natural human proportions when people carry the action. A close-up can concentrate on hands or objects. | A pair of hands pinches a dumpling closed beside a bowl of filling. |
+| Dialogue | Frame a candid scene from the learner’s viewpoint. Show expressions and gestures when a reaction matters, or the place or object at the heart of the exchange. | A family member points at the television as the others break into laughter. |
 
 ## What the learner reads
 

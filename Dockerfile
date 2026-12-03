@@ -6,7 +6,7 @@ COPY ["docs/dudian-logo.png","docs/Street Talk reading week dashboard-2.png","do
 USER node
 CMD ["node","--experimental-strip-types","src/web.ts"]
 
-FROM node:22-bookworm-slim AS backend
+FROM node:22-bookworm-slim AS app
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
@@ -16,3 +16,20 @@ RUN mkdir -p /data /reader-auth /admin-auth /service-auth && chown node:node /da
 USER node
 EXPOSE 3000 14551
 CMD ["node","--experimental-strip-types","src/backend.ts"]
+
+FROM postgres:16-bookworm AS pgtools
+
+FROM node:22-bookworm-slim AS admin
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=pgtools /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc /etc/apt/keyrings/postgresql.asc
+RUN echo 'deb [signed-by=/etc/apt/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main' > /etc/apt/sources.list.d/postgresql.list \
+    && apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=app /app ./
+RUN install -d -o node -g node -m 0700 /data /backups
+ENV DATA_DIR=/data
+USER node
+CMD ["node","--experimental-strip-types","src/admin/server.ts"]
+
+FROM app AS backend

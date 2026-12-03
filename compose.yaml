@@ -22,7 +22,7 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: dudian
-      PGDATABASE: dudian
+      PGDATABASE: ${READER_DATABASE:-dudian}
       PGPASSWORD: ${POSTGRES_PASSWORD:-dudian-local}
       ADMIN_CREDENTIAL_PATH: /admin-auth/password
       ADMIN_SERVICE_SECRET_FILE: /service-auth/token
@@ -42,7 +42,7 @@ services:
       PORT: 3002
       PGHOST: postgres
       PGUSER: dudian_reader
-      PGDATABASE: dudian
+      PGDATABASE: ${READER_DATABASE:-dudian}
       READER_PASSWORD_FILE: /reader-auth/password
       READER_ORIGIN: ${READER_ORIGIN:-http://localhost:3000}
       ADMIN_SERVICE_SECRET_FILE: /service-auth/token
@@ -61,9 +61,10 @@ services:
       BACKEND_URL: http://api:3002
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
   admin:
-    pull_policy: never
-    image: ${COMPOSE_PROJECT_NAME:-dudian}-backend
-    command: ["node", "--experimental-strip-types", "src/admin/server.ts"]
+    build:
+      context: .
+      target: admin
+    init: true
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -78,7 +79,8 @@ services:
       DATA_DIR: /data
       PGHOST: postgres
       PGUSER: dudian_admin
-      PGDATABASE: dudian
+      PGDATABASE: ${READER_DATABASE:-dudian}
+      BACKUP_DIR: /backups
       READER_PASSWORD_FILE: /admin-auth/password
       BACKEND_URL: http://api:3002
       ADMIN_SERVICE_SECRET_FILE: /service-auth/token
@@ -89,7 +91,9 @@ services:
       - service-auth:/service-auth:ro
       - reader-data:/data
       - ./.work/cover-jobs:/cover-jobs
+      - ${BACKUP_DIR:-backup-data}:/backups
 volumes:
+  backup-data: {}
   reader-data: {}
   postgres-data: {}
   reader-auth: {}

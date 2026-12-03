@@ -6,7 +6,7 @@ The administrator first selects a story level from 0.0 to 6.0 in steps of 0.1, t
 
 Show the proposed character focus and count underneath the settings before generation. Let the administrator select and reroll eligible characters. Generate with the selection on screen. In the admin character browser, selecting a whole HSK band and then a sublevel shows exactly which characters enter at that step. Keep whole HSK bands in the reader.
 
-Form the eligible pool for the selected level first. Within that pool, retain the admin picker’s preference for characters learners need and those with fewer catalog stories. Rerolls draw from the same pool. Enable Generate when at least one card is selected.
+Form the eligible pool for the selected level first. Within that pool, retain the admin picker’s preference for characters learners need and those with fewer catalog stories. Rerolls draw from the same pool. A focus count of zero requests reinforcement using familiar vocabulary. See [story batches and generation jobs](admin-center.md#story-batches-and-generation-jobs) for range selection and focus limits.
 
 ## Writing and verification
 

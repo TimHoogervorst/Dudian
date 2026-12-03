@@ -16,7 +16,7 @@ test('learner role can read catalog content and cannot change it or read provide
   const store=await testStore();
   const db=new LearnerDatabase(store.db.pool,store.db.accountId);
   assert.equal((await db.prepare('SELECT id FROM stories').get())?.id,'tea-shop');
-  for(const sql of ["UPDATE stories SET title=title","DELETE FROM stories","SELECT key FROM art_settings",
+  for(const sql of ["UPDATE stories SET title=title","DELETE FROM stories","SELECT key FROM artwork_credentials",
     "UPDATE story_levels SET level=1","INSERT INTO generation_job(stage) VALUES ('queued')"]){
     await assert.rejects(db.prepare(sql).run(),{code:'42501'});
   }
