@@ -54,6 +54,8 @@ To stop the app, run `docker compose down`. PostgreSQL keeps stories and progres
 
 Compose stores scheduled backups in the `backup-data` volume by default. Open **Admin Center → Settings → Backups** to manage them. To use another disk, set `BACKUP_DIR`. See [backup setup and recovery](docs/backups.md).
 
+See [production error monitoring](docs/monitoring.md) for optional Docker settings, alerts, and the public uptime check.
+
 ## Development
 
 The web entry point is `src/web.ts` (`npm start`). It proxies to `BACKEND_URL`. The Fastify API runs with `npm run serve`, and `src/admin/server.ts` serves the private admin center. Use Compose for the full stack. For native startup, run `npm run db:migrate` with the owner connection and paths for `READER_CREDENTIAL_PATH`, `ADMIN_CREDENTIAL_PATH`, and `ADMIN_SERVICE_SECRET_FILE`. Start each database service with its own provisioned login and `READER_PASSWORD_FILE` pointing to its password. Both services read the shared service token from `ADMIN_SERVICE_SECRET_FILE`; admin calls the API at `BACKEND_URL`. The API defaults to port 3002 and uses `READER_ORIGIN` for setup links, browser origin checks, and secure cookies.

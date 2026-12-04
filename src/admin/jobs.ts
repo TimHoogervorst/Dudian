@@ -1,3 +1,4 @@
+import {reportFailure} from '../monitoring/node.ts';
 import {untranslated} from '../paragraph-translation.ts';
 import type { Pool,PoolClient } from 'pg';
 import {randomUUID,randomInt,createHash} from 'node:crypto';
@@ -179,6 +180,7 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
       if(artwork)await regenerateArtwork(pool,store,job.id,story.id,false);
     }catch(error){
       await progress.catch(()=>{});
+      reportFailure(error,'generation','admin');
       await pool.query("UPDATE catalog_jobs SET stage='failed',error=$1 WHERE id=$2 AND stage NOT IN ('published','deleted','completed')",[(error as Error).message,job.id]);
     }
   }

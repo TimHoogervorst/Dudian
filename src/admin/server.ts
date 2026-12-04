@@ -1,4 +1,5 @@
 import {createServer} from 'node:http';
+import {browserMonitoringScript,monitoringConfig,reportFailure,startMonitoring} from '../monitoring/node.ts';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -35,13 +36,19 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
   const stop=catalogWorker(pool,store,write);
   const legacy=generationWorker(pool,write);
   const sessions=new Map<string,number>();
+  const monitoring=monitoringConfig('admin');
+  const connectPolicy=monitoring?"connect-src 'self' "+new URL(monitoring.dsn).origin+"; ":'';
   const server=createServer(async(req,res)=>{
     const json=(code:number,value:unknown)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy',connectPolicy+"default-src 'self'; img-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     try{
       const url=new URL(req.url??'/','http://localhost');
+      if(url.pathname==='/monitor.js' && req.method==='GET'){
+        res.setHeader('Content-Type','text/javascript');
+        res.end(await browserMonitoringScript('admin'));return;
+      }
       const file=assets.get(url.pathname);
       if(file && req.method==='GET'){
         const bytes=await readFile(new URL('../../'+file,import.meta.url));
@@ -153,6 +160,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       if(await provider(ctx)||await art(ctx,id=>enqueueAction(pool,id,'regenerate-artwork')))return;
       throw new HttpError(404,'Unknown admin endpoint.');
     }catch(e){
+      if(!(e instanceof HttpError) || e.status>=500)reportFailure(e,'request','admin');
       if(!res.headersSent)json(e instanceof HttpError?e.status:500,{error:e instanceof HttpError?e.message:'Unable to complete the admin request.'});
       if(!(e instanceof HttpError))console.error(e);
     }
@@ -161,6 +169,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
   return server;
 }
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
+  await startMonitoring('admin');
   const app=await createAdmin(database(),process.env.ADMIN_USERNAME??'',process.env.ADMIN_PASSWORD??'');
   if(process.env.BACKUP_DIR){
     const worker=new URL('../../scripts/reader-backup.mjs',import.meta.url);
@@ -169,7 +178,7 @@ if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
     let closing=false;
     function start(){
       child=fork(worker,['schedule'],{execArgv:[]});
-      child.once('error',error=>console.error('Backup scheduler:',error));
+      child.once('error',error=>{reportFailure(error,'backup','admin');console.error('Backup scheduler:',error);});
       child.once('close',()=>{if(!closing)retry=setTimeout(start,5000);});
     }
     app.once('close',()=>{closing=true;clearTimeout(retry);child.kill();});

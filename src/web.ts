@@ -4,6 +4,7 @@ import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {browserMonitoringScript,reportFailure,startMonitoring} from './monitoring/node.ts';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const assets=resolve(root,'public');
@@ -24,6 +25,11 @@ export function createWeb(upstream:string){
     try{
       const url=new URL(req.url??'/','http://localhost');
       const path=decodeURIComponent(url.pathname);
+      if(path==='/monitor.js' && req.method==='GET'){
+        res.setHeader('Content-Type','text/javascript');
+        res.setHeader('Cache-Control','no-store');
+        res.end(await browserMonitoringScript('reader'));return;
+      }
       if(path.includes('\\') || path.includes('//') || path.split('/').some(segment=>segment==='.'||segment==='..')){
         res.writeHead(404);res.end();return;
       }
@@ -60,11 +66,16 @@ export function createWeb(upstream:string){
         res.writeHead(up.statusCode??502,up.headers);up.on('error',()=>res.destroy()).pipe(res);
       });
       if(protectedPages.has(path))proxy.setTimeout(10000,()=>proxy.destroy(new Error('Session check timed out')));
-      proxy.on('error',unavailable);
+      proxy.on('error',error=>{
+        if(!res.destroyed)reportFailure(error,'proxy','reader',req.url);
+        unavailable();
+      });
       res.on('close',()=>{if(!res.writableEnded)proxy.destroy();});
       req.pipe(proxy);
     }catch{if(!res.headersSent){res.writeHead(400);res.end();}}
   });
 }
-if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+  await startMonitoring('reader');
   createWeb(process.env.BACKEND_URL??'http://localhost:3002').listen(Number(process.env.PORT??3000),process.env.HOST??'0.0.0.0');
+}

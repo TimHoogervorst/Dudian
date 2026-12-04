@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import {reportFailure,startMonitoring} from './monitoring/node.ts';
 import { readerOrigin } from './reader-origin.ts';
 import { body } from './http-body.ts';
 import { readFileSync as readSecret } from 'node:fs';
@@ -69,7 +70,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
     }
     let account;
     try{account=await sessionAccount(pool,req);}
-    catch{return reply.code(503).send({error:'Reader temporarily unavailable'});}
+    catch(error){reportFailure(error,'session','reader',req.url);return reply.code(503).send({error:'Reader temporarily unavailable'});}
     if(!account)return reply.code(401).send({error:'Sign in to open your reader.'});
     request.learnerId=account.id;
   });
@@ -146,6 +147,8 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
       if(loginPage || path==='/' || path==='/index.html'){res.writeHead(204);return res.end();}
       return json(404,{error:'Unknown endpoint.'});
     } catch (e) {
+      if(((e as HttpError)?.status??500)>=500)
+        reportFailure(e,'request',req.url?.startsWith('/internal/admin/')?'admin':'reader',req.url);
       if (res.headersSent) { console.error('Reader request:',(e as Error).message); return; }
       const error = e as Error & { status?:number };
       if (!error.status) console.error('Reader request:', error.message);
@@ -156,6 +159,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
   return app;
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
+  await startMonitoring('backend');
   const secret=readSecret(process.env.ADMIN_SERVICE_SECRET_FILE!,'utf8').trim();
   const app=await createBackend(database(),secret);
   await app.listen({port:Number(process.env.PORT??3002),host:process.env.HOST??'0.0.0.0'});

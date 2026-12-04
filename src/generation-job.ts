@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import {reportFailure} from './monitoring/node.ts';
 import { generateReading,type CandidateWriter } from './story-generation.ts';
 import { difficulties,validLength,type Difficulty,type StoryPlan } from './story-plan.ts';
 import { practicePreview,confirmedPlan } from './practice-preview.ts';
@@ -60,6 +61,7 @@ export function generationWorker(pool: Pool, write: CandidateWriter = generateTe
             });
             if ((await artSettings(store)).enabled) await queueArtwork(store,story.id);
           } catch (error) {
+            reportFailure(error,'generation','admin');
             await progress.catch(()=>{});
             await client.query(`UPDATE generation_job SET "failedStage"=stage,stage='failed',error=$1
               WHERE account_id=$2 AND id=$3 AND stage<>'ready'`,[error instanceof Error?error.message:'Generation failed.',job.account_id,job.id]);

@@ -82,14 +82,14 @@ async function render() {
     }
     if(session.signal.aborted)return;
     const draw=ui.routes.get(name)??(Object.hasOwn(pages,name)?pages[name]:null);
-    if(!draw)throw Error('Page not found.');
+    if(!draw){page.replaceChildren(el('h1','Page not found.'),link('Back to reading desk','#/home','text-link'));root.replaceChildren(page);return;}
     const context={root:page,parts,...session};
     await draw(context);
     if(session.signal.aborted)return;
     if(stage)root.replaceChildren(page);
     if(name!=='read')await ui.emit(name,context);
     if(['summary','profile','progression','home'].includes(name) && !session.signal.aborted)void revealAvatars(page);
-  } catch(e){ if(!session.signal.aborted) {page.replaceChildren(el('h1','Unable to open page'),el('p',e.message),link('Back to reading desk','#/home','text-link'));root.replaceChildren(page);} }
+  } catch(e){ if(!session.signal.aborted) {window.reportBrowserError?.(e);page.replaceChildren(el('h1','Unable to open page'),el('p',e.message),link('Back to reading desk','#/home','text-link'));root.replaceChildren(page);} }
 }
 window.addEventListener('unhandledrejection',e=>{ui.notice(e.reason?.message||'The action could not be completed.');});
 try {
@@ -100,6 +100,7 @@ try {
     await startReader(username);
   }
 } catch(e){
+  window.reportBrowserError?.(e);
   const retry=el('button','Retry');
   retry.onclick=()=>location.reload();
   root.replaceChildren(el('h1','Reader temporarily unavailable'),retry);

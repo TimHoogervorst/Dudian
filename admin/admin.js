@@ -14,7 +14,7 @@ function button(text,action,cls){
   const b=el('button',text,cls);b.type='button';
   b.onclick=()=>Promise.resolve().then(action).catch(report);return b;
 }
-function report(e){notice.textContent=e.message;}
+function report(e){window.reportBrowserError?.(e);notice.textContent=e.message;}
 function field(name,control){const label=el('label',name);label.append(control);return label;}
 function select(values,chosen){
   const input=el('select');
@@ -33,7 +33,7 @@ async function api(path,payload){
   const response=await fetch('/api/'+path,{method:payload===undefined?'GET':'POST',headers,body:upload?payload:JSON.stringify(payload)});
   const result=await response.json();
   if(response.status===401 && token){sessionStorage.removeItem(tokenKey);data=null;render();}
-  if(!response.ok)throw Error(result.error||'Request failed.');
+  if(!response.ok)throw Object.assign(Error(result.error||'Request failed.'),{name:'HttpResponseError'});
   return result;
 }
 function formAction(form,action){

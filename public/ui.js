@@ -21,7 +21,7 @@ export async function api(path,data,signal,keepalive=false) {
     sessionStorage.setItem('dudian.resume.route',story?story[0]:location.hash);
     location.replace('/login');
   }
-  if(!res.ok) throw Error(result.error || 'Request failed.');
+  if(!res.ok) throw Object.assign(Error(result.error || 'Request failed.'),{name:'HttpResponseError'});
   return result;
 }
 // Finish writes from the previous page before a new page reads shared learner state.

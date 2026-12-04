@@ -6,6 +6,7 @@ import {devNull} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {Client} from 'pg';
+import {reportFailure,startMonitoring} from '../src/monitoring/node.ts';
 
 const execute=promisify(execFile);
 const directory=process.env.BACKUP_DIR;
@@ -76,6 +77,7 @@ async function work(client,connectionString){
         await prune(retention);
         await client.query('UPDATE backup_runtime SET succeeded=now(),running=false WHERE id=1');
       }catch(error){
+        reportFailure(error,'backup','admin');
         console.error(error.message);
         const message=completed?'Backup saved, but old archives could not be removed.':'Backup failed. Check destination space, permissions, and worker logs.';
         await client.query(`UPDATE backup_runtime SET failed=now(),error=$1,running=false,
@@ -89,6 +91,7 @@ async function work(client,connectionString){
 process.umask(0o077);
 if(process.argv[2]==='restore')await restore(process.argv[3],process.argv[4]);
 else if(process.argv[2]==='schedule'){
+  await startMonitoring('admin','backup');
   if(process.send)process.once('disconnect',()=>process.exit());
   process.env.PGUSER='dudian_backup';
   process.env.PGPASSWORD=(await readFile(join(dirname(process.env.READER_PASSWORD_FILE),'backup-password'),'utf8')).trim();
