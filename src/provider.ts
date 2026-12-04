@@ -61,10 +61,13 @@ async function completedText(response: Response,access:string) {
   throw providerFailure('ChatGPT ended the stream without a completed text response.',response,null,access);
 }
 
+class InvalidGrantError extends Error {}
+
 export class PlanConnection {
   private path: string;
   private install: Installation;
-  private pending?: { state: string, nonce: string, verifier: string, redirect: string, expires: number };
+  private retryClient?: string;
+  private pending?: { state: string, nonce: string, verifier: string, redirect: string, expires: number, client?: string };
   private request: typeof fetch;
   private refreshing?: Promise<Grant>;
   private shared:boolean;
@@ -100,18 +103,19 @@ export class PlanConnection {
     this.install = installation;
   }
   begin(redirect: string) {
-    const attempt = {state: fresh(), nonce: fresh(), verifier: fresh(), redirect, expires: Date.now() + 600000};
+    const client = this.install.grant?.client ?? this.retryClient;
+    const attempt = {state: fresh(), nonce: fresh(), verifier: fresh(), redirect, client, expires: Date.now() + 600000};
     this.pending = attempt;
     const url = new URL('/api/accounts/authorize', auth);
     url.search = new URLSearchParams({
-      client_id: this.install.grant?.client ?? 'dynamic_agent_client',
+      client_id: client ?? 'dynamic_agent_client',
       ext_agent_host_id: this.install.host,
       response_type: 'code', scope: 'openid profile email offline_access resource.invoke ' + permission,
       resource, redirect_uri: redirect, state: attempt.state, nonce: attempt.nonce,
       code_challenge_method: 'S256',
       code_challenge: createHash('sha256').update(attempt.verifier).digest('base64url')
     }).toString();
-    if (!this.install.grant) url.searchParams.set('agent_name_hint', 'Dudian');
+    if (!client) url.searchParams.set('agent_name_hint', 'Dudian');
     return url;
   }
   async complete(url: URL) {
@@ -122,16 +126,20 @@ export class PlanConnection {
     this.pending = undefined;
     if (url.searchParams.has('error')) throw new Error('Plan authorization was declined. You can try again from Settings.');
     const previous = this.install.grant;
-    const client = url.searchParams.get('client_id') ?? previous?.client;
+    const client = url.searchParams.get('client_id') ?? attempt.client;
     const code = url.searchParams.get('code');
-    if (!code || !client || client === 'dynamic_agent_client' || (previous && previous.client !== client)) {
+    if (!code || !client || client === 'dynamic_agent_client' || (attempt.client && attempt.client !== client) || (previous && previous.client !== client)) {
       throw new Error('Registration incomplete. Start a fresh authorization.');
     }
     const tokens = await this.tokens({grant_type:'authorization_code',client_id:client,code,
-      code_verifier:attempt.verifier,redirect_uri:attempt.redirect});
+      code_verifier:attempt.verifier,redirect_uri:attempt.redirect}).catch(error => {
+        if (error instanceof InvalidGrantError) this.retryClient = client;
+        throw error;
+      });
     const identity = await this.identity(tokens.id_token, client, attempt.nonce);
     if (previous && identity.sub !== previous.subject) throw new Error('Use the originally connected ChatGPT account.');
     await this.synchronized(async()=>this.save({...this.install, grant: this.grant(tokens, {client,subject:identity.sub,email:identity.email})}));
+    this.retryClient = undefined;
   }
   private async tokens(fields: Record<string,string>) {
     const response = await this.request(auth + '/api/accounts/oauth/token', {method:'POST',
@@ -147,6 +155,7 @@ export class PlanConnection {
       if (typeof requestId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(requestId))
         details.push('Request ID: ' + requestId + '.');
       details.push('Check the ChatGPT connection in Settings.');
+      if (code === 'invalid_grant') throw new InvalidGrantError(details.join(' '));
       throw new Error(details.join(' '));
     }
     return response.json();

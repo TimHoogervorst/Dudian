@@ -88,6 +88,7 @@ test('a validated registration survives restart and consumes only a completed te
     if (path.endsWith('/oauth/token')) {
       const form = options?.body as URLSearchParams;
       assert.equal(form.get('client_id'), 'oaiapp_fixture');
+      if (form.get('code') === 'rejected') return Response.json({error:'invalid_grant'}, {status:400});
       const encode = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString('base64url');
       const data = encode({alg:'RS256',kid:'k'}) + '.' + encode({iss:'https://auth.openai.com',
         sub:'reader', aud:['oaiapp_fixture'], nonce, exp:Date.now()/1000+3600, iat:Date.now()/1000});
@@ -109,9 +110,21 @@ test('a validated registration survives restart and consumes only a completed te
   };
   const connection = new PlanConnection(dir, request);
   const callback = new URL('http://127.0.0.1:14551/auth/callback');
-  const auth = connection.begin(callback.href);
+  const first = connection.begin(callback.href);
+  callback.search = new URLSearchParams({state:first.searchParams.get('state')!,code:'rejected',client_id:'oaiapp_fixture'}).toString();
+  await assert.rejects(connection.complete(callback), /invalid_grant/);
+  const redirect = callback.origin + callback.pathname;
+  const mismatch = connection.begin(redirect);
+  callback.search = new URLSearchParams({state:mismatch.searchParams.get('state')!,code:'test',client_id:'unexpected'}).toString();
+  await assert.rejects(connection.complete(callback), /Registration incomplete/);
+  const auth = connection.begin(redirect);
+  assert.equal(auth.searchParams.get('client_id'), 'oaiapp_fixture');
+  assert.equal(auth.searchParams.has('agent_name_hint'), false);
+  for (const field of ['state','nonce','code_challenge']) {
+    assert.notEqual(auth.searchParams.get(field), first.searchParams.get(field));
+  }
   nonce = auth.searchParams.get('nonce')!;
-  callback.search = new URLSearchParams({state:auth.searchParams.get('state')!,code:'test',client_id:'oaiapp_fixture'}).toString();
+  callback.search = new URLSearchParams({state:auth.searchParams.get('state')!,code:'test'}).toString();
   await connection.complete(callback);
   const resumed = new PlanConnection(dir, request);
   assert.equal(await resumed.generateText('One passage'), '我喝茶。');
