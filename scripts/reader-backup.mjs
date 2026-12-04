@@ -6,12 +6,12 @@ import {devNull} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {Client} from 'pg';
+import {archivePattern} from '../src/admin/recovery-files.ts';
 import {reportFailure,startMonitoring} from '../src/monitoring/node.ts';
 
 const execute=promisify(execFile);
 const directory=process.env.BACKUP_DIR;
 if(!directory)throw Error('Set BACKUP_DIR to the backup destination.');
-const archivePattern=/^dudian-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z\.dump$/;
 const excluded=['sessions','password_setup','artwork_credentials','backup_runtime'];
 
 async function restore(name,target){

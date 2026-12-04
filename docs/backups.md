@@ -16,7 +16,17 @@ Admin starts the scheduler when the backup directory is configured and catches u
 
 For native development, the Admin server also starts the scheduler when `BACKUP_DIR` is set. Run the normal database provisioning step first and put the PostgreSQL 16 client tools on Admin's PATH. Provisioning writes the scheduler credential beside the Admin database password file specified by `READER_PASSWORD_FILE` at server startup.
 
-## Restore into a fresh database
+## Recover from the Admin Center
+
+Open **Settings → Backups → Available backups**. For an imported backup, put a trusted Dudian PostgreSQL custom-format `.dump` in the configured backup folder and grant UID 1000 read access. PostgreSQL restores the schema as well as the data, so only restore archives from trusted operators. Plain SQL exports require a separate import.
+
+Select **Recover** beside the filename and confirm. While the recovery service restores and migrates a separate database, readers can continue using the current one. At cutover the API, Admin, and scheduler briefly stop, PostgreSQL swaps the database names in one transaction, and the services reconnect. Sign in again and check a known story, its artwork, learner progress, and the backup schedule. Re-enter artwork credentials and replace any outstanding setup links.
+
+The configured database name and Portainer settings stay the same. Writes since the archive was taken remain in the previous database. Admin shows its `dudian_previous_...` name after success. To roll back, set `READER_DATABASE` to that previous name and redeploy the stack. Each successful recovery retains one full previous database, so allow space for both copies.
+
+If recovery fails, the original database remains active. Check the `recovery` service logs. External clients connected directly to the live database can prevent the switch. Disconnect those clients before retrying.
+
+## Restore into a fresh database manually
 
 1. Use the same application release as the backup, or a later release that supports its schema. For the default volume, use the same Compose project name and leave `BACKUP_DIR` unset. For an archive on a host disk, set `BACKUP_DIR` to its directory. On a replacement host, make the archive available, configure the Compose project and its passwords, and build the images with `docker compose build`.
 2. Stop writes and the scheduler with `docker compose stop reader api admin`. Start PostgreSQL with `docker compose up -d postgres`. On a fresh cluster, run `docker compose run --rm migrate` once with the default database selected to provision the application roles.

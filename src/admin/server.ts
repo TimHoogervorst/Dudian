@@ -11,7 +11,7 @@ import {questionLanguages} from '../question-language.ts';
 import {body} from '../http-body.ts';
 import {generationWorker} from '../generation-job.ts';
 import {provider} from './provider.ts';
-import {backupStatus,saveBackupSettings,requestBackup} from './backups.ts';
+import {backupStatus,saveBackupSettings,requestBackup,requestRestore} from './backups.ts';
 import {fork} from 'node:child_process';
 import {catalogArt as art} from './art.ts';
 import {deleteCatalogStory,fillTranslations} from './stories.ts';
@@ -115,6 +115,9 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       if(url.pathname==='/api/backups' && req.method==='GET'){json(200,await backupStatus(pool));return;}
       if(url.pathname==='/api/backups' && req.method==='POST'){await saveBackupSettings(pool,await body(req));json(200,await backupStatus(pool));return;}
       if(url.pathname==='/api/backups/run' && req.method==='POST'){await requestBackup(pool);json(202,await backupStatus(pool));return;}
+      if(url.pathname==='/api/backups/restore' && req.method==='POST'){
+        await requestRestore((await body(req))?.archive);json(202,{queued:true});return;
+      }
       if(url.pathname==='/api/generation-settings'){
         if(req.method==='GET'){
           json(200,(await pool.query('SELECT concurrency FROM catalog_generation_settings WHERE id=1')).rows[0]);return;

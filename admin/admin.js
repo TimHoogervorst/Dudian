@@ -66,6 +66,10 @@ function backupPanel(initial,version){
     run.disabled=true;
     try{draw(await api('backups/run',{}));}catch(error){run.disabled=false;throw error;}
   });
+  const archives=el('div'),recovery=el('p');
+  recovery.setAttribute('role','status');
+  let restorePending=false;
+  let archiveListKey;
   function draw(state){
     const format=value=>new Date(value).toLocaleString(undefined,{timeZone:state.zone,timeZoneName:'short'});
     const busy=state.online&&(state.running||state.requested);
@@ -76,9 +80,39 @@ function backupPanel(initial,version){
     if(state.failed)summary.append(el('p','Latest failure: '+format(state.failed)+'. '+state.error));
     if(state.configured&&!state.paused&&state.next_at)summary.append(el('p','Next scheduled backup: '+format(state.next_at)));
     run.disabled=!state.configured||!state.online||!state.writable||busy;
+    const job=state.recovery;
+    const restoring=['queued','preparing','switching'].includes(job?.phase);
+    recovery.textContent=job?({
+      queued:'Recovery queued for '+job.archive+'.',
+      preparing:'Checking and migrating '+job.archive+'. The reader is still available.',
+      switching:'Switching databases. Sign in again when the reader returns.',
+      complete:'Recovered '+job.archive+'. Previous database: '+job.previous+'.',
+      failed:'Recovery failed for '+job.archive+'. Your previous database is still live. Check the recovery service logs.'
+    }[job.phase]??''):'';
+    const disabled=!state.recoveryEnabled || restoring || restorePending;
+    for(const b of archives.querySelectorAll('button'))b.disabled=disabled;
+    const listKey=JSON.stringify([state.archives,state.archiveError]);
+    if(listKey===archiveListKey)return;
+    archiveListKey=listKey;
+    const rows=(state.archives??[]).map(name=>{
+      const row=el('div',undefined,'controls');
+      const restore=button('Recover',async()=>{
+        if(restorePending || !window.confirm('Recover '+name+' and switch the reader to this backup? Readers will briefly go offline. Changes made since this backup will remain in the previous database.'))return;
+        restorePending=true;
+        for(const b of archives.querySelectorAll('button'))b.disabled=true;
+        try {
+          await api('backups/restore',{archive:name});
+          recovery.textContent='Recovery queued for '+name+'.';
+        } finally {restorePending=false;}
+      });
+      restore.setAttribute('aria-label','Recover '+name);
+      restore.disabled=disabled;
+      row.append(el('span',name),restore);return row;
+    });
+    archives.replaceChildren(...(rows.length?rows:[el('p',state.archiveError?'Unable to read the backup folder.':'No backup archives found.')]));
   }
   draw(initial);
-  main.append(el('h2','Backups'),summary,run,form);
+  main.append(el('h2','Backups'),summary,run,form,el('h3','Available backups'),recovery,archives);
   formAction(form,async()=>{
     const values=Array.from(times.querySelectorAll('input'),control=>control.value);
     draw(await api('backups',{times:values,zone:zone.value.trim(),retention:keep.valueAsNumber,paused:paused.checked}));

@@ -34,12 +34,15 @@ services:
   api:
     pull_policy: never
     image: ${COMPOSE_PROJECT_NAME:-dudian}-backend
-    command: ["npm","run","serve"]
+    init: true
+    restart: unless-stopped
+    command: ["node","scripts/recovery-supervisor.mjs","--experimental-strip-types","src/backend.ts"]
     depends_on:
       migrate:
         condition: service_completed_successfully
     environment:
       PORT: 3002
+      RECOVERY_STATE_DIR: /service-auth
       SENTRY_BACKEND_DSN: ${SENTRY_BACKEND_DSN:-}
       SENTRY_RELEASE: ${SENTRY_RELEASE:-}
       PGHOST: postgres
@@ -65,10 +68,13 @@ services:
       SENTRY_READER_DSN: ${SENTRY_READER_DSN:-}
       SENTRY_RELEASE: ${SENTRY_RELEASE:-}
   admin:
+    image: ${COMPOSE_PROJECT_NAME:-dudian}-admin
     build:
       context: .
       target: admin
     init: true
+    restart: unless-stopped
+    command: ["node","scripts/recovery-supervisor.mjs","--experimental-strip-types","src/admin/server.ts"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -83,6 +89,7 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       DATA_DIR: /data
+      RECOVERY_STATE_DIR: /service-auth
       PGHOST: postgres
       PGUSER: dudian_admin
       PGDATABASE: ${READER_DATABASE:-dudian}
@@ -98,6 +105,27 @@ services:
       - ${READER_DATA_DIR:-reader-data}:/data
       - ${COVER_JOBS_DIR:-./.work/cover-jobs}:/cover-jobs
       - ${BACKUP_DIR:-backup-data}:/backups
+  recovery:
+    image: ${COMPOSE_PROJECT_NAME:-dudian}-admin
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["node","scripts/recovery-worker.mjs"]
+    environment:
+      PGHOST: postgres
+      PGUSER: dudian
+      PGDATABASE: ${READER_DATABASE:-dudian}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dudian-local}
+      RECOVERY_STATE_DIR: /service-auth
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+    volumes:
+      - ${SERVICE_AUTH_DIR:-service-auth}:/service-auth
+      - ${READER_DATA_DIR:-reader-data}:/data
+      - ${BACKUP_DIR:-backup-data}:/backups:ro
 volumes:
   backup-data: {}
   reader-data: {}
