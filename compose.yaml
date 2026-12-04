@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: dudian
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dudian-local}
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - ${POSTGRES_DATA_DIR:-postgres-data}:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dudian -d dudian"]
       interval: 3s
@@ -28,9 +28,9 @@ services:
       ADMIN_SERVICE_SECRET_FILE: /service-auth/token
       READER_CREDENTIAL_PATH: /reader-auth/password
     volumes:
-      - reader-auth:/reader-auth
-      - admin-auth:/admin-auth
-      - service-auth:/service-auth
+      - ${READER_AUTH_DIR:-reader-auth}:/reader-auth
+      - ${ADMIN_AUTH_DIR:-admin-auth}:/admin-auth
+      - ${SERVICE_AUTH_DIR:-service-auth}:/service-auth
   api:
     pull_policy: never
     image: ${COMPOSE_PROJECT_NAME:-dudian}-backend
@@ -49,8 +49,8 @@ services:
       READER_ORIGIN: ${READER_ORIGIN:-http://localhost:3000}
       ADMIN_SERVICE_SECRET_FILE: /service-auth/token
     volumes:
-      - reader-auth:/reader-auth:ro
-      - service-auth:/service-auth:ro
+      - ${READER_AUTH_DIR:-reader-auth}:/reader-auth:ro
+      - ${SERVICE_AUTH_DIR:-service-auth}:/service-auth:ro
   reader:
     build:
       context: .
@@ -93,10 +93,10 @@ services:
       SIWC_BIND: 0.0.0.0
       DUDIAN_COVER_JOBS: /cover-jobs
     volumes:
-      - admin-auth:/admin-auth:ro
-      - service-auth:/service-auth:ro
-      - reader-data:/data
-      - ./.work/cover-jobs:/cover-jobs
+      - ${ADMIN_AUTH_DIR:-admin-auth}:/admin-auth:ro
+      - ${SERVICE_AUTH_DIR:-service-auth}:/service-auth:ro
+      - ${READER_DATA_DIR:-reader-data}:/data
+      - ${COVER_JOBS_DIR:-./.work/cover-jobs}:/cover-jobs
       - ${BACKUP_DIR:-backup-data}:/backups
 volumes:
   backup-data: {}
