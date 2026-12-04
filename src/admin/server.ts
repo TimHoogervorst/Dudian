@@ -1,6 +1,6 @@
 import {createServer} from 'node:http';
 import {browserMonitoringScript,monitoringConfig,reportFailure,startMonitoring} from '../monitoring/node.ts';
-import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
+import {pbkdf2Sync,randomBytes,timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import type {Pool} from 'pg';
@@ -26,9 +26,12 @@ const assets=new Map([
   ['/','admin/index.html'],['/admin.js','admin/admin.js'],['/admin.css','admin/style.css'],
   ['/style.css','public/style.css'],['/icons.js','public/icons.js'],['/art/dudian-logo.png','docs/dudian-logo.png']
 ]);
-const digest=(s:string)=>createHash('sha256').update(s).digest();
 export async function createAdmin(pool:Pool,username:string,password:string,write?:CandidateWriter){
   if(!username || !password)throw Error('Set ADMIN_USERNAME and ADMIN_PASSWORD before starting the admin center.');
+  const passwordKdfIterations=210000;
+  const passwordKdfKeyLength=32;
+  const passwordKdfSalt='admin:'+username;
+  const digest=(s:string)=>pbkdf2Sync(s,passwordKdfSalt,passwordKdfIterations,passwordKdfKeyLength,'sha512');
   // Shared artwork helpers access catalog tables only. This scope has no learner account.
   const store=new ReadingStore(new LearnerDatabase(pool,'00000000-0000-0000-0000-000000000000',true));
   await pool.query("UPDATE story_art SET status='failed',error='Drawing was interrupted. Retry the illustration.' WHERE status='drawing'");
