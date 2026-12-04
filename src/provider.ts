@@ -136,7 +136,20 @@ export class PlanConnection {
   private async tokens(fields: Record<string,string>) {
     const response = await this.request(auth + '/api/accounts/oauth/token', {method:'POST',
       body:new URLSearchParams({...fields,resource}),signal:AbortSignal.timeout(30000)});
-    return (await checked(response, 'Authorization')).json();
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      const code = typeof payload?.error === 'string' ? payload.error : payload?.error?.code ?? payload?.code;
+      const requestId = response.headers.get('x-request-id') ?? payload?.request_id;
+      // Descriptions and raw bodies may echo credentials. Only display identifiers.
+      const details = ['Authorization failed (HTTP ' + response.status + ').'];
+      if (typeof code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(code))
+        details.push('OAuth error: ' + code + '.');
+      if (typeof requestId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(requestId))
+        details.push('Request ID: ' + requestId + '.');
+      details.push('Check the ChatGPT connection in Settings.');
+      throw new Error(details.join(' '));
+    }
+    return response.json();
   }
   private async identity(token: string, client: string, nonce: string) {
     if (typeof token !== 'string') throw new Error('Missing signed OpenAI identity.');

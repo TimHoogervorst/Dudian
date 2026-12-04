@@ -55,6 +55,26 @@ test('a new installation prompts for consent before requesting a passage', async
   await assert.rejects(connection.complete(new URL('http://127.0.0.1/?state=unrelated')), /expired|invalid/i);
 });
 
+test('token exchange failures expose diagnostic identifiers and omit raw provider details', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'street-talk-'));
+  const fallback = 'Check the ChatGPT connection in Settings.';
+  const cases = [
+    [Response.json({error:'invalid_grant',error_description:'private authorization code'},
+      {status:400,headers:{'x-request-id':'req_fixture'}}), 'OAuth error: invalid_grant. Request ID: req_fixture. '],
+    [Response.json({error:{code:'invalid_client',message:'private token'},request_id:'req_nested'},
+      {status:400}), 'OAuth error: invalid_client. Request ID: req_nested. '],
+    [new Response('private response body', {status:400}), ''],
+    [Response.json({error:'Bearer private',request_id:'private details'}, {status:400}), ''],
+  ] as const;
+  for (const [response, details] of cases) {
+    const connection = new PlanConnection(dir, async () => response);
+    const callback = new URL('http://127.0.0.1:14551/auth/callback');
+    const auth = connection.begin(callback.href);
+    callback.search = new URLSearchParams({state:auth.searchParams.get('state')!,code:'private',client_id:'oaiapp_fixture'}).toString();
+    await assert.rejects(connection.complete(callback), {message:'Authorization failed (HTTP 400). ' + details + fallback});
+  }
+});
+
 test('a validated registration survives restart and consumes only a completed text response', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'street-talk-'));
   const {publicKey, privateKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
