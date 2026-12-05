@@ -292,6 +292,16 @@ function submittedJob(result,batch=false){
   notice.replaceChildren(document.createTextNode(batch?'Stories queued. ':'Job queued. '),link(batch?'View batch':'View job','jobs/'+result.id));
 }
 
+function createRequestId(){
+  if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  // Set the UUIDv4 version and variant bits.
+  bytes[6]=(bytes[6]&0x0f)|0x40;
+  bytes[8]=(bytes[8]&0x3f)|0x80;
+  const hex=Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
+
 async function generateStories(version){
   const banner=el('section',undefined,'sheet');
   banner.hidden=true;
@@ -346,7 +356,7 @@ async function generateStories(version){
   form.append(levelField,types,difficultyGroup,length,subjectSlot,countLabel,focus,overrides,ranks,generate);
   const layout=el('div',undefined,'practice-layout');layout.append(form,plan);
   main.append(el('h2','Create a story'),layout,jobList,el('h2','Catalog coverage'),catalog);
-  let requestId=crypto.randomUUID(),previousBand;
+  let requestId=createRequestId(),previousBand;
   const entryByText=new Map(data.characters.map(c=>[c.text,c]));
   const difficulty=()=>form.elements.namedItem('difficulty').value;
 
@@ -362,7 +372,7 @@ async function generateStories(version){
     subjectSlot.replaceChildren(group);
   }
   function preview(){
-    requestId=crypto.randomUUID();updateSubjects();
+    requestId=createRequestId();updateSubjects();
     lengthValue.value=chapters.value+(chapters.value==='1'?' chapter':' chapters');
     chapters.setAttribute('aria-valuetext',lengthValue.value);
     const {level,hskLabel:audience,focusPool}=profile(),task=difficulty();
@@ -517,7 +527,7 @@ async function generateStories(version){
       chapterCount:Number(chapters.value),focusCount:Number(count.value)};
     const result=batch?await api('job-batches',{...settings,start,end:through}):
       await api('jobs',{...settings,storyLevel:start,characters:deck.selected(),subject:form.elements.namedItem('subject').value});
-    requestId=crypto.randomUUID();
+    requestId=createRequestId();
     if(version===revision)jobList.replaceChildren(link(batch?'View submitted batch':'View submitted job','jobs/'+result.id));
   });
   await jobs();
