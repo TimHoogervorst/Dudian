@@ -19,6 +19,18 @@ In *Three Apples*, tap 教室 (jiàoshì) to see “classroom” in the dictiona
 
 ## Run with Docker
 
+### Deploy published images with Portainer
+
+GitHub Actions publishes Linux x86-64 images for the reader, backend, and admin to GitHub Container Registry after a successful release build on `main`. Open the successful **Test and publish containers** run and copy the `DUDIAN_RELEASE` value from its summary. All three images use the same tag.
+
+1. In Portainer, open the existing Docker Standalone stack (or create one for a fresh installation). Use [compose.production.yaml](compose.production.yaml) from the release commit as the stack definition. For a Git-backed stack, select that commit or a corresponding Git ref and set the Compose path to `compose.production.yaml`.
+2. Set `DUDIAN_RELEASE` in the stack environment. Supply `ADMIN_PASSWORD`, `POSTGRES_PASSWORD`, and the existing deployment settings. When moving a running installation, keep the stack name, current database password, named volumes, ports, and host directories. Set any relative bind mounts, including `COVER_JOBS_DIR`, to their existing absolute host paths before changing the stack's working directory.
+3. Deploy the stack. Compose pulls the images and runs the database migration before starting the API, admin, and recovery services. Check the migration exit status and open the reader and admin center.
+
+For each update, use the tag from the next successful run, apply any changes to the release's Compose file, and redeploy the stack. A current database backup is useful before a release with schema changes. An older image may require an older schema.
+
+### Build locally
+
 With Git and Docker Compose installed, run:
 
 ```sh
@@ -57,6 +69,10 @@ Compose stores scheduled backups in the `backup-data` volume by default. Open **
 See [production error monitoring](docs/monitoring.md) for optional Docker settings, alerts, and the public uptime check.
 
 ## Development
+
+Commit development work to `dev` and open a pull request into `main`. The **Dudian typecheck and tests** check runs against PostgreSQL 16. Once it has run, maintainers can require this check and a pull request in the branch protection settings for `main`.
+
+A push to `main` repeats the checks, builds the three images, and tests them together with the production Compose file. The workflow pushes those same images using GitHub's built-in token. After the first successful publication, set the three packages (`dudian-reader`, `dudian-backend`, and `dudian-admin`) to **Public** in GitHub Packages so Portainer can pull them anonymously.
 
 The web entry point is `src/web.ts` (`npm start`). It proxies to `BACKEND_URL`. The Fastify API runs with `npm run serve`, and `src/admin/server.ts` serves the private admin center. Use Compose for the full stack. For native startup, run `npm run db:migrate` with the owner connection and paths for `READER_CREDENTIAL_PATH`, `ADMIN_CREDENTIAL_PATH`, and `ADMIN_SERVICE_SECRET_FILE`. Start each database service with its own provisioned login and `READER_PASSWORD_FILE` pointing to its password. Both services read the shared service token from `ADMIN_SERVICE_SECRET_FILE`; admin calls the API at `BACKEND_URL`. The API defaults to port 3002 and uses `READER_ORIGIN` for setup links, browser origin checks, and secure cookies.
 
