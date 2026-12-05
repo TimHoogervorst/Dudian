@@ -1,0 +1,127 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: dudian
+      POSTGRES_USER: dudian
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the database password}
+    volumes:
+      - ${POSTGRES_DATA_DIR:-postgres-data}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dudian -d dudian"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrate:
+    image: ghcr.io/timhoogervorst/dudian-backend:${DUDIAN_RELEASE:?Set DUDIAN_RELEASE}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["npm","run","db:migrate"]
+    environment:
+      PGHOST: postgres
+      PGUSER: dudian
+      PGDATABASE: ${READER_DATABASE:-dudian}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set the database password}
+      ADMIN_CREDENTIAL_PATH: /admin-auth/password
+      ADMIN_SERVICE_SECRET_FILE: /service-auth/token
+      READER_CREDENTIAL_PATH: /reader-auth/password
+    volumes:
+      - ${READER_AUTH_DIR:-reader-auth}:/reader-auth
+      - ${ADMIN_AUTH_DIR:-admin-auth}:/admin-auth
+      - ${SERVICE_AUTH_DIR:-service-auth}:/service-auth
+  api:
+    image: ghcr.io/timhoogervorst/dudian-backend:${DUDIAN_RELEASE:?Set DUDIAN_RELEASE}
+    init: true
+    restart: unless-stopped
+    command: ["node","scripts/recovery-supervisor.mjs","--experimental-strip-types","src/backend.ts"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PORT: 3002
+      RECOVERY_STATE_DIR: /service-auth
+      SENTRY_BACKEND_DSN: ${SENTRY_BACKEND_DSN:-}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      PGHOST: postgres
+      PGUSER: dudian_reader
+      PGDATABASE: ${READER_DATABASE:-dudian}
+      READER_PASSWORD_FILE: /reader-auth/password
+      READER_ORIGIN: ${READER_ORIGIN:-http://localhost:3000}
+      ADMIN_SERVICE_SECRET_FILE: /service-auth/token
+    volumes:
+      - ${READER_AUTH_DIR:-reader-auth}:/reader-auth:ro
+      - ${SERVICE_AUTH_DIR:-service-auth}:/service-auth:ro
+  reader:
+    image: ghcr.io/timhoogervorst/dudian-reader:${DUDIAN_RELEASE:?Set DUDIAN_RELEASE}
+    depends_on:
+      - api
+    ports:
+      - "${READER_PORT:-3000}:3000"
+    environment:
+      BACKEND_URL: http://api:3002
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
+      SENTRY_READER_DSN: ${SENTRY_READER_DSN:-}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+  admin:
+    image: ghcr.io/timhoogervorst/dudian-admin:${DUDIAN_RELEASE:?Set DUDIAN_RELEASE}
+    init: true
+    restart: unless-stopped
+    command: ["node","scripts/recovery-supervisor.mjs","--experimental-strip-types","src/admin/server.ts"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-3001}:3001"
+      - "127.0.0.1:${CALLBACK_PORT:-14551}:14551"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3001
+      SENTRY_ADMIN_DSN: ${SENTRY_ADMIN_DSN:-}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set the admin password}
+      DATA_DIR: /data
+      RECOVERY_STATE_DIR: /service-auth
+      PGHOST: postgres
+      PGUSER: dudian_admin
+      PGDATABASE: ${READER_DATABASE:-dudian}
+      BACKUP_DIR: /backups
+      READER_PASSWORD_FILE: /admin-auth/password
+      BACKEND_URL: http://api:3002
+      ADMIN_SERVICE_SECRET_FILE: /service-auth/token
+      SIWC_BIND: 0.0.0.0
+      DUDIAN_COVER_JOBS: /cover-jobs
+    volumes:
+      - ${ADMIN_AUTH_DIR:-admin-auth}:/admin-auth:ro
+      - ${SERVICE_AUTH_DIR:-service-auth}:/service-auth:ro
+      - ${READER_DATA_DIR:-reader-data}:/data
+      - ${COVER_JOBS_DIR:-./.work/cover-jobs}:/cover-jobs
+      - ${BACKUP_DIR:-backup-data}:/backups
+  recovery:
+    image: ghcr.io/timhoogervorst/dudian-admin:${DUDIAN_RELEASE:?Set DUDIAN_RELEASE}
+    init: true
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["node","scripts/recovery-worker.mjs"]
+    environment:
+      PGHOST: postgres
+      PGUSER: dudian
+      PGDATABASE: ${READER_DATABASE:-dudian}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set the database password}
+      RECOVERY_STATE_DIR: /service-auth
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+    volumes:
+      - ${SERVICE_AUTH_DIR:-service-auth}:/service-auth
+      - ${READER_DATA_DIR:-reader-data}:/data
+      - ${BACKUP_DIR:-backup-data}:/backups:ro
+volumes:
+  backup-data: {}
+  reader-data: {}
+  postgres-data: {}
+  reader-auth: {}
+  admin-auth: {}
+  service-auth: {}

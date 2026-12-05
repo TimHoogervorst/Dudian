@@ -28,7 +28,7 @@ test('existing progress backfills silently and passing a gate groups newly earne
   const advanced=await avatarCollection(db);
   assert.deepEqual(advanced.pending.map(a=>a.id),['youtiao','chayedan','jianbing']);
   await db.prepare('DELETE FROM reading_strength').run();
-  assert.deepEqual(await avatarCollection(db),advanced);
+  assert.deepEqual(await avatarCollection(db),{...advanced,level:0});
   const app=await createApp(db.pool);
   app.listen(0,'127.0.0.1');
   await once(app,'listening');

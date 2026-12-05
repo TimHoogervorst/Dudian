@@ -1,0 +1,92 @@
+name: Test and publish containers
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Dudian typecheck and tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 3s
+          --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  publish:
+    name: Verify and publish release images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMPOSE_FILE: compose.production.yaml
+      DUDIAN_RELEASE: sha-${{ github.sha }}
+      ADMIN_PASSWORD: smoke-test-only
+      POSTGRES_PASSWORD: smoke-test-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the release images
+        run: |
+          build_image() {
+            docker build --target "$1" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "ghcr.io/timhoogervorst/dudian-$2:$DUDIAN_RELEASE" .
+          }
+          build_image web reader
+          build_image backend backend
+          build_image admin admin
+      - name: Start the production stack and check reader and admin
+        shell: bash
+        run: |
+          docker compose up -d --no-build
+          request() {
+            curl --fail --silent --show-error --max-time 10 --retry 20 --retry-all-errors --retry-delay 2 "$@"
+          }
+          request http://localhost:3000/api/reader-count | jq -e '.count == 0'
+          token=$(request --json "{\"username\":\"admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
+            http://localhost:3001/api/login | jq -er '.token')
+          request -H "Authorization: Bearer $token" http://localhost:3001/api/registration | jq -e '.enabled == true'
+          docker compose ps --status running --services | grep -Fx recovery
+      - name: Show stack logs on failure
+        if: failure()
+        run: docker compose logs --tail 100
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish the tested images
+        run: |
+          for image in reader backend admin; do
+            docker push "ghcr.io/timhoogervorst/dudian-$image:$DUDIAN_RELEASE"
+          done
+          echo "Portainer release: \`DUDIAN_RELEASE=$DUDIAN_RELEASE\` (linux/amd64)" >> "$GITHUB_STEP_SUMMARY"
