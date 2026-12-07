@@ -11,7 +11,10 @@ const error = document.querySelector('#account-error');
 let registering = false;
 function sanitizeResumeRoute(hash){
   if(typeof hash!=='string') return '';
-  return /^#\/(?:read\/[^/]+|introduction\/[^/]+)$/.test(hash) ? hash : '';
+  const match = hash.match(/^#\/(read|introduction)\/([^/?#]+)$/);
+  if(!match) return '';
+  const [,section,id] = match;
+  return `/${section}/${id}`;
 }
 const interrupted=sessionStorage.getItem('dudian.resume.user')??sessionStorage.getItem('dudian.reader');
 if(interrupted && !sessionStorage.getItem('dudian.resume.user')){
@@ -99,7 +102,7 @@ form.onsubmit = async event => {
     const safeDestination=sanitizeResumeRoute(destination);
     sessionStorage.removeItem('dudian.resume.user');
     sessionStorage.removeItem('dudian.resume.route');
-    location.replace('/'+(registering?'':safeDestination));
+    location.replace(registering ? '/' : (safeDestination || '/'));
   } catch (failure) {
     error.textContent = failure.message;
     submit.disabled = toggle.disabled = false;

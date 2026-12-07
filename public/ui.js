@@ -2,7 +2,10 @@ const listeners = new Map();
 const routes = new Map();
 function sanitizeResumeRoute(hash){
   if(typeof hash!=='string') return '';
-  return /^#\/(?:read\/[^/]+|introduction\/[^/]+)$/.test(hash) ? hash : '';
+  const match = hash.match(/^#\/(read|introduction)\/([^/?#]+)$/);
+  if(!match) return '';
+  const [,section,id] = match;
+  return `/${section}/${id}`;
 }
 export function el(tag, text, className) {
   const element = document.createElement(tag);
