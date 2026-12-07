@@ -1,5 +1,9 @@
 const listeners = new Map();
 const routes = new Map();
+function sanitizeResumeRoute(hash){
+  if(typeof hash!=='string') return '';
+  return /^#\/(?:read\/[^/]+|introduction\/[^/]+)$/.test(hash) ? hash : '';
+}
 export function el(tag, text, className) {
   const element = document.createElement(tag);
   if (text !== undefined && text !== null) element.textContent = text;
@@ -18,7 +22,8 @@ export async function api(path,data,signal,keepalive=false) {
   if(res.status===401 && ['/','/index.html'].includes(location.pathname) && sessionStorage.getItem('dudian.reader')){
     sessionStorage.setItem('dudian.resume.user',sessionStorage.getItem('dudian.reader'));
     const story=location.hash.match(/^#\/read\/([^/]+)/);
-    sessionStorage.setItem('dudian.resume.route',story?story[0]:location.hash);
+    const route=sanitizeResumeRoute(story?story[0]:location.hash);
+    if(route) sessionStorage.setItem('dudian.resume.route',route);
     location.replace('/login');
   }
   if(!res.ok) throw Object.assign(Error(result.error || 'Request failed.'),{name:'HttpResponseError'});
