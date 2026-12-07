@@ -1,3 +1,4 @@
+import {storyFragment} from './resume-route.js';
 import {startVisits,recordVisit} from './visits.js';
 import {guestChapter,guestSummary,guestAccountPrompt} from './guest.js';
 import {ui,el,link,api,pageNavigation} from './ui.js';
@@ -108,6 +109,11 @@ try {
     }
   }
   else {
+    const resume=storyFragment(sessionStorage.getItem('dudian.resume.route'));
+    const owner=sessionStorage.getItem('dudian.resume.user');
+    sessionStorage.removeItem('dudian.resume.user');
+    sessionStorage.removeItem('dudian.resume.route');
+    if(!location.hash && owner===username && resume)history.replaceState(null,'','#'+resume.slice(1));
     window.applyReaderAppearance(appearance);
     await startReader(username);
   }

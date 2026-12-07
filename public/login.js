@@ -1,5 +1,6 @@
 import {recordVisit,startVisits} from './visits.js';
 import {api} from './ui.js';
+import {storyFragment} from './resume-route.js';
 import {icon} from './icons.js';
 import {loginLandscape} from './login-landscape.js';
 
@@ -9,18 +10,9 @@ const toggle = form.querySelector('.switch-account');
 const {username,email,password,confirmation} = form.elements;
 const error = document.querySelector('#account-error');
 let registering = false;
-function sanitizeResumeRoute(hash){
-  if(typeof hash!=='string') return '';
-  const match = hash.match(/^#\/(read|introduction)\/([^/?#]+)$/);
-  if(!match) return '';
-  const [,section,id] = match;
-  return `/${section}/${id}`;
-}
 const interrupted=sessionStorage.getItem('dudian.resume.user')??sessionStorage.getItem('dudian.reader');
 if(interrupted && !sessionStorage.getItem('dudian.resume.user')){
-  const story=location.hash.match(/^#\/read\/([^/]+)/);
-  const route=sanitizeResumeRoute(story?story[0]:location.hash);
-  if(route) sessionStorage.setItem('dudian.resume.route',route);
+  sessionStorage.setItem('dudian.resume.route',storyFragment(location.hash));
 }
 if(interrupted)error.textContent='Your session expired. Sign in to continue reading.';
 const sharedStory=/^#\/(read|introduction)\//.test(location.hash);
@@ -99,10 +91,9 @@ form.onsubmit = async event => {
     const destination=interrupted
       ? (interrupted===account.username ? sessionStorage.getItem('dudian.resume.route')??'' : '')
       : location.hash;
-    const safeDestination=sanitizeResumeRoute(destination);
-    sessionStorage.removeItem('dudian.resume.user');
-    sessionStorage.removeItem('dudian.resume.route');
-    location.replace(registering ? '/' : (safeDestination || '/'));
+    sessionStorage.setItem('dudian.resume.user',account.username);
+    sessionStorage.setItem('dudian.resume.route',registering?'':storyFragment(destination));
+    location.replace('/');
   } catch (failure) {
     error.textContent = failure.message;
     submit.disabled = toggle.disabled = false;

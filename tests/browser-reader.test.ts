@@ -4,6 +4,13 @@ import {ui,pageNavigation} from '../public/ui.js';
 import {activeSlice} from '../public/features/reading-week.js';
 import {trackParagraph} from '../public/paragraph-scroll.js';
 import {storyStops} from '../public/story-navigation.js';
+import {storyFragment} from '../public/resume-route.js';
+
+test('resume restores reader fragments including bookmarks saved by older clients',()=>{
+  assert.equal(storyFragment('#/read/tea%20shop/2'),'#/read/tea%20shop');
+  assert.equal(storyFragment('/introduction/tea%2Fshop'),'#/introduction/tea%2Fshop');
+  for(const other of [null,'','https://example.org','/settings','#/read/%'])assert.equal(storyFragment(other),'');
+});
 
 test('story navigation follows the authored order, including optional introductions and reviews',()=>{
   const story={id:'a/b',format:{type:'dialogue'},chapters:[

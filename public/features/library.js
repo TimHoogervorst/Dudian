@@ -112,7 +112,7 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
     const term=search.value.trim();
     history.pushState(null,'',browse(kind,level,1,size,term));
     for(const tab of tabs.children){
-      tab.href=browse(tab.dataset.kind,level,1,size,term);
+      tab.hash=browse(tab.dataset.kind,level,1,size,term);
       if(tab.dataset.kind===kind)tab.setAttribute('aria-current','page');
       else tab.removeAttribute('aria-current');
     }
@@ -124,7 +124,7 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
     version++;
     const term=search.value.trim();
     history.replaceState(null,'',browse(kind,level,1,size,term));
-    for (const tab of tabs.children) tab.href=browse(tab.dataset.kind,level,1,size,term);
+    for (const tab of tabs.children) tab.hash=browse(tab.dataset.kind,level,1,size,term);
     timer=setTimeout(()=>refresh(1,term).catch(error=>{if(!signal.aborted) count.textContent=error.message;}),150);
   };
   signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});

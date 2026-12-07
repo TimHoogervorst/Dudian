@@ -1,12 +1,6 @@
+import {storyFragment} from './resume-route.js';
 const listeners = new Map();
 const routes = new Map();
-function sanitizeResumeRoute(hash){
-  if(typeof hash!=='string') return '';
-  const match = hash.match(/^#\/(read|introduction)\/([^/?#]+)$/);
-  if(!match) return '';
-  const [,section,id] = match;
-  return `/${section}/${id}`;
-}
 export function el(tag, text, className) {
   const element = document.createElement(tag);
   if (text !== undefined && text !== null) element.textContent = text;
@@ -15,7 +9,13 @@ export function el(tag, text, className) {
 }
 export function link(label,href,className) {
   const a = el('a',label,className);
-  a.href=href;
+  if(href.startsWith('#'))a.href='#'+href.slice(1);
+  else if(href==='/login?account')a.href='/login?account';
+  else {
+    const url=new URL(href);
+    if(url.protocol!=='https:')throw Error('Unsupported link destination.');
+    a.href=url.href;
+  }
   return a;
 }
 export async function api(path,data,signal,keepalive=false) {
@@ -24,9 +24,7 @@ export async function api(path,data,signal,keepalive=false) {
   const result=await res.json();
   if(res.status===401 && ['/','/index.html'].includes(location.pathname) && sessionStorage.getItem('dudian.reader')){
     sessionStorage.setItem('dudian.resume.user',sessionStorage.getItem('dudian.reader'));
-    const story=location.hash.match(/^#\/read\/([^/]+)/);
-    const route=sanitizeResumeRoute(story?story[0]:location.hash);
-    if(route) sessionStorage.setItem('dudian.resume.route',route);
+    sessionStorage.setItem('dudian.resume.route',storyFragment(location.hash));
     location.replace('/login');
   }
   if(!res.ok) throw Object.assign(Error(result.error || 'Request failed.'),{name:'HttpResponseError'});
