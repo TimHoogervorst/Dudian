@@ -14,6 +14,32 @@ const blank={template:'meaning-in-context',prompt:{en:'What goes in “喝___”
 const plan={difficulty:'easy' as const,newWords:[],newCharacters:[],reviewWords:[]};
 const write=async()=>JSON.stringify({questions:[blank]});
 
+test('blank prompt retry identifies the question and recovers at both display levels',async()=>{
+  const first={...blank,prompt:{en:'What does “茶” mean?',zh:['茶','？']}};
+  for(const storyLevel of [0.5,0.6]){
+    const prompts:string[]=[];
+    const questions=await generateQuestions(chapter,{...plan,storyLevel},['喝','茶'],async prompt=>{
+      prompts.push(prompt);
+      const en=prompts.length===1?'喝___？':blank.prompt.en;
+      return JSON.stringify({questions:[first,{...blank,prompt:{...blank.prompt,en}}]});
+    },undefined,2);
+    assert.equal(prompts.length,2);
+    assert.match(prompts[1],/Question 2 \(meaning-in-context\).*prompt\.en.*English question.*Chinese excerpt.*___/);
+    assert.deepEqual(questions.map(q=>q.prompt.en),[first.prompt.en,blank.prompt.en]);
+  }
+});
+
+test('failed retries distinguish missing and malformed English prompts',async()=>{
+  let calls=0;
+  await assert.rejects(generateQuestions(chapter,plan,['喝','茶'],async prompt=>{
+    if(calls===1)assert.match(prompt,/prompt\.en is missing/);
+    if(calls===2)assert.match(prompt,/prompt\.en must be a string/);
+    const en=[undefined,[], ''][calls++];
+    return JSON.stringify({questions:[{...blank,prompt:{...blank.prompt,en}}]});
+  }),/Attempt 3.*Question 1 \(meaning-in-context\).*prompt\.en is empty/);
+  assert.equal(calls,3);
+});
+
 test('reader and placement use English through 0.5 and English meanings for blanks at 0.6',async()=>{
   for(const level of [0.5,0.6]){
     const store=await testStore(),id='tea-'+level;

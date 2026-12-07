@@ -3,6 +3,7 @@ import {showBadges} from '../badges.js';
 import {startWordReview} from './flashcards.js';
 import {icon} from '../icons.js';
 import {el} from '../ui.js';
+import {phoneNavigation,storyStops} from '../story-navigation.js';
 
 function storyTags(result,signal){
   const row=el('div',null,'summary-tags');
@@ -56,6 +57,20 @@ export function setup(ui) {
   ui.route('summary',async({root,parts,signal})=>{
     const id=encodeURIComponent(parts[0]);
     const base='/api/stories/'+id;
+    const [{story},completion]=await Promise.all([api(base,undefined,signal),api(base+'/completion',undefined,signal)]);
+    if(signal.aborted)return;
+    const stops=storyStops(story);
+    phoneNavigation(root,stops,stops.at(-1));
+    if(!completion.finished){
+      const chapters=stops.filter(stop=>stop.chapter!==undefined&&!stop.round);
+      const reviews=stops.filter(stop=>stop.round);
+      const metrics=[[chapters.filter(stop=>stop.done||completion.chapters.includes(stop.chapter)).length+'/'+chapters.length,'Chapters read']];
+      if(reviews.length)metrics.push([reviews.filter(stop=>stop.done).length+'/'+reviews.length,'Word reviews complete']);
+      root.append(summaryHeading('Story in progress',story.title,metrics,null,{celebrate:false}));
+      const unfinished=stops.find(stop=>stop.chapter!==undefined && !stop.done && !completion.chapters.includes(stop.chapter));
+      if(unfinished)root.append(link('Continue · '+unfinished.label,unfinished.href,'button'));
+      return;
+    }
     const result=await api(base+'/summary',undefined,signal);
     if(signal.aborted)return;
     const metrics=[[result.chapters,result.chapters===1?'Chapter read':'Chapters read'],[result.distinctWords,'Distinct words']];

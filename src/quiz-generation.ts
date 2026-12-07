@@ -23,20 +23,29 @@ export async function generateQuestions(chapter:Chapter,plan:QuestionPlan,words:
     'Write exactly '+count+' factual comprehension question(s) about this chapter. Test a different detail in each, drawing on different sentences and teaching targets where possible. Use three plausible distinct choices per question, exactly one supported by the cited sentence. Vary correct answer positions.',
     'Choose a template that fits the evidence. Include template: event-detail (who, what, where, when), meaning-in-context (interpret a word or a quoted sentence with a ___ blank), speaker-intent (purpose of a line), or apply-rule (apply a stated rule or schedule to a concrete case).',
     'Assume the passage is open. Character matching alone must never solve the question. For a blank, use meaning-in-context: quote the Chinese sentence with ___ in place of the cited word in both versions of the prompt. The correct English choice is its meaning in that sentence.',
+    'At every level, prompt.en must ask the question in English, even when the learner sees prompt.zh. For a blank, wrap the chapter excerpt in an English question, for example "en":"Which meaning fits the blank in “他等了___。”?"',
     'Keep choices short and parallel: one word or a short phrase whenever possible. Use plausible alternatives of the same kind. Vary templates when the passage supports it.',
     beginner?'The learner sees English prompts and choices, including the Chinese excerpt being interpreted.':'The learner sees Chinese prompts and Chinese choices, except meaning-in-context always uses English choices.',
     'Each question has prompt, choices, correct (0-2), word (the exact tested Chinese word), paragraph and token (its zero-based indices in the source), and characters (explicitly tested target characters within that word, or []).',
     'For each displayed Chinese part supply {"zh":["segmented","words"],"en":"natural English translation"}. For parts displayed in English, supply {"en":"English text"}. Use only approved words, punctuation and ___ blanks in Chinese.',
     'Prioritize these teaching or review words where they occur: '+[...plan.newWords,...plan.reviewWords,plan.compound].filter(w=>w&&(!assigned||assigned.has(w))).join('、'),
     ...(examTargets?['Test each of these words exactly once as the cited word: '+examTargets.join('、')]:[]),
-    'Use only allowed words and participant names in prompts and choices. Cite an ordinary vocabulary word as the learning target.',
+    'Use only allowed Chinese words and participant names for the Chinese wording in prompts and choices. Cite an ordinary vocabulary word as the learning target.',
     'Eligible target characters: '+[...targetChars].join('、'),
     'Allowed words: '+words.join('、'),
     'Chapter paragraphs with indexed tokens:',...source
   ].join('\n');
   function bilingual(value:any,field:string,englishOnly=false):QuizText {
-    const englishText=field==='prompt'?/[a-z]/i:/[a-z0-9]/i;
-    if(typeof value?.en!=='string'||!englishText.test(value.en))throw Error(field+'.en needs an English translation.');
+    if(field==='prompt'){
+      const en=value?.en;
+      const guidance='Write an English question. For a blank, keep the quoted Chinese excerpt with ___ in that question.';
+      if(en===undefined)throw Error('prompt.en is missing. '+guidance);
+      if(typeof en!=='string')throw Error('prompt.en must be a string. '+guidance);
+      if(!en.trim())throw Error('prompt.en is empty. '+guidance);
+      if(!/[a-z]/i.test(en))throw Error('prompt.en lacks English wording. '+guidance);
+    }else if(typeof value?.en!=='string'||!/[a-z0-9]/i.test(value.en)){
+      throw Error(field+'.en needs an English translation.');
+    }
     if(englishOnly && value.zh===undefined)return {zh:'',en:value.en.trim(),words:[]};
     const chunks=Array.isArray(value.zh)?value.zh:[value.zh];
     const words:string[]=[];
@@ -74,19 +83,27 @@ export async function generateQuestions(chapter:Chapter,plan:QuestionPlan,words:
       word:occurrence.entry,sense:occurrence.sense,characters:[...new Set<string>(q.characters)]};
   }
   let prompt=instructions;
+  const failures:string[]=[];
   for(let attempt=0;;attempt++){
     const raw=await write(prompt);
     try{
       const {questions}=JSON.parse(raw);
       if(!Array.isArray(questions)||questions.length!==count)throw Error('Expected exactly '+count+' question(s).');
-      const checked=questions.map(validate);
+      const checked=questions.map((question,index)=>{
+        try{return validate(question);}
+        catch(error){
+          const template=questionTemplates.includes(question?.template)?' ('+question.template+')':'';
+          throw Error('Question '+(index+1)+template+': '+(error instanceof Error?error.message:'Invalid question.'));
+        }
+      });
       if(examTargets?.some(word=>!checked.some(q=>q.word===word)))throw Error('Test every assigned word exactly once.');
       if(new Set(checked.map(q=>(beginner?q.prompt.en:q.prompt.zh).toLowerCase().replace(/[\p{P}\s]/gu,''))).size!==count)throw Error('Ask a distinct question about a different chapter detail each time.');
       return checked;
     }catch(error){
       const message=error instanceof Error?error.message:'Invalid question.';
-      if(attempt===2)throw Error('Unable to prepare questions for '+chapter.title+'. '+message);
-      prompt=instructions+'\nPrevious draft:\n'+raw.slice(0,6000)+'\nCorrection needed: '+message+' Return the complete corrected JSON.';
+      failures.push('Attempt '+(attempt+1)+': '+message);
+      if(attempt===2)throw Error('Unable to prepare questions for '+chapter.title+'. '+failures.join(' '));
+      prompt=instructions+'\nPrevious draft:\n'+raw.slice(0,6000)+'\nCorrection needed: '+message+' Preserve valid questions and return the complete corrected JSON.';
     }
   }
 }

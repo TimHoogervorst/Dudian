@@ -2,9 +2,8 @@ import {el,link} from './ui.js';
 import {addSpeaker} from './reader-audio.js';
 import {icon} from './icons.js';
 
-export function reviewHref(id,chapter,round){
-  return '#/read/'+encodeURIComponent(id)+'/'+chapter+'/review/'+round;
-}
+import {phoneNavigation,storyStops} from './story-navigation.js';
+export {reviewHref} from './story-navigation.js';
 
 export function readerFrame(root,{title,back,dictionary,lookupHint='Select a word to read its meaning.'}){
   const grid=el('div',null,'reader-grid');
@@ -49,32 +48,26 @@ export function chapterHeading(label,title){
 }
 
 export function readerLayout(root,story,activeChapter,activeReview){
-  const id=story.id;
   const frame=readerFrame(root,{title:story.title,back:link('← Reading desk','#/home','text-link'),dictionary:!activeReview,
     lookupHint:activeChapter===-1?'Hover or tap a summary word to see its meaning.':undefined});
   const {list}=frame;
-  if(story.cover){
-    const item=el('li'),cover=link('Introduction','#/introduction/'+encodeURIComponent(id));
-    cover.prepend(icon('book'));
-    if(activeChapter===-1)cover.setAttribute('aria-current','page');
-    item.append(cover);list.append(item);
+  const stops=storyStops(story);
+  const current=activeChapter===-1?stops[0]:
+    stops.find(stop=>stop.chapter===activeChapter && stop.round===activeReview);
+  for(const stop of stops.slice(0,-1)){
+    const row=el('li'),entry=link(stop.label,stop.href);
+    if(stop.round){
+      entry.dataset.review=stop.round;
+      entry.prepend(icon(stop.icon));
+    }else if(stop.chapter!==undefined){
+      entry.dataset.chapter=stop.chapter;
+      entry.prepend(el('span',String(stop.chapter+1),'chapter-number'));
+    }else entry.prepend(icon(stop.icon));
+    if(stop===current)entry.setAttribute('aria-current','page');
+    if(stop.done)addCheckmark(entry);
+    row.append(entry);list.append(row);
   }
-  story.chapters.forEach((item,i)=>{
-    const li=el('li'), a=link(item.title,'#/read/'+encodeURIComponent(id)+'/'+i);
-    a.dataset.chapter=i;
-    a.prepend(el('span',String(i+1),'chapter-number'));
-    if(i===activeChapter && !activeReview)a.setAttribute('aria-current','page');
-    li.append(a); list.append(li);
-    if(item.readingDone)addCheckmark(a);
-    for(const review of item.reviews??[]){
-      const row=el('li'),entry=link('Word review '+review.round,reviewHref(id,i,review.round));
-      entry.dataset.review=review.round;
-      entry.prepend(icon('books'));
-      if(i===activeChapter && activeReview===review.round)entry.setAttribute('aria-current','page');
-      if(review.done)addCheckmark(entry);
-      row.append(entry);list.append(row);
-    }
-  });
+  phoneNavigation(root,stops,current);
   return frame;
 }
 

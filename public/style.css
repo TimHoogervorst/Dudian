@@ -202,3 +202,78 @@ main:has(.reader-grid){padding-top:clamp(14px,1.4vw,22px)}
   .page-settings .story-settings label:has(select),.page-settings .story-settings label:has(input[type=password]) { display:grid; gap:.3rem }
   .settings-card select { width:100% }
 }
+
+.story-symbols,.story-dock { display:none }
+
+@media (max-width:640px), (orientation:landscape) and (max-height:500px) and (pointer:coarse) {
+  body:has(.story-dock) {
+    --reading-dock-height:calc(50px + env(safe-area-inset-bottom));
+  }
+  body:has(.story-dock) .masthead,
+  .page:has(.story-dock) .chapter-list { display:none }
+  main:has(.story-dock) {
+    padding:max(.2rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right))
+      calc(var(--reading-dock-height) + 1.25rem) max(1rem,env(safe-area-inset-left));
+  }
+  .page:has(.story-dock) .reader-grid { display:block }
+  .page:has(.story-dock) .reader-center:not(:has(.baby-pages)) .paragraph-nav { display:none }
+  .story-symbols {
+    position:relative;
+    display:flex;
+    justify-content:safe center;
+    overflow-x:auto;
+    width:100%;
+    border-bottom:1px solid var(--line);
+    scrollbar-width:thin;
+  }
+  .story-symbols a,.story-dock :is(a,span) {
+    display:grid;
+    place-items:center;
+    color:var(--red);
+    min-height:44px;
+  }
+  .story-symbols a {
+    flex:0 0 44px;
+    color:var(--muted);
+    border-bottom:2px solid transparent;
+  }
+  .story-symbols [aria-current] { color:var(--red);border-color:currentColor }
+  .story-symbols .ui-icon { width:18px;height:18px }
+  .page:has(.story-dock) .chapter-heading {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:baseline;
+    justify-content:center;
+    gap:.25rem .65rem;
+    margin:.6rem 0;
+  }
+  .page:has(.story-dock) .chapter-heading :is(.overline,h1) { margin:0 }
+  .page:has(.story-dock) .chapter-heading h1 { font-size:1.35rem }
+  .story-dock {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(44px,5rem));
+    justify-content:center;
+    align-items:center;
+    position:fixed;
+    z-index:8;
+    inset:auto 0 0;
+    height:var(--reading-dock-height);
+    padding-bottom:env(safe-area-inset-bottom);
+    box-sizing:border-box;
+    background:var(--paper);
+    border-top:1px solid var(--line);
+  }
+  .story-dock span { opacity:.28 }
+  .story-dock .ui-icon { width:20px;height:20px }
+  .page:has(.story-dock) .dictionary:not(.has-word) { display:none }
+  .page:has(.story-dock) .dictionary.has-word {
+    position:fixed;
+    inset:auto max(.65rem,env(safe-area-inset-right)) calc(var(--reading-dock-height) + .4rem) max(.65rem,env(safe-area-inset-left));
+    max-height:50dvh;
+    overflow:auto;
+    z-index:7;
+    box-shadow:0 6px 35px #42231832;
+  }
+  .page:has(.story-dock) .dictionary-close { display:block;position:absolute;right:.5rem;top:.5rem }
+  body:has(.story-dock) #notice:not(:empty) { bottom:calc(var(--reading-dock-height) + .5rem) }
+}
