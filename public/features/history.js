@@ -1,3 +1,4 @@
+import {guestBookmark,guestNotice} from '../guest.js';
 import {readingProgress} from '../reading-progress.js';
 import {icon} from '../icons.js';
 import {coverImage} from './art.js';
@@ -47,7 +48,7 @@ export function setup(ui) {
     }
     art.setAttribute('aria-hidden','true');
     frame.append(art);
-    if(story)frame.append(statusBadge(story));
+    if(story && !ui.guest)frame.append(statusBadge(story));
     return frame;
   }
   function listing(stories,manage=false) {
@@ -81,9 +82,9 @@ export function setup(ui) {
   }
   ui.route('home',async context=>{
     const {root,signal}=context;
-    const [{stories,current},progress]=await Promise.all([api('/api/history?home&focus',undefined,signal),api('/api/reading-progress?dashboard',undefined,signal)]);
+    const [{stories,current},progress]=ui.guest?[await api('/api/guest/catalog',undefined,signal),null]:await Promise.all([api('/api/history?home&focus',undefined,signal),api('/api/reading-progress?dashboard',undefined,signal)]);
     if(signal.aborted)return;
-    const featured=current??stories[0];
+    const featured=ui.guest?stories.find(s=>s.hskLevel===2)??stories[0]:current??stories[0];
     const overview=el('div',null,'dashboard-overview');
     const destination=current?read(current):featured?start(featured):'#/stories';
     const hero=link('',destination,'home-hero');
@@ -101,16 +102,20 @@ export function setup(ui) {
     const preview=featured && focusPreview(featured);
     if(preview)copy.append(preview);
     hero.append(copy);
-    const stats=el('div',null,'dashboard-stats');
-    const meter=readingProgress(progress.level,undefined,progress,{linkToProgression:true});
-    stats.append(el('section',null,'home-week'),meter);
-    overview.append(hero,stats);
+    overview.append(hero);
+    if(!ui.guest){
+      const stats=el('div',null,'dashboard-stats');
+      const meter=readingProgress(progress.level,undefined,progress,{linkToProgression:true});
+      stats.append(el('section',null,'home-week'),meter);
+      overview.append(stats);
+    }
     const shelf=el('section');
     const bar=el('header',null,'shelf-heading');
     bar.append(el('h2','More stories'),link('See all →','#/stories','text-link'));
-    const more=stories.filter(story=>story.id!==featured?.id);
+    const others=stories.filter(story=>story.id!==featured?.id);
+    const more=ui.guest?Array.from({length:6},(_,i)=>others.find(s=>s.hskLevel===i+1)).filter(Boolean):others;
     const list=listing(more);
-    if(more.length<3){
+    if(!ui.guest && more.length<3){
       if(!more.length)list.replaceChildren();
       const tile=el('li',null,'request-stories');
       const button=el('button');
@@ -137,16 +142,22 @@ export function setup(ui) {
       link('Data credits',repo+'/blob/main/data/NOTICE.md','text-link'),
       link('Give feedback',repo+'/issues','text-link'));
     footer.append(el('small','© Dudian'),links);
-    root.append(overview,shelf,footer);
+    root.append(overview);
+    if(ui.guest){
+      const previous=stories.find(s=>s.id===guestBookmark()?.id);
+      if(previous)root.append(link('Continue reading · '+previous.title,read(previous),'text-link'));
+      if(!localStorage.getItem('dudian.guest.dismissed'))root.append(guestNotice());
+    }
+    root.append(shelf,footer);
   });
   ui.route('stories',async context=>{
     const {root,signal}=context;
-    const {stories}=await api('/api/history?focus',undefined,signal);
+    const {stories}=await api(ui.guest?'/api/guest/catalog':'/api/history?focus',undefined,signal);
     if(signal.aborted)return;
     const saved=new URLSearchParams(context.parts[0]);
     const requestedSize=Number(saved.get('size')??localStorage.getItem('storiesPageSize'));
     let size=storyPageSizes.includes(requestedSize)?requestedSize:10;
-    const search=storySearch(root,context.parts,()=>renderPage(1));
+    const search=storySearch(root,context.parts,()=>renderPage(1),!ui.guest);
     const shelf=el('div');
     const pages=el('nav',null,'lib-pages');
     pages.setAttribute('aria-label','Story pages');
@@ -177,7 +188,7 @@ export function setup(ui) {
     renderPage(Number(saved.get('page')));
   });
   ui.on('reader-ready',async({story,signal,onLeave})=>{
-    if(signal.aborted)return;
+    if(ui.guest || signal.aborted)return;
     const opened=api('/api/stories/'+encodeURIComponent(story.id)+'/opened',{});
     onLeave(()=>opened);
     await opened;

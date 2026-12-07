@@ -1,3 +1,5 @@
+import {recordVisit} from './visits.ts';
+import {serveGuest} from './guest.ts';
 import Fastify from 'fastify';
 import {reportFailure,startMonitoring} from './monitoring/node.ts';
 import { readerOrigin } from './reader-origin.ts';
@@ -39,7 +41,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('*',(_request,stream,done)=>done(null,stream));
   const publicLimits=new Map(Object.entries({
-    'GET /api/session':120,'GET /api/reader-count':120,'GET /api/registration':120,'GET /api/catalog-readiness':600,
+    'POST /api/guest/check':120,'POST /api/visit':600,'GET /api/session':120,'GET /api/reader-count':120,'GET /api/registration':120,'GET /api/catalog-readiness':600,
     'POST /api/login':20,'POST /api/register':10,'POST /api/logout':60,
     'POST /api/setup-info':20,'POST /api/setup':10
   }));
@@ -54,11 +56,12 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
     if(req.method!=='GET' && req.method!=='HEAD' && req.headers.origin && req.headers.origin!==readerOrigin)
       return reply.code(403).send({error:'Cross-origin writes are unavailable.'});
     const operation=req.method+' '+path;
-    const allowance=publicLimits.get(operation);
+    const guestRead=req.method==='GET' && path.startsWith('/api/guest/');
+    const allowance=guestRead?600:publicLimits.get(operation);
     if(allowance!==undefined){
       const now=clock();
       if(now>=windowEnd){usage.clear();windowEnd=now+60_000;}
-      const key=operation+' '+(req.headers['x-reader-client-ip']??req.socket.remoteAddress);
+      const key=(guestRead?'guest reads':operation)+' '+(req.headers['x-reader-client-ip']??req.socket.remoteAddress);
       const count=usage.get(key)??0;
       if(count>=allowance){
         const wait=Math.ceil((windowEnd-now)/1000);
@@ -86,6 +89,9 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
       const path = decodeURIComponent(url.pathname);
       res.setHeader('X-Content-Type-Options','nosniff');
       const operation=req.method+' '+path;
+      if(operation==='POST /api/visit'){await recordVisit(pool,req,res,await body(req));return json(200,{});}
+      if(operation==='GET /api/guest/features')return json(200,{css:files('public/features').filter(f=>f.endsWith('.css')),js:['art.js','generation.js','history.js','library.js','word-actions.js']});
+      if(operation==='POST /api/guest/check' || (req.method==='GET' && path.startsWith('/api/guest/')))return await serveGuest(pool,{req,res,url,json});
       if(path.startsWith('/internal/admin/')){
         if(!adminSecret || req.headers.authorization!=='Bearer '+adminSecret)throw new HttpError(403,'Admin service required.');
         if(req.method!=='POST')throw new HttpError(405,'Method unavailable.');
@@ -105,7 +111,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
         if(!account)return json(200,{username:null});
         const db=new LearnerDatabase(pool,account.id);
         const preferences=await db.prepare('SELECT avatar,appearance FROM reader_preferences WHERE id=1').get();
-        return json(200,{username:account.username,avatar:preferences?.avatar??'baobao',appearance:preferences?.appearance??'light'});
+        return json(200,{username:account.username,avatar:preferences?.avatar??'baobao',appearance:preferences?.appearance??'dark'});
       }
       if (path==='/api/reader-count' && req.method==='GET') {
         const result = await pool.query('SELECT count(*) AS total FROM accounts');
@@ -138,7 +144,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
         }
         const account = await sessionAccount(pool,req);
         res.setHeader('Cache-Control','no-store');
-        if ((loginPage && account) || (!loginPage && !account)) {
+        if ((loginPage && account) || (!loginPage && !account && !url.searchParams.has('explore'))) {
           // Browsers carry the original reader fragment across this redirect.
           res.writeHead(302,{Location:account?'/':'/login'});
           return res.end();

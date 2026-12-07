@@ -64,10 +64,10 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
     };
     legend.append(button);
   }
-  summary.append(legend);
+  if(!ui.guest)summary.append(legend);
   const grid = el('div',null,'lib-grid');
   function tileFor(item) {
-    const tile = link('',detail(kind,item.text,item.sense),'lib-tile lib-'+item.color);
+    const tile = link('',detail(kind,item.text,item.sense),item.color?'lib-tile lib-'+item.color:'lib-tile');
     const status=labels[item.color];
     const gloss=item.meaning?.split(';')[0].trim() || item.meaning;
     tile.setAttribute('aria-label',[item.text,item.pinyin,status,gloss].filter(Boolean).join(' · '));
@@ -77,7 +77,8 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
     headword.lang='zh-Hans';
     const reading=el('div',null,'tile-reading');
     reading.append(headword,el('span',item.pinyin));
-    tile.append(badge,reading);
+    if(!ui.guest)tile.append(badge);
+    tile.append(reading);
     if(gloss)tile.append(el('small',gloss,'tile-gloss'));
     return tile;
   }
@@ -94,7 +95,7 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
   let version=0;
   async function refresh(pageNumber,term) {
     const request=++version;
-    const result=await api('/api/library?'+new URLSearchParams({kind,level,page:pageNumber,pageSize:size,q:term,status:filter}),undefined,signal);
+    const result=await api((ui.guest?'/api/guest/dictionary?':'/api/library?')+new URLSearchParams({kind,level,page:pageNumber,pageSize:size,q:term,status:filter}),undefined,signal);
     if (signal.aborted || request!==version) return;
     count.textContent=result.total+' '+(result.total===1?kind:labelFor(kind).toLowerCase());
     grid.replaceChildren(...result.items.map(tileFor));
@@ -111,7 +112,7 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
     const term=search.value.trim();
     history.pushState(null,'',browse(kind,level,1,size,term));
     for(const tab of tabs.children){
-      tab.href=browse(tab.dataset.kind,level,1,size,term);
+      tab.hash=browse(tab.dataset.kind,level,1,size,term);
       if(tab.dataset.kind===kind)tab.setAttribute('aria-current','page');
       else tab.removeAttribute('aria-current');
     }
@@ -123,7 +124,7 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
     version++;
     const term=search.value.trim();
     history.replaceState(null,'',browse(kind,level,1,size,term));
-    for (const tab of tabs.children) tab.href=browse(tab.dataset.kind,level,1,size,term);
+    for (const tab of tabs.children) tab.hash=browse(tab.dataset.kind,level,1,size,term);
     timer=setTimeout(()=>refresh(1,term).catch(error=>{if(!signal.aborted) count.textContent=error.message;}),150);
   };
   signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
@@ -167,7 +168,7 @@ function strengthMeter(text){
 async function renderDetail(root,kind,text,sense) {
   const query = new URLSearchParams({kind,text});
   if (sense) query.set('sense',sense);
-  const item = await api('/api/library?'+query);
+  const item = await api((ui.guest?'/api/guest/dictionary?':'/api/library?')+query);
   const primary = item.senses.find(s=>s.id===item.primarySense) ?? item.senses[0];
   const current = item.senses.find(s=>s.id===sense) ?? primary;
   const entry = el('article',null,'lib-entry');
@@ -184,13 +185,16 @@ async function renderDetail(root,kind,text,sense) {
     time.textContent='Last seen '+seen.toLocaleDateString(undefined,{dateStyle:'medium'});
     time.dateTime=seen.toISOString();
   }
-  strength.update(item);
+  if(!ui.guest)strength.update(item);
   updateSeen(item.lastSeen);
-  header.append(el('p',labelFor(kind)+(item.level ? ' · HSK '+item.level : ''),'overline'),badge,headword);
+  header.append(el('p',labelFor(kind)+(item.level ? ' · HSK '+item.level : ''),'overline'));
+  if(!ui.guest)header.append(badge);
+  header.append(headword);
   const mainReading=el('div',null,'lib-primary-reading');
   mainReading.append(el('strong',primary.pinyin),el('p',primary.meaning));
   header.append(mainReading);
-  entry.append(header,strength.meter,time);
+  entry.append(header);
+  if(!ui.guest)entry.append(strength.meter,time);
 
   const readings = new Map();
   for (const s of item.senses) {
@@ -260,7 +264,7 @@ export function setup(ui) {
       return renderDetail(root,kind,parts[2],parts[3]);
     }
     const size=Number(parts[3]??localStorage.getItem('libraryPageSize')??50);
-    const hasFilter=parts.length>=6 && parts.at(-2)==='status' && Object.hasOwn(labels,parts.at(-1));
+    const hasFilter=!ui.guest && parts.length>=6 && parts.at(-2)==='status' && Object.hasOwn(labels,parts.at(-1));
     const term=(hasFilter?parts.slice(0,-2):parts)[4]??'';
     await renderList(root,kind,Number(parts[1]??1),Number(parts[2]??1),sizes.includes(size)?size:50,term,hasFilter?parts.at(-1):'',signal);
   });

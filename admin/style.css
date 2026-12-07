@@ -138,3 +138,11 @@ main > label { width:max-content; max-width:100% }
 .job-timeline li {padding:.25rem 0}
 .job-timeline time {font-variant-numeric:tabular-nums;margin-right:.8rem;color:var(--muted)}
 .job-timeline li:last-child {font-weight:650}
+
+.visits-list {list-style:none;padding:0;margin:1rem 0;}
+.visits-list li {padding:.75rem 0;border-bottom:1px solid var(--line);}
+.visits-list p {margin:.2rem 0;}
+.visits-list small {color:var(--muted);}
+.visit-history-scroll {max-width:100%;overflow-x:auto;margin-bottom:1rem;}
+.visit-history-scroll table {width:100%;border-collapse:collapse;font: .9rem/1.45 var(--sans);}
+.visit-history-scroll :is(th,td) {text-align:left;padding:.6rem .75rem;border-bottom:1px solid var(--line);white-space:nowrap;}

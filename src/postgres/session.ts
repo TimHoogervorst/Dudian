@@ -23,7 +23,7 @@ function cookie(res: ServerResponse, value: string, seconds: number) {
   const secure=readerOrigin.startsWith('https:') ? '; Secure' : '';
   res.setHeader('Set-Cookie',cookieName+'='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+seconds+secure);
 }
-export async function sessionAccount(pool: Pool, req: IncomingMessage) {
+export async function sessionAccount(pool: Pool|PoolClient, req: IncomingMessage) {
   const value = token(req);
   if (!value) return null;
   return (await pool.query(`SELECT a.id,a.username FROM sessions s JOIN accounts a ON a.id=s.account_id
@@ -64,7 +64,7 @@ export async function authenticate(pool: Pool, path: string, req: IncomingMessag
     await client.query("INSERT INTO sessions VALUES ($1,$2,now()+interval '30 days')",[digest(raw),account.id]);
     await client.query("SELECT set_config('dudian.account_id',$1,true)",[account.id]);
     const preference=await client.query('SELECT appearance FROM reader_preferences WHERE account_id=$1 AND id=1',[account.id]);
-    return {username:account.username,appearance:preference.rows[0]?.appearance??'light'};
+    return {username:account.username,appearance:preference.rows[0]?.appearance??'dark'};
   });
   cookie(res,raw,lifetime);
   return account;

@@ -3,6 +3,26 @@ import assert from 'node:assert/strict';
 import {ui,pageNavigation} from '../public/ui.js';
 import {activeSlice} from '../public/features/reading-week.js';
 import {trackParagraph} from '../public/paragraph-scroll.js';
+import {storyStops} from '../public/story-navigation.js';
+import {storyFragment} from '../public/resume-route.js';
+
+test('resume restores reader fragments including bookmarks saved by older clients',()=>{
+  assert.equal(storyFragment('#/read/tea%20shop/2'),'#/read/tea%20shop');
+  assert.equal(storyFragment('/introduction/tea%2Fshop'),'#/introduction/tea%2Fshop');
+  for(const other of [null,'','https://example.org','/settings','#/read/%'])assert.equal(storyFragment(other),'');
+});
+
+test('story navigation follows the authored order, including optional introductions and reviews',()=>{
+  const story={id:'a/b',format:{type:'dialogue'},chapters:[
+    {title:'First conversation',reviews:[{round:1},{round:2}]},{title:'Second conversation'}
+  ]};
+  const stops=storyStops(story);
+  assert.deepEqual(stops.map(stop=>stop.href),[
+    '#/read/a%2Fb/0','#/read/a%2Fb/0/review/1','#/read/a%2Fb/0/review/2','#/read/a%2Fb/1','#/summary/a%2Fb'
+  ]);
+  assert.equal(stops[0].icon,'conversation');
+  assert.equal(storyStops({...story,cover:{}})[0].href,'#/introduction/a%2Fb');
+});
 
 test('pending reader hooks stop on navigation and the new page waits for previous writes',async()=>{
   const navigation=pageNavigation();

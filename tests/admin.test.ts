@@ -176,11 +176,11 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   await pool.query('ALTER TABLE score_tracking DROP COLUMN fit_revision');
   await pool.query('DROP INDEX stories_level_idx');
   await pool.query("UPDATE stories SET content=content-'storyLevel' WHERE id='tea-shop'");
-  await pool.query('DROP TABLE story_requests,catalog_jobs; DROP FUNCTION catalog_job_event(); ALTER TABLE accounts DROP COLUMN email');
+  await pool.query('DROP TABLE reader_visits,story_requests,catalog_jobs; DROP FUNCTION catalog_job_event(); ALTER TABLE accounts DROP COLUMN email');
   await pool.query('ALTER TABLE score_tracking DROP COLUMN last_milestone_practice');
   await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,22);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,24);
   assert.equal((await store.story('tea-shop')).storyLevel,0.8);
   const result=await insights(pool);
   assert.equal(result.all.count,1);

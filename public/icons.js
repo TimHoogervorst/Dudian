@@ -1,4 +1,8 @@
 const paths = {
+  closedBook: 'M6 3h13v18H7a3 3 0 0 1-3-3V6a3 3 0 0 1 2-3Zm13 14H7a3 3 0 0 0-3 2',
+  chevronLeft: 'm15 5-7 7 7 7',
+  chevronRight: 'm9 5 7 7-7 7',
+  circle: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0Z',
   check: 'm4 12 5 5L20 6',
   activity: 'M2 12h5l3-8 4 16 3-8h5',
   alert: 'm12 3 10 18H2Zm0 6v5m0 2v1',

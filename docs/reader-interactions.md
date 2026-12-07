@@ -2,6 +2,38 @@
 
 ## Homepage
 
+### Guest entry and homepage
+
+On the welcome screen, show the large Dudian logo and the brush landscape with the light and dark treatments from the GitHub Pages hero. Offer **Explore Dudian** and **Create an account or sign in**. The account action shrinks the logo and opens the login form. Below **Log in**, place **Create an account** and **Explore Dudian** side by side. When registration is closed, label the welcome action **Sign in** and hide the registration option. Signed-in learners go straight to their reader.
+
+**Explore Dudian** opens the guest homepage. A shared story link opens its story directly. Use a dismissible inline note to explain that an account saves learning progress and enables personal recommendations.
+
+Remember the choice to explore in this browser so a returning guest lands on Home. Explicit sign-out returns to the welcome screen.
+
+Use Dark as the default reader appearance on a fresh browser and for a newly created account. Honor an existing saved appearance. Guest Settings offers Appearance and Show pinyin above words. Store these choices locally in the browser. Account settings apply after sign-in.
+
+Feature a stable HSK 2 story. Under **More stories**, show one available catalog title per HSK band from 1 through 6 in ascending order, labeled by level. Skip the featured title and omit a band if it has no other title. When this browser has an unfinished guest story, show a separate **Continue reading** link above the shelf. Reserve weekly activity and the HSK progress meter for signed-in learners.
+
+### Guest navigation
+
+Use a single guest dashboard invitation. Link **Create an account** in the banner to Progression. Its dismiss icon hides the banner on future visits in the same browser and lets the story shelf move up.
+
+Keep Library, Dictionary, and Progression visible. Guest Library opens on the full published story catalog across HSK levels. Keep the existing search, HSK level selector, and difficulty selector. Omit the personalized recommendations section, the Not started, In progress, and Finished filters, and their matching card badges. The fixed HSK story selections belong on Home.
+
+Use the existing Dictionary layout for guests, including the Characters and Words tabs, HSK 1–6 selector, search field, result cards, and entry pages. Search Chinese, pinyin, or English within the selected tab and level. Keep HSK labels, pronunciations, meanings, and links between words and characters. Omit reading-status filters, status colors and badges, strength meters, and last-seen dates throughout the list and entry views. In-story word lookup remains available while reading.
+
+On Progression, explain that a learner account tracks which characters the reader knows, recommends stories and practice, and lets the reader take HSK milestone tests. Offer one **Sign in or create an account** button that opens the account prompt. Use **Sign in** when registration is closed. The guest profile control also leads to that prompt.
+
+### Guest story introductions and word lookup
+
+Keep hover and tap definitions available. Omit the New and Struggling annotations in the guest reader.
+
+Keep the existing **Character focus** cards on each introduction. Show the Chinese text, pinyin, meaning, and example word when available. Omit the learner-status tag and its color on every card.
+
+Tapping a word in the introduction or a chapter shows its stored pronunciation and meaning for that occurrence. Keep the **General meaning** label when the story supplies a general gloss. Provide a Dictionary button for the corresponding word or character, opening the selected sense when available. Guest lookups use the story and dictionary data already served by the backend and record no learning event. Omit the difficulty button, double-tap difficulty gesture, and personal status labels in the reading text.
+
+### Signed-in homepage
+
 Use Dudian’s existing logo, story artwork, and light and dark palettes. Give the featured story a full-width banner. Fade the illustration into the page background behind the title, HSK level, difficulty, and reading action. Keep the text legible across covers.
 
 Feature the eligible unfinished story with the most recent reading activity. **Continue reading** resumes that story. When there is nothing to resume, feature the first recommendation with **Start reading**. When neither is available, keep the existing **Browse stories** action.
@@ -11,6 +43,18 @@ Place the seven days of **This week** and the HSK progress bar in one strip belo
 Show **More stories** below the strip as vertical Library cards. On hover or keyboard focus, the card grows slightly and the text panel rises to reveal up to three strong focus characters with pinyin and a count of additional characters. The banner retains its artwork zoom and reveals the same focus information. Feather the illustration around its edges with an asymmetric fade into the title area.
 
 On phones, place the artwork above the banner text. Keep strong focus characters visible on touchscreens. Lay out the seven days in one row, then the HSK bar, then a two-column story grid where space permits. A single tap on a recommendation with a cover opens its introduction. Recommendations without an introduction open directly in the reader.
+
+## Phone story reader
+
+Use the phone reader at viewport widths up to 640 CSS pixels and on short, touch-first landscape screens. Apply the layout to story reading across phone models. Wider desktop windows use the existing desktop reader. Placement and milestone tests use their assessment controls.
+
+Start the story just below the top safe area. Replace the Dudian masthead, profile button, and chapter list with a single row of tappable symbols above the compact chapter title. Use an open book for the Introduction, a book for prose, speech bubbles for dialogue, and the word-practice icon for a word review. Give each symbol an accessible name that identifies its destination and underline the current stop. The row and title scroll away with the story.
+
+Keep pinyin, paragraph audio, translation, and tap-to-open dictionary available while reading. Baby books keep their page controls within each chapter.
+
+Replace the global bottom navigation with three fixed controls above the bottom safe area. The left and right chevrons move to the previous and next stops in the same order as the symbol row. Begin with the Introduction when available, include each word review after its assigned chapter, and end at the Summary. The center circle returns directly to the Reading desk.
+
+Moving between stops leaves unfinished questions and reviews available to revisit. The Summary reflects the work the learner completed.
 
 ## Shared feedback
 

@@ -1,4 +1,5 @@
 import {createServer} from 'node:http';
+import {visitReport} from '../visits.ts';
 import {browserMonitoringScript,monitoringConfig,reportFailure,startMonitoring} from '../monitoring/node.ts';
 import {pbkdf2Sync,randomBytes,timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -83,6 +84,11 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
         const result=await pool.query("UPDATE story_requests SET status=$2 WHERE id=$1 AND status='requested'",[request[1],status]);
         if(!result.rowCount)throw new HttpError(409,'This request is no longer pending.');
         json(200,{});return;
+      }
+      if(req.method==='GET' && url.pathname==='/api/visits'){
+        const page=Number(url.searchParams.get('page')??0);
+        if(!Number.isSafeInteger(page) || page<0 || page>1_000_000)throw new HttpError(400,'Choose a valid visit history page.');
+        json(200,await visitReport(pool,page));return;
       }
       if(req.method==='GET' && url.pathname==='/api/users'){
         json(200,(await pool.query(`SELECT a.id,a.username,left(a.email,1)||'…@'||split_part(a.email,'@',2) AS masked_email,

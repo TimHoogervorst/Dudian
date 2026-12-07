@@ -52,7 +52,7 @@ export function createWeb(upstream:string){
       const forwarded=String(req.headers['x-forwarded-for']??'').split(',').at(-1)?.trim()??'';
       const trusted=(process.env.TRUSTED_PROXY_IPS??'').split(',').map(ip=>ip.trim()).includes(peer);
       const headers:Record<string,string>={'x-reader-client-ip':trusted&&isIP(forwarded)?forwarded:peer};
-      for(const name of ['content-type','content-length','cookie','origin','accept']){
+      for(const name of ['content-type','content-length','cookie','origin','accept','user-agent']){
         const value=req.headers[name];if(typeof value==='string')headers[name]=value;
       }
       const proxy=forward(backend,{method:req.method,path:url.pathname+url.search,headers},up=>{

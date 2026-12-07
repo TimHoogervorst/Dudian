@@ -1,4 +1,6 @@
+import {recordVisit,startVisits} from './visits.js';
 import {api} from './ui.js';
+import {storyFragment} from './resume-route.js';
 import {icon} from './icons.js';
 import {loginLandscape} from './login-landscape.js';
 
@@ -10,11 +12,35 @@ const error = document.querySelector('#account-error');
 let registering = false;
 const interrupted=sessionStorage.getItem('dudian.resume.user')??sessionStorage.getItem('dudian.reader');
 if(interrupted && !sessionStorage.getItem('dudian.resume.user')){
-  const story=location.hash.match(/^#\/read\/([^/]+)/);
-  sessionStorage.setItem('dudian.resume.route',story?story[0]:location.hash);
+  sessionStorage.setItem('dudian.resume.route',storyFragment(location.hash));
 }
 if(interrupted)error.textContent='Your session expired. Sign in to continue reading.';
-api('/api/registration').then(({enabled})=>{toggle.hidden=!enabled;}).catch(failure=>{error.textContent=failure.message;});
+const sharedStory=/^#\/(read|introduction)\//.test(location.hash);
+if(!interrupted && !location.search && (sharedStory || localStorage.getItem('dudian.exploring'))){
+  location.replace('/?explore'+location.hash);
+}else startVisits();
+const signIn=document.querySelector('#signin');
+function openForm(){
+  document.querySelector('.login-card').classList.remove('welcome');
+  document.querySelector('#welcome-actions').hidden=true;
+  document.querySelector('#reader-count').hidden=false;
+  form.hidden=false;
+  username.focus();
+}
+for(const button of document.querySelectorAll('.explore'))button.onclick=async()=>{
+  localStorage.setItem('dudian.exploring','1');
+  sessionStorage.removeItem('dudian.reader');
+  sessionStorage.removeItem('dudian.resume.user');
+  sessionStorage.removeItem('dudian.resume.route');
+  await recordVisit('explore');
+  location.assign('/?explore');
+};
+signIn.onclick=openForm;
+if(interrupted || location.search==='?account')openForm();
+api('/api/registration').then(({enabled})=>{
+  toggle.hidden=!enabled;
+  signIn.textContent=enabled?'Create an account or sign in':'Sign in';
+}).catch(failure=>{error.textContent=failure.message;});
 username.before(icon('person'));
 email.before(icon('mail'));
 password.before(icon('lock'));
@@ -61,12 +87,13 @@ form.onsubmit = async event => {
     const account=await api(form.getAttribute('action'), {username:username.value,password:password.value,
       ...(registering && {email:email.value})});
     window.applyReaderAppearance(account.appearance);
+    await recordVisit(registering?'register':'signin');
     const destination=interrupted
       ? (interrupted===account.username ? sessionStorage.getItem('dudian.resume.route')??'' : '')
       : location.hash;
-    sessionStorage.removeItem('dudian.resume.user');
-    sessionStorage.removeItem('dudian.resume.route');
-    location.replace('/'+destination);
+    sessionStorage.setItem('dudian.resume.user',account.username);
+    sessionStorage.setItem('dudian.resume.route',registering?'':storyFragment(destination));
+    location.replace('/');
   } catch (failure) {
     error.textContent = failure.message;
     submit.disabled = toggle.disabled = false;

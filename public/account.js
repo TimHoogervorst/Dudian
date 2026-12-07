@@ -9,7 +9,7 @@ export function portrait(id){
   return img;
 }
 
-export function accountMenu(username){
+export function accountMenu(username,guestLabel){
   const menu=el('div',null,'account-menu');
   const toggle=el('button',null,'profile-link');
   toggle.setAttribute('aria-label','Account menu for '+username);
@@ -24,8 +24,8 @@ export function accountMenu(username){
   }
   setOpen(false);
   toggle.onclick=()=>setOpen(links.hidden);
-  for(const [name,route,mark] of [['Profile','profile','person'],['Settings','settings','settings']]){
-    const item=link(name,'#/'+route);
+  for(const [name,route,mark] of [[guestLabel??'Profile','profile','person'],['Settings','settings','settings']]){
+    const item=link(name,guestLabel && route==='profile'?'/login?account':'#/'+route);
     item.prepend(icon(mark));
     item.onclick=()=>{setOpen(false);toggle.focus();};
     links.append(item);
@@ -118,7 +118,7 @@ export function logoutButton(){
   logout.prepend(icon('logout'));
   logout.onclick=async()=>{
     logout.disabled=true;
-    try{await api('/api/logout',{});sessionStorage.removeItem('dudian.reader');location.replace('/login');}
+    try{await api('/api/logout',{});sessionStorage.removeItem('dudian.reader');localStorage.removeItem('dudian.exploring');location.replace('/login');}
     catch(error){logout.disabled=false;ui.notice(error.message);}
   };
   return logout;

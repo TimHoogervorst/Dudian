@@ -1,0 +1,54 @@
+import type {Pool} from 'pg';
+import type {Context} from './backend.ts';
+import {body} from './http-body.ts';
+import {questionLanguages} from './question-language.ts';
+import {HttpError,type Story} from './store.ts';
+import {storyFocusEntries} from './story-focus.ts';
+import {dictionary} from './features/library.ts';
+import {imageType} from './cover-image.ts';
+import {catalogReadiness} from './catalog-readiness.ts';
+import {prepareCover} from './catalog-metadata.ts';
+import {bandAt} from './story-fit.ts';
+
+export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'json'>){
+  const {url,json,res}=ctx;
+  if(!(await catalogReadiness(pool)).ready)throw new HttpError(409,'The story catalog is being prepared.');
+  if(url.pathname==='/api/guest/check' && ctx.req.method==='POST'){
+    const {id,chapter,question,choice}=await body(ctx.req)??{};
+    if(typeof id!=='string' || ![chapter,question,choice].every(n=>Number.isSafeInteger(n) && n>=0))
+      throw new HttpError(400,'Choose an answer from the chapter.');
+    const {rows}=await pool.query("SELECT content->'chapters'->$2::int->'questions'->$3::int AS question FROM stories WHERE id=$1",[id,chapter,question]);
+    const q=rows[0]?.question;
+    if(!q || q.reviewRound || !q.choices[choice])throw new HttpError(400,'Choose an answer from the chapter.');
+    return json(200,{correct:q.correct});
+  }
+  if(await dictionary(ctx))return;
+  if(url.pathname==='/api/guest/catalog'){
+    const {rows}=await pool.query(`SELECT id,title,content->'preview' preview,content->>'difficulty' difficulty,
+      content->>'targetBand' band,content->>'storyLevel' level,content->'cover' IS NOT NULL AS "hasCover"
+      FROM stories ORDER BY id`);
+    return json(200,{stories:rows.map(({preview,band,level,...item})=>({...item,
+      hskLevel:Number(band)||bandAt(Math.round(Number(level)*10)),focus:storyFocusEntries(preview)}))});
+  }
+  const match=/^\/api\/guest\/stories\/([^/]+)(\/art\/image)?$/.exec(url.pathname);
+  if(!match)throw new HttpError(404,'Unknown guest endpoint.');
+  const id=decodeURIComponent(match[1]);
+  if(match[2]){
+    const {rows}=await pool.query('SELECT CASE WHEN $2 THEN coalesce(dark_image,image) ELSE image END image FROM story_art WHERE id=$1',[id,url.searchParams.get('appearance')==='dark']);
+    if(!rows[0]?.image){res.writeHead(302,{Location:'/baobao.png'});res.end();return;}
+    res.writeHead(200,{'Content-Type':imageType(rows[0].image)});res.end(rows[0].image);return;
+  }
+  const result=await pool.query('SELECT content FROM stories WHERE id=$1',[id]);
+  const story:Story=result.rows[0]?.content;
+  if(!story)throw new HttpError(404,'Story not found.');
+  prepareCover(story);
+  const {title,chapters,format,cover}=story;
+  return json(200,{story:{id,title,format,chapters:chapters.map(({questions,...chapter})=>({...chapter,
+    questions:questions?.flatMap((q,index)=>{
+      if(q.reviewRound)return [];
+      const language=questionLanguages(story.storyLevel,q);
+      return [{index,prompt:q.prompt[language.prompt],choices:q.choices.map(c=>c[language.choices])}];
+    })
+  })),cover:cover && {teaser:cover.teaser,tokens:cover.tokens}},
+    focus:storyFocusEntries(story.preview)});
+}
