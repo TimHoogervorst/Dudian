@@ -36,12 +36,12 @@ test('accounts keep separate bookmarks and can resume on a second browser',async
   const another=await signin('/api/register','Other','other-password');
   const appearance=async(cookie:string)=>(await (await page('/api/session',cookie)).json()).appearance;
   const preference='/api/reader-preferences/appearance';
-  assert.equal(await appearance(tim),'light');
-  assert.equal((await post(preference,{appearance:'dark'},tim)).status,200);
+  assert.equal(await appearance(tim),'dark');
+  assert.equal((await post(preference,{appearance:'light'},tim)).status,200);
   assert.equal((await post(preference,{appearance:'system'},tim)).status,400);
   assert.equal((await post('/api/reader-preferences',{pinyin:true},tim)).status,200);
-  assert.equal(await appearance(await signin('/api/login','Tim','first-password')),'dark');
-  assert.equal(await appearance(another),'light');
+  assert.equal(await appearance(await signin('/api/login','Tim','first-password')),'light');
+  assert.equal(await appearance(another),'dark');
   assert.equal((await post(preference,{appearance:'dark'})).status,401);
   const profile=await (await page('/api/profile',tim)).json();
   assert.equal(profile.avatar,'baobao');

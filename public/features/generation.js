@@ -7,12 +7,12 @@ export function setup(ui) {
   const {el,api,link}=ui;
   ui.route('introduction',async context=>{
     const {root,parts}=context;
-    const {story,focus}=await api('/api/stories/'+encodeURIComponent(parts[0])+'?focus=1',undefined,context.signal);
+    const {story,focus}=await api((ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(parts[0])+'?focus=1',undefined,context.signal);
     if(context.signal.aborted)return;
     let content=root;
     if(story.cover){
       const {center,aside,definition}=readerLayout(root,story,-1);
-      const completion=await api('/api/stories/'+encodeURIComponent(story.id)+'/completion',undefined,context.signal);
+      const completion=ui.guest?{chapters:[]}:await api('/api/stories/'+encodeURIComponent(story.id)+'/completion',undefined,context.signal);
       if(context.signal.aborted)return;
       markCompleted(root,completion.chapters);
       content=center;
@@ -33,13 +33,14 @@ export function setup(ui) {
         const card=el('li',null,'focus-card');
         card.dataset.wordCard=item.text;
         const hanzi=el('strong',item.text);hanzi.lang='zh-Hans';
-        card.append(focusState(item.color),hanzi,el('span',item.pinyin),el('span',(item.generalMeaning?'General meaning · ':'')+(item.meaning??''),'focus-meaning'));
+        if(!ui.guest)card.append(focusState(item.color));
+        card.append(hanzi,el('span',item.pinyin),el('span',(item.generalMeaning?'General meaning · ':'')+(item.meaning??''),'focus-meaning'));
         if(item.example && item.example!==item.text)card.append(el('small','In '+item.example));
         list.append(card);
       }
       content.append(el('h2','Character focus'),list);
     }
-    if(!story.cover)root.append(link('Begin reading','#/read/'+encodeURIComponent(story.id),'button'));
+    if(!story.cover || ui.guest)content.append(link('Begin reading','#/read/'+encodeURIComponent(story.id),'button'));
   });
 }
 

@@ -7,13 +7,14 @@ const actionId=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.to
 
 export function setup(ui) {
   ui.on('settings-reading',async ({root})=>{
-    const {pinyin}=await api('/api/reader-preferences');
+    const {pinyin}=ui.guest?{pinyin:localStorage.getItem('dudian.guest.pinyin')==='true'}:await api('/api/reader-preferences');
     const panel=el('section',null,'reader-pref');
     const label=el('label');
     const input=el('input');input.type='checkbox';input.checked=pinyin;
     input.onchange=async ()=>{
       input.disabled=true;
-      try{await api('/api/reader-preferences',{pinyin:input.checked});}
+      try{if(ui.guest)localStorage.setItem('dudian.guest.pinyin',String(input.checked));
+        else await api('/api/reader-preferences',{pinyin:input.checked});}
       catch(error){input.checked=!input.checked;ui.notice(error.message);}
       finally{input.disabled=false;}
     };
@@ -22,7 +23,7 @@ export function setup(ui) {
   async function bindWords(context){
     const {story,position,article,aside,definition}=context;
     const cover=position.chapter===-1;
-    const [{pinyin},marked]=await Promise.all([api('/api/reader-preferences',undefined,context.signal),
+    const [{pinyin},marked]=ui.guest?[{pinyin:localStorage.getItem('dudian.guest.pinyin')==='true'},[]]:await Promise.all([api('/api/reader-preferences',undefined,context.signal),
       cover?api('/api/cover-marks?story='+encodeURIComponent(story.id),undefined,context.signal):[]]);
     if(context.signal.aborted)return;
     const chapter=position.chapter;
@@ -33,7 +34,7 @@ export function setup(ui) {
       const action=++sequence;
       const paragraph=Number(word.dataset.paragraph),token=Number(word.dataset.token);
       const id=cover && kind==='difficulty'?'cover/'+story.id+'/'+token:actionId();
-      const meaning=kind==='preview'?(cover?story.cover.tokens[token]:story.chapters[chapter].paragraphs[paragraph][token]):
+      const meaning=ui.guest || kind==='preview'?(cover?story.cover.tokens[token]:story.chapters[chapter].paragraphs[paragraph][token]):
         await api('/api/word-action',{storyId:story.id,chapter,paragraph,token,kind,id});
       if(cover && kind==='difficulty' && !meaning.cast)word.classList.add('marked-word');
       if(cover && meaning.color)context.onStrengthChange?.(meaning.text,meaning.color);
@@ -47,13 +48,15 @@ export function setup(ui) {
       mark.setAttribute('aria-label',mark.title);
       mark.append(icon('flag'));
       mark.disabled=isMarked;mark.onclick=()=>{mark.disabled=true;write(word,'difficulty').catch(()=>{mark.disabled=false;});};
-      const entryKind=Array.from(meaning.text).length===1?'character':'word';
-      const entry=link('','#/library/'+entryKind+'/entry/'+encodeURIComponent(meaning.text)+(meaning.sense?'/'+meaning.sense:''));
+      const headword=meaning.entry??meaning.text;
+      const entryKind=Array.from(headword).length===1?'character':'word';
+      const entry=link('','#/library/'+entryKind+'/entry/'+encodeURIComponent(headword)+(meaning.sense?'/'+encodeURIComponent(meaning.sense):''));
       entry.title='View '+entryKind+' in Dictionary';
       entry.setAttribute('aria-label',entry.title);
       entry.append(icon('books'));
       const actions=el('div',null,'dictionary-actions');
-      actions.append(mark,entry);
+      if(!ui.guest)actions.append(mark);
+      actions.append(entry);
       if(meaning.cast==='person')actions.replaceChildren();
       if(meaning.cast==='baobao')actions.replaceChildren(link('Meet 包包','#/cast','text-link'));
       definition.replaceChildren(form,el('p',meaning.pinyin,'dictionary-reading'),el('p',(meaning.generalMeaning?'General meaning · ':'')+meaning.meaning,'dictionary-meaning'),actions);
@@ -137,7 +140,7 @@ export function setup(ui) {
         observer?.observe(span);
       }
       if(pinyin||characterClasses.size)span.replaceChildren(readingWord(token,pinyin,characterClasses));
-      span.onclick=()=>tap(span);
+      span.onclick=ui.guest?()=>action(span,'preview'):()=>tap(span);
       span.onkeydown=e=>{
         if(e.key==='Enter'||e.key===' '){e.preventDefault();action(span,'lookup');}
       };
@@ -148,7 +151,7 @@ export function setup(ui) {
   ui.on('reader',bindWords);
   ui.on('cover-reader',bindWords);
   ui.on('library',async ({root,parts})=>{
-    if(parts[0]!=='character'||parts[1]!=='entry'||!parts[2])return;
+    if(ui.guest || parts[0]!=='character'||parts[1]!=='entry'||!parts[2])return;
     const rows=await api('/api/usage-history?character='+encodeURIComponent(parts[2]));
     if(!rows.length)return;
     const section=el('section',null,'usage-history');section.append(el('h2','Marked in context'));

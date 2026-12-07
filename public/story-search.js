@@ -35,7 +35,7 @@ export function matchesStory(story,{q,status,level,difficulty}){
     || meaning?.toLowerCase().includes(term) || Boolean(sound && pinyin && plainPinyin(pinyin).includes(sound)));
 }
 
-export function storySearch(root,parts,onChange){
+export function storySearch(root,parts,onChange,showStatus=true){
   const saved=new URLSearchParams(parts[0]);
   const controls=el('div',null,'lib-controls story-controls');
   const search=el('input',null,'lib-search');
@@ -63,7 +63,7 @@ export function storySearch(root,parts,onChange){
   const chips=el('div',null,'lib-legend');
   chips.setAttribute('role','group');
   chips.setAttribute('aria-label','Filter by story status');
-  let status=Object.hasOwn(storyStatuses,saved.get('status'))?saved.get('status'):'';
+  let status=showStatus && Object.hasOwn(storyStatuses,saved.get('status'))?saved.get('status'):'';
   for(const [value,label] of Object.entries(storyStatuses)){
     const chip=el('button',label);
     chip.setAttribute('aria-pressed',String(status===value));
@@ -79,7 +79,8 @@ export function storySearch(root,parts,onChange){
     onChange();
   }
   search.oninput=change;
-  summary.append(count,chips);
+  summary.append(count);
+  if(showStatus)summary.append(chips);
   root.append(controls,summary);
   return {filters,count};
 }

@@ -2,7 +2,7 @@ import {focusDeck} from './focus-deck.js';
 import {icon} from '/icons.js';
 const main=document.querySelector('main'), nav=document.querySelector('nav'), logout=document.querySelector('#logout'), notice=document.querySelector('#notice');
 const tokenKey='dudian.admin.token';
-const pages=['Overview','Users','Characters','Generate','Stories','Jobs','Requests','Settings'];
+const pages=['Overview','Users','Visits','Characters','Generate','Stories','Jobs','Requests','Settings'];
 let data,revision=0,timer,cohort='active';
 function el(tag,text,cls){
   const node=document.createElement(tag);
@@ -143,7 +143,7 @@ logout.prepend(icon('logout'));
 document.addEventListener('pointerdown',event=>{if(!account.contains(event.target))account.open=false;});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&account.open){account.open=false;account.querySelector('summary').focus();}});
 document.querySelector('.skip').onclick=event=>{event.preventDefault();main.focus();};
-for(const [page,mark] of [['Overview','flag'],['Users','person'],['Characters','dictionary'],['Generate','pencil'],['Stories','book'],['Jobs','flag'],['Requests','conversation']]){
+for(const [page,mark] of [['Overview','flag'],['Users','person'],['Visits','activity'],['Characters','dictionary'],['Generate','pencil'],['Stories','book'],['Jobs','flag'],['Requests','conversation']]){
   const tab=link(page,page.toLowerCase());tab.prepend(icon(mark));nav.append(tab);
 }
 function overview(){
@@ -702,7 +702,8 @@ async function render(){
     if(version!==revision)return;
     const heading=el('div',undefined,'page-heading');heading.append(el('h1',title));main.replaceChildren(heading);
     if(['overview','characters','generate','stories'].includes(page))heading.append(button('Refresh data',async()=>{data=null;await render();}));
-    if(page==='overview')overview();
+    if(page==='visits')await visitsPage(version);
+    else if(page==='overview')overview();
     else if(page==='characters')characters(decodeURIComponent(part??''));
     else if(page==='generate')await generateStories(version);
     else if(page==='jobs')await showJobs(version,part);
@@ -817,3 +818,54 @@ async function render(){
   }catch(e){if(version===revision)report(e);}
 }
 window.addEventListener('hashchange',render);render();
+
+async function visitsPage(version){
+  const current=el('section'),past=el('section'),history=el('div');
+  past.append(el('h2','Visit history'),history);
+  main.append(current,past);
+  let page=0;
+  function currentRows(entries){
+    const list=el('ul',undefined,'visits-list');
+    for(const visit of entries){
+      const label=visit.username??'Guest';
+      const item=el('li');
+      const times='First seen '+new Date(visit.first_seen).toLocaleString()+' · Last seen '+new Date(visit.last_seen).toLocaleString();
+      item.append(el('strong',label),el('p',[visit.ip,visit.browser,visit.screen].filter(Boolean).join(' · ')),el('small',times));
+      list.append(item);
+    }
+    return entries.length?list:el('p','No current visits.');
+  }
+  function historyRows(entries){
+    if(!entries.length)return el('p','No visits recorded.');
+    const wrap=el('div',undefined,'visit-history-scroll'),table=el('table'),head=table.createTHead().insertRow();
+    table.setAttribute('aria-label','Visit history');
+    for(const title of ['Visitor','IP address','First seen','Last seen','Browser','Screen','Activity']){
+      const header=el('th',title);header.scope='col';head.append(header);
+    }
+    const body=table.createTBody();
+    const events={explored:'Explored',opened:'Opened a story',signed_in:'Signed in',registered:'Created an account'};
+    for(const visit of entries){
+      const row=body.insertRow();
+      const activity=Object.entries(events).filter(([key])=>visit[key]).map(([,label])=>label);
+      for(const value of [visit.username??(visit.account?'Username unavailable':'Guest'),visit.ip??'—',new Date(visit.first_seen).toLocaleString(),new Date(visit.last_seen).toLocaleString(),visit.browser,visit.screen,activity.join(' · ') || '—']){
+        row.insertCell().textContent=value;
+      }
+    }
+    wrap.append(table);return wrap;
+  }
+  let serial=0;
+  async function refresh(){
+    clearTimeout(timer);
+    const request=++serial;
+    try{
+      const data=await api('visits?page='+page);
+      if(version!==revision || request!==serial)return;
+      current.replaceChildren(el('h2','Current visits'),currentRows(data.current));
+      history.replaceChildren(historyRows(data.history));
+      if(page)history.append(button('Previous',()=>{page--;return refresh();}));
+      if(data.more)history.append(button('Next',()=>{page++;return refresh();}));
+    }catch(error){if(version===revision)report(error);}
+    if(version===revision && request===serial)timer=setTimeout(refresh,15000);
+  }
+  await refresh();
+}

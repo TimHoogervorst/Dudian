@@ -277,3 +277,8 @@ main:has(.reader-grid){padding-top:clamp(14px,1.4vw,22px)}
   .page:has(.story-dock) .dictionary-close { display:block;position:absolute;right:.5rem;top:.5rem }
   body:has(.story-dock) #notice:not(:empty) { bottom:calc(var(--reading-dock-height) + .5rem) }
 }
+
+.guest-note {display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem 1rem;margin:1rem 0;border:1px solid var(--line);border-radius:.5rem;}
+.guest-note p {margin:0;}
+.guest-note p a {color:var(--red);font-weight:600;text-underline-offset:.18em;}
+.guest-note-close {flex:none;width:2.75rem;height:2.75rem;padding:0;border:0;background:transparent;font-size:1.55rem;}

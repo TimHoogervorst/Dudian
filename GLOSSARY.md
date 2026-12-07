@@ -44,6 +44,14 @@ An achievement that counts completed Library practice sessions. Each finished se
 
 A reader identity that holds one learner’s bookmarks, preferences, and learning progress. A learner can create their own account when self-service registration is open, or an admin can create it for them.
 
+**Guest**
+
+A reader exploring Dudian while signed out. A guest can read published stories across HSK levels and resume their last reading position in the same browser.
+
+**Visit**
+
+A period of reader activity in one browser as a guest or as one learner account. Signing in, signing out, or switching accounts starts a new visit.
+
 **Appearance**
 
 A learner account preference that selects Light or Dark for the reading app.
@@ -73,7 +81,7 @@ A proposed character focus for a new catalog story, ranked by learner need and t
 An existing catalog story the reader recommends to a particular learner based on their underlying HSK progress and the characters they need to practice.
 
 **Featured story**
-The story highlighted on the learner’s homepage. It is the eligible unfinished story the learner most recently interacted with, or the first recommended story when there is no eligible story to resume.
+The story highlighted on the homepage. Guests see a selection at HSK 2. For a signed-in learner, it is the eligible unfinished story they most recently interacted with, or the first recommended story when there is no eligible story to resume.
 
 **Catalog coverage**
 

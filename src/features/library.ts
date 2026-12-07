@@ -9,12 +9,13 @@ function plainPinyin(text: string) {
     .replace(/[\u0300\u0301\u0304\u030c]/g,'').replace(/[1-5\s'’\-]/g,'').normalize('NFC');
 }
 
-export default readerFeature(store=>({
+const accountOperations=(store:import('../store.ts').ReadingStore)=>({
   encounterFor:encounterFor.bind(null,store.db),
   strengthFor:strengthFor.bind(null,store.db),
   recordedStrengths:recordedStrengths.bind(null,store.db)
-}),async function library({req,url,json},operations){
-  if (url.pathname !== '/api/library') return false;
+});
+export async function dictionary({req,url,json}:Pick<import('../backend.ts').Context,'req'|'url'|'json'>,operations?:ReturnType<typeof accountOperations>){
+  if (!['/api/library','/api/guest/dictionary'].includes(url.pathname)) return false;
   if (req.method !== 'GET') throw new HttpError(405,'The dictionary is read-only.');
   const kind = url.searchParams.get('kind') ?? 'character';
   if (kind !== 'word' && kind !== 'character') throw new HttpError(400, 'Choose Words or Characters.');
@@ -27,7 +28,7 @@ export default readerFeature(store=>({
       const firstSense = catalog.studySense(word.text);
       return {...word,meaning:firstSense?.meaning,sense:firstSense?.id};
     });
-    json(200,{...item,primarySense:primary?.id,examples,...await operations.strengthFor(kind,text),lastSeen:(await operations.encounterFor(text)).lastSeen});
+    json(200,{...item,primarySense:primary?.id,examples,...(operations?{...await operations.strengthFor(kind,text),lastSeen:(await operations.encounterFor(text)).lastSeen}:{})});
     return true;
   }
 
@@ -39,10 +40,10 @@ export default readerFeature(store=>({
   if (![20,50,100,200].includes(pageSize)) throw new HttpError(400,'Choose 20, 50, 100, or 200 entries per page.');
   const query = (url.searchParams.get('q') ?? '').trim().toLowerCase();
   const sound = plainPinyin(query);
-  const color=url.searchParams.get('status');
+  const color=operations && url.searchParams.get('status');
   if(color && !Object.hasOwn(statusScores,color))throw new HttpError(400,'Choose a reading status.');
   const levelItems=catalog.libraryItems(kind,level);
-  const scores=new Map((await operations.recordedStrengths()).map(item=>[item.text,item.score]));
+  const scores=new Map((operations?await operations.recordedStrengths():[]).map(item=>[item.text,item.score]));
   const current=(text:string)=>strength(scores.get(text)??null);
   const list=color?levelItems.filter(item=>current(item.text).color===color):levelItems;
   const matches: (CatalogItem & {match?:Sense})[] = query ? list.flatMap(item => {
@@ -56,8 +57,9 @@ export default readerFeature(store=>({
   const page = Math.min(pages,requestedPage);
   const items = matches.slice((page-1)*pageSize,page*pageSize).map( ({match,...item}) => {
     const first = match ?? catalog.studySense(item.text);
-    return {...item,pinyin:first?.pinyin,meaning:first?.meaning,sense:match?.id,...current(item.text)};
+    return {...item,pinyin:first?.pinyin,meaning:first?.meaning,sense:match?.id,...(operations?current(item.text):{})};
   });
   json(200,{items,total:matches.length,page,pages});
   return true;
-});
+}
+export default readerFeature(accountOperations,dictionary);

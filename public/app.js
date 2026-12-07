@@ -1,3 +1,5 @@
+import {startVisits,recordVisit} from './visits.js';
+import {guestChapter,guestSummary,guestAccountPrompt} from './guest.js';
 import {ui,el,link,api,pageNavigation} from './ui.js';
 import {reader} from './reader.js';
 import {welcomeReader} from './placement.js';
@@ -44,7 +46,7 @@ async function settingsPage(context) {
     appearance.disabled=true;
     window.applyReaderAppearance(next,false);
     try {
-      await api('/api/reader-preferences/appearance',{appearance:next});
+      if(!ui.guest)await api('/api/reader-preferences/appearance',{appearance:next});
       window.applyReaderAppearance(next);
     } catch(error) {
       window.applyReaderAppearance(previous,false);
@@ -54,7 +56,7 @@ async function settingsPage(context) {
   };
   appearanceLabel.append(appearance);slot.append(appearanceLabel);
   const account=el('section',null,'settings-group');
-  account.append(el('h2','Account'),logoutButton());root.append(account);
+  if(!ui.guest){account.append(el('h2','Account'),logoutButton());root.append(account);}
   await ui.emit('settings-reading',{...context,root:slot});
 }
 const pages={read:reader,settings:settingsPage};
@@ -85,16 +87,26 @@ async function render() {
     if(!draw){page.replaceChildren(el('h1','Page not found.'),link('Back to reading desk','#/home','text-link'));root.replaceChildren(page);return;}
     const context={root:page,parts,...session};
     await draw(context);
+    if(!session.signal.aborted && ['read','introduction'].includes(name))void recordVisit('story');
     if(session.signal.aborted)return;
     if(stage)root.replaceChildren(page);
     if(name!=='read')await ui.emit(name,context);
-    if(['summary','profile','progression','home'].includes(name) && !session.signal.aborted)void revealAvatars(page);
+    if(!ui.guest && ['summary','profile','progression','home'].includes(name) && !session.signal.aborted)void revealAvatars(page);
   } catch(e){ if(!session.signal.aborted) {window.reportBrowserError?.(e);page.replaceChildren(el('h1','Unable to open page'),el('p',e.message),link('Back to reading desk','#/home','text-link'));root.replaceChildren(page);} }
 }
 window.addEventListener('unhandledrejection',e=>{ui.notice(e.reason?.message||'The action could not be completed.');});
 try {
   const {username,appearance}=await api('/api/session');
-  if(!username) { location.replace('/login'+location.hash); }
+  if(!username) {
+    const shared=/^#\/(read|introduction)\//.test(location.hash);
+    if(sessionStorage.getItem('dudian.reader') || !(shared || location.search==='?explore' || localStorage.getItem('dudian.exploring')))location.replace('/login'+location.hash);
+    else {
+      ui.guest=true;
+      localStorage.setItem('dudian.exploring','1');
+      history.replaceState(null,'','/?explore'+location.hash);
+      await startReader(null);
+    }
+  }
   else {
     window.applyReaderAppearance(appearance);
     await startReader(username);
@@ -107,12 +119,19 @@ try {
 }
 
 async function startReader(username) {
-  sessionStorage.setItem('dudian.reader',username);
-  const assets=await api('/api/features');
+  startVisits();
+  if(username)sessionStorage.setItem('dudian.reader',username);
+  const assets=await api(ui.guest?'/api/guest/features':'/api/features');
   for(const name of assets.css){ const l=document.createElement('link');l.rel='stylesheet';l.href='/features/'+encodeURIComponent(name);document.head.append(l); }
-  await welcomeReader(root);
-  nav.after(accountMenu(username));
-  pages.profile=context=>profilePage(context,username);
+  if(ui.guest){
+    const registration=await api('/api/registration');
+    ui.accountLabel=registration.enabled?'Sign in or create an account':'Sign in';
+    pages.progression=guestAccountPrompt;
+    pages.summary=guestSummary;
+    ui.on('reader-ready',guestChapter);
+  }else await welcomeReader(root);
+  nav.after(accountMenu(username??'guest',ui.accountLabel));
+  pages.profile=ui.guest?guestAccountPrompt:context=>profilePage(context,username);
   for(const name of assets.js){const module=await import('/features/'+encodeURIComponent(name));await module.setup?.(ui);}
   window.addEventListener('hashchange',render);
   await render();

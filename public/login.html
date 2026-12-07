@@ -4,17 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4e8d5">
-  <title>Log in · Dudian</title>
+  <title>Welcome · Dudian</title>
   <script src="/appearance.js"></script><link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/login.css">
 </head>
 <body class="login-page">
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+    <filter id="night-ink" color-interpolation-filters="sRGB"><feColorMatrix values=".096 -.096 0 0 .728 -.528 .528 0 0 .624 -.576 .576 0 0 .546 0 0 0 .83 0"/></filter>
+  </defs></svg>
   <div class="login-landscape" aria-hidden="true"><img alt="" hidden><canvas hidden></canvas></div>
   <div class="login-backdrop" aria-hidden="true" lang="zh-Hans"></div>
-  <main class="login-card">
+  <main class="login-card welcome">
     <h1><img class="login-logo" src="/art/dudian-logo.png" alt="Dudian"></h1>
-    <p id="reader-count"></p>
-    <form id="account-form" method="post" action="/api/login" aria-label="Log in">
+    <section id="welcome-actions">
+      <p>Read Chinese, one story at a time.</p>
+      <div><button class="submit-account explore" type="button">Explore Dudian</button>
+      <button id="signin" type="button">Sign in</button></div>
+    </section>
+    <p id="reader-count" hidden></p>
+    <form hidden id="account-form" method="post" action="/api/login" aria-label="Log in">
       <div class="account-field">
         <label for="username">Username or email</label>
         <div class="field-control"><input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required></div>
@@ -35,7 +43,10 @@
       </div>
       <p id="account-error" role="alert"></p>
       <button class="submit-account" type="submit">Log in</button>
-      <button class="switch-account" hidden type="button">Create an account</button>
+      <div class="account-alternatives">
+        <button class="switch-account" hidden type="button">Create an account</button>
+        <button class="explore" type="button">Explore Dudian</button>
+      </div>
     </form>
   </main>
   <script type="module" src="/login.js"></script>

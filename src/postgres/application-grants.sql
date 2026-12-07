@@ -12,4 +12,6 @@ GRANT SELECT,INSERT,UPDATE ON catalog_jobs TO dudian_admin;
 GRANT SELECT,UPDATE(status) ON story_requests TO dudian_admin;
 GRANT DELETE ON stories,story_art,story_levels TO dudian_admin;
 GRANT UPDATE(next_at) ON backup_settings TO dudian_backup;
-GRANT INSERT,UPDATE ON backup_runtime TO dudian_backup
+GRANT INSERT,UPDATE ON backup_runtime TO dudian_backup;
+GRANT SELECT,INSERT,UPDATE,DELETE ON reader_visits TO dudian_reader;
+GRANT SELECT ON reader_visits TO dudian_admin;

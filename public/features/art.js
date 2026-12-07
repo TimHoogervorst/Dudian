@@ -1,7 +1,7 @@
-import {api,el,link} from '../ui.js';
+import {api,el,link,ui} from '../ui.js';
 
 const portrait='/api/cast/baobao/portrait';
-const endpoint=id=>'/api/stories/'+encodeURIComponent(id)+'/art';
+const endpoint=id=>(ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(id)+'/art';
 export function coverImage(story,className='') {
   const img=el('img',null,'story-illustration '+className);
   img.alt='Cover for '+story.title;
@@ -26,7 +26,7 @@ export function showCover({root},story,article) {
 }
 export function setup(ui){
   ui.route('cast',({root})=>{
-    const img=el('img',null,'cast-portrait');img.src=portrait;img.alt='包包 with a green crossbody satchel';
+    const img=el('img',null,'cast-portrait');img.src=ui.guest?'/baobao.png':portrait;img.alt='包包 with a green crossbody satchel';
     root.append(link('← Dictionary','#/library','text-link'),el('h1','Meet the cast'),img,el('h2','包包 · Bāobāo'),
       el('p','Our little steamed-bun friend carries a green satchel and finds adventures in everyday life.'));
   });
