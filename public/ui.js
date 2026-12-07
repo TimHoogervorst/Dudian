@@ -9,7 +9,13 @@ export function el(tag, text, className) {
 }
 export function link(label,href,className) {
   const a = el('a',label,className);
-  if(href.startsWith('#'))a.href='#'+href.slice(1);
+  if(href.startsWith('#')) {
+    const hash=String(href);
+    if(!hash.startsWith('#/') || !/^#\/[A-Za-z0-9._~/%-]*$/.test(hash)) {
+      throw Error('Unsupported link destination.');
+    }
+    a.href=hash;
+  }
   else if(href==='/login?account')a.href='/login?account';
   else {
     const url=new URL(href);
