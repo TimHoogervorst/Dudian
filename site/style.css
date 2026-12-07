@@ -40,7 +40,8 @@ h1 img { display: block; width: min(66vw, 32rem); height: auto; margin: auto }
 h2 { font-size: clamp(2.4rem, 4vw, 4rem); letter-spacing: -.045em }
 h3 { font-size: 1.55rem; letter-spacing: -.025em }
 p { color: var(--muted); margin: .85rem 0 0 }
-.hero-copy p { margin: 1.25rem 0 1.8rem; color: var(--ink); font: italic clamp(1.2rem, 2.4vw, 1.85rem)/1.4 var(--serif) }
+.hero-copy p { margin: 1.25rem 0 .6rem; color: var(--ink); font: italic clamp(1.2rem, 2.4vw, 1.85rem)/1.4 var(--serif) }
+.hero-copy .hero-description { max-width: 46ch; margin: 0 auto 1.8rem; font: inherit }
 .button, .soon { display: inline-flex; align-items: center; justify-content: center; background: var(--surface); font-weight: 600 }
 .button:hover { border-color: var(--peach); background: #482b30 }
 .primary { color: var(--paper); background: var(--peach); border-color: var(--peach) }
