@@ -6,7 +6,7 @@ Keep one Markdown file per release in `releases/`. Its filename supplies the ver
 
 After the images pass the production smoke test, publish all three with their numbered and SHA tags. Advance `latest` only after all three numbered images are available. Create the corresponding Git tag and GitHub Release from the tested commit and the same release notes.
 
-The first release PR adds `releases/0.1.0.md` to describe the existing app and `releases/0.2.0.md` to describe the changes being promoted. Numbered Docker image tags begin at `0.2.0`. Subsequent release PRs add one file each. A required PR check verifies that the new release version is greater than the previous one and its notes contain text.
+The first release PR seeds the history with `0.1.0` and `0.2.0` and may include newer release notes prepared before the first promotion. Publish the images with the newest version in that history. Subsequent release PRs add one file each. A required PR check verifies that the new release version is greater than the previous one and its notes contain text.
 
 Open each release file with a short introduction for readers and group the changes under audience headings. The release dialog displays the introduction and the **Reader** section. GitHub publishes all sections, including **Admin center**, **Backend API**, and **Upgrading**. The dialog opens on the installed version, with a version selector beside the Dudian logo and a centered **Contribute on GitHub** link.
 

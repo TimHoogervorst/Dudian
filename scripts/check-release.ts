@@ -7,7 +7,7 @@ const git = (...args: string[]) => execFileSync('git', args, {encoding: 'utf8'})
 const history = readReleaseHistory('releases');
 const priorFiles = git('ls-tree', '-r', '--name-only', base, '--', 'releases');
 if (!priorFiles) {
-  if (history.map(entry => entry.version).join(',') !== '0.2.0,0.1.0') {
+  if (history.at(-1)?.version !== '0.1.0' || history.at(-2)?.version !== '0.2.0') {
     throw new Error('The first release must include the 0.1.0 baseline and the 0.2.0 release.');
   }
 } else {

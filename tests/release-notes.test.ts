@@ -42,6 +42,9 @@ test('release promotions preserve published notes and add one strictly newer ver
   assert.throws(validate, /first release/);
   write('0.2.0', 'First numbered images');
   assert.equal(validate(), '0.2.0');
+  write('0.3.0', 'Feedback and story statistics');
+  assert.equal(validate(), '0.3.0');
+  rmSync(join(cwd, 'releases', '0.3.0.md'));
   git('add', 'releases');
   commit();
   assert.throws(validate, /exactly one/);
