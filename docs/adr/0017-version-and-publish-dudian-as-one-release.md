@@ -8,6 +8,6 @@ After the images pass the production smoke test, publish all three with their nu
 
 The first release PR adds `releases/0.1.0.md` to describe the existing app and `releases/0.2.0.md` to describe the changes being promoted. Numbered Docker image tags begin at `0.2.0`. Subsequent release PRs add one file each. A required PR check verifies that the new release version is greater than the previous one and its notes contain text.
 
-Write the notes for readers. Include an **Upgrading** section when a self-hosted operator needs to take action. An internal-only release can use one plain sentence. Keep the Beta dialog’s logo, thank-you message, and **Contribute on GitHub** link. Open on the installed version and offer **Previous release** when an older entry exists.
+Open each release file with a short introduction for readers and group the changes under audience headings. The Beta dialog displays the introduction and the **Reader** section. GitHub publishes all sections, including **Admin center**, **Backend API**, and **Upgrading**. The dialog opens on the installed version, with a version selector beside the Dudian logo and a centered **Contribute on GitHub** link.
 
 Production Compose continues to require an explicit `DUDIAN_RELEASE`. An operator can pin a numbered version or set the value to `latest` once and pull and redeploy whenever they choose to upgrade.

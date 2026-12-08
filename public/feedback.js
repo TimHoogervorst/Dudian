@@ -1,123 +1,91 @@
 import {api,el,link,ui} from './ui.js';
+import {icon} from './icons.js';
 
-const types={app:'App feedback',story:'Story feedback',feature:'Feature request'};
 function action(label,fn){
   const button=el('button',label);
   button.type='button';
   button.onclick=()=>Promise.resolve().then(fn).catch(error=>ui.notice(error.message));
   return button;
 }
-function labeled(text,control){
-  const label=el('label',text);
-  label.append(control);
-  return label;
+function iconAction(label,name,fn){
+  const button=action('',fn);
+  button.className='feedback-icon';
+  button.setAttribute('aria-label',label);
+  button.title=label;
+  button.append(icon(name));
+  return button;
 }
-function sentenceList(tokens){
-  const text=tokens.map(t=>t.text).join('');
-  return Array.from(new Intl.Segmenter('zh',{granularity:'sentence'}).segment(text),s=>s.segment);
+
+// Place the controls against the passage while keeping them inside the visible viewport.
+function placeNear(panel,anchor){
+  const rect=anchor.getBoundingClientRect(),viewport=window.visualViewport;
+  const left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0;
+  const right=left+(viewport?.width??innerWidth),bottom=top+(viewport?.height??innerHeight);
+  const x=Math.max(left+8,Math.min(rect.left,right-panel.offsetWidth-8));
+  const below=rect.bottom+8,above=rect.top-panel.offsetHeight-8;
+  const y=below+panel.offsetHeight<=bottom-8?below:Math.max(top+8,Math.min(above,bottom-panel.offsetHeight-8));
+  panel.style.left=x+'px';panel.style.top=y+'px';
 }
-export function feedbackDialog(initial,signal){
-  const context={...initial};
+
+function feedbackForm(context,signal,anchor,onClose){
+  const story=Boolean(anchor);
+  document.querySelector('.feedback-composer[open]')?.close();
+  const dialog=el('dialog',null,'feedback-composer '+(story?'story-feedback-popover':'feedback-dialog'));
+  let kind=story?'story':'app';
+  const title=story?'Story feedback':'Give feedback';
+  dialog.setAttribute('aria-label',title);
+  const heading=el('h2',title),header=el('header');
+  if(story)heading.prepend(icon('pencil'));
+  header.append(heading,iconAction('Close feedback','close',()=>dialog.close()));
+  const form=el('form'),tabs=el('div',null,'feedback-types');
+  form.append(header);
+  const message=el('textarea');
+  message.required=true;message.maxLength=4000;message.rows=story?2:4;
+  if(story){
+    const detail=el('p',null,'feedback-location');
+    detail.append(el('strong',context.title));
+    if(context.chapter)detail.append(' › '+context.chapter);
+    form.append(detail);
+    message.setAttribute('aria-label','Your story feedback');
+    message.placeholder='What would you change?';
+    form.append(message);
+  }else{
+    const label=el('label','Your feedback');
+    for(const [key,name] of [['app','App feedback'],['feature','Feature request']]){
+      const button=action(name,()=>{
+        kind=key;tabs.dataset.kind=key;
+        for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab===button));
+        message.placeholder=key==='app'?'What’s working, or what would you change?':'What would you like to be able to do?';
+      });
+      button.setAttribute('aria-pressed',String(key===kind));tabs.append(button);
+    }
+    tabs.dataset.kind=kind;message.placeholder='What’s working, or what would you change?';
+    label.append(message);form.append(tabs,label);
+  }
+  const send=el('button','Send feedback','feedback-send'),error=el('p',null,'feedback-error');
+  error.setAttribute('role','status');
+  form.append(error,send);dialog.append(form);document.body.append(dialog);
   const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  const dialog=el('dialog',null,'feedback-dialog'),form=el('form');
-  const heading=el('h2','Give feedback'),tabs=el('div',null,'feedback-types');
-  dialog.setAttribute('aria-label','Give feedback');
-  const info=el('div',null,'feedback-context'),message=el('textarea');
-  const prompt=labeled('',message),caption=el('span');
-  prompt.prepend(caption);
-  message.required=true;message.maxLength=4000;message.rows=4;
-  const send=el('button','Send feedback'),cancel=action('Cancel',()=>dialog.close());
-  const error=el('p');error.setAttribute('role','status');
-  const buttons=el('div',null,'feedback-actions');buttons.append(cancel,send);
-  form.append(heading,tabs,info,prompt,buttons,error);dialog.append(form);document.body.append(dialog);
-  let kind,version=0,searching=!initial.storyId,catalog;
-  async function draw(next){
-    kind=next;
-    const generation=++version;
-    for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.kind===kind));
-    caption.textContent=kind==='feature'?'What would you like to be able to do?':kind==='story'?'What would you like to tell us about this story?':'What’s working, or what would you change?';
-    info.replaceChildren(el('small','From '+context.page));
-    if(kind!=='story')return;
-    if(!searching){
-      if(context.title)info.append(el('strong',context.title));
-      if(context.chapter)info.append(el('span',context.chapter));
-      if(context.quote){
-        const preview=el('blockquote'),sentence=context.sentence||context.quote,index=context.quoteOffset??sentence.indexOf(context.quote);
-        if(index<0)preview.textContent=context.quote;
-        else preview.append(sentence.slice(0,index),el('mark',context.quote),sentence.slice(index+context.quote.length));
-        info.append(preview);
-      }
-      info.append(action('Choose story or passage',()=>{searching=true;return draw(kind);}));
-      return;
-    }
-    catalog??=api('/api/guest/catalog',undefined,signal).catch(err=>{catalog=null;throw err;});
-    const {stories}=await catalog;
-    if(version!==generation||!dialog.open)return;
-    const search=el('input'),story=el('select'),chapters=el('select'),sentences=el('select');
-    search.type='search';info.append(labeled('Find a story',search),labeled('Story',story));
-    function options(){
-      story.replaceChildren(new Option('Choose a story',''));
-      for(const s of stories.filter(s=>s.title.toLowerCase().includes(search.value.trim().toLowerCase())))story.add(new Option(s.title,s.id));
-      story.value=context.storyId??'';
-    }
-    const levels=el('div');info.append(levels);
-    options();
-    search.oninput=()=>{
-      options();
-      if(context.storyId&&!story.value)void choose();
-    };
-    async function choose(preserve=false){
-      const id=story.value;
-      if(!preserve)Object.assign(context,{storyId:id,title:id?story.selectedOptions[0].text:'',chapter:'',quote:'',sentence:'',pinyin:'',paragraph:null,quoteOffset:null});
-      levels.replaceChildren();
-      if(!id)return;
-      const {story:book}=await api('/api/guest/stories/'+encodeURIComponent(id),undefined,signal);
-      if(context.storyId!==id||version!==generation)return;
-      chapters.replaceChildren(new Option('Whole story',''));
-      if(book.cover)chapters.add(new Option('Introduction','-1'));
-      book.chapters.forEach((c,i)=>chapters.add(new Option('Chapter '+(i+1)+' · '+c.title,String(i))));
-      levels.append(labeled('Chapter',chapters));
-      const line=labeled('Sentence',sentences);levels.append(line);line.hidden=true;
-      function loadSentences(reset){
-        if(reset)Object.assign(context,{chapter:chapters.value===''?'':chapters.selectedOptions[0].text,quote:'',sentence:'',pinyin:'',paragraph:null,quoteOffset:null});
-        line.hidden=chapters.value==='';
-        sentences.replaceChildren(new Option('Whole chapter',''));
-        if(line.hidden)return;
-        const paragraphs=chapters.value==='-1'?[book.cover.tokens]:book.chapters[Number(chapters.value)].paragraphs;
-        for(const paragraph of paragraphs)for(const text of sentenceList(paragraph))sentences.add(new Option(text,text));
-      }
-      chapters.onchange=()=>loadSentences(true);
-      sentences.onchange=()=>{
-        context.quote=context.sentence=sentences.value;
-        Object.assign(context,{pinyin:'',paragraph:null,quoteOffset:null});
-      };
-      if(preserve&&context.chapter){
-        chapters.value=Array.from(chapters.options).find(o=>o.text===context.chapter)?.value??'';
-        loadSentences(false);
-        if(context.quote&&!Array.from(sentences.options).some(o=>o.value===context.quote))
-          sentences.add(new Option(context.quote,context.quote));
-        sentences.value=context.quote??'';
-      }
-    }
-    story.onchange=()=>choose().catch(err=>{error.textContent=err.message;});
-    if(context.storyId)await choose(true);
-  }
-  for(const [key,name] of Object.entries(types)){
-    const tab=action(name,()=>{if(kind===key)return;searching=!context.storyId;return draw(key);});tab.dataset.kind=key;tabs.append(tab);
-  }
   form.onsubmit=async event=>{
-    event.preventDefault();
-    if(kind==='story'&&!context.storyId){error.textContent='Choose a story.';return;}
+    event.preventDefault();if(send.disabled)return;
     send.disabled=true;
     try{await api('/api/feedback',{requestId,kind,message:message.value,context});dialog.close();ui.notice('Feedback sent. Thank you!');}
     catch(err){error.textContent=err.message;send.disabled=false;}
   };
-  const dismiss=()=>dialog.close();
-  signal?.addEventListener('abort',dismiss,{once:true});
-  dialog.onclose=()=>{version++;signal?.removeEventListener('abort',dismiss);dialog.remove();};
-  dialog.showModal();
-  void draw(initial.storyId?'story':'app').catch(err=>{error.textContent=err.message;});
-  message.focus();
+  const events=new AbortController(),options={signal:events.signal};
+  signal?.addEventListener('abort',()=>dialog.close(),{...options,once:true});
+  dialog.addEventListener('close',()=>{events.abort();dialog.remove();onClose?.();},{once:true});
+  if(story){
+    dialog.show();
+    const position=()=>placeNear(dialog,anchor);
+    position();
+    window.addEventListener('scroll',position,{...options,capture:true});
+    window.addEventListener('resize',position,options);
+    window.visualViewport?.addEventListener('resize',position,options);
+    window.visualViewport?.addEventListener('scroll',position,options);
+    dialog.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();dialog.close();}};
+  }else dialog.showModal();
+  message.focus({preventScroll:true});
 }
 
 export function feedbackFooter(page,name,parts,signal){
@@ -125,13 +93,18 @@ export function feedbackFooter(page,name,parts,signal){
   const storyPage=['read','introduction','summary'].includes(name);
   const context={page:titles[name]??name};
   if(storyPage)Object.assign(context,{storyId:page.dataset.storyId??parts[0],title:page.dataset.storyTitle??page.querySelector('h1')?.textContent,chapter:page.dataset.feedbackChapter});
-  const open=()=>feedbackDialog(context,signal);
+  const open=()=>feedbackForm(context,signal);
   if(['home','library','stories','profile','progression'].includes(name))page.classList.add('page-with-footer');
-  if(name==='summary')page.append(action('Leave a comment',open));
+  if(name==='summary'){
+    const comment=action('Leave a comment',()=>feedbackForm(context,signal,comment,()=>comment.focus({preventScroll:true})));
+    page.append(comment);
+  }
   const footer=el('footer',null,'home-footer'),nav=el('nav');
   nav.setAttribute('aria-label','Project links');
   const repo='https://github.com/TimHoogervorst/Dudian';
-  nav.append(link('GitHub',repo,'text-link'),link('AGPL-3.0',repo+'/blob/main/LICENSE','text-link'),link('Data credits',repo+'/blob/main/data/NOTICE.md','text-link'),action('Give feedback',open));
+  const feedback=action('Give feedback',open);
+  feedback.className='text-link';
+  nav.append(link('GitHub',repo,'text-link'),link('AGPL-3.0',repo+'/blob/main/LICENSE','text-link'),link('Data credits',repo+'/blob/main/data/NOTICE.md','text-link'),feedback);
   footer.append(el('small','© Dudian'),nav);page.append(footer);
   if(storyPage){
     const more=el('details',null,'feedback-more');more.append(el('summary','More'),action('Give feedback',open));
@@ -156,17 +129,27 @@ function passageSelection(article,menu,context,signal){
       }
     }
   }
-  let picking=false,anchor,selected=[];
+  let picking=false,editing=false,anchor,selected=[];
   const bar=el('div',null,'passage-tools');
   bar.hidden=true;article.before(bar);
-  const quote=el('span'),copy=action('Copy',async()=>{
+  const hint=el('span','Tap the first and last characters.'),copy=iconAction('Copy Chinese text','copy',async()=>{
     const text=excerpt().quote;
     if(navigator.clipboard)await navigator.clipboard.writeText(text);
     else {const field=el('textarea');field.value=text;bar.append(field);field.select();document.execCommand('copy');field.remove();}
   });
-  const report=action('Give feedback',()=>feedbackDialog({...context,...excerpt()},signal));
-  function clear(){selected.forEach(g=>g.classList.remove('passage-picked'));selected=[];picking=false;anchor=undefined;bar.hidden=true;article.classList.remove('selecting-passage');}
-  bar.append(quote,copy,report,action('Cancel',clear));
+  const report=iconAction('Give feedback on this passage','pencil',()=>{
+    if(!selected.length)return;
+    editing=true;bar.hidden=true;
+    feedbackForm({...context,...excerpt()},signal,selected.at(-1),clear);
+  });
+  function clear(){
+    selected.forEach(g=>g.classList.remove('passage-picked'));selected=[];
+    picking=false;editing=false;anchor=undefined;bar.hidden=true;article.classList.remove('selecting-passage');
+    const selection=getSelection();
+    if(article.contains(selection?.anchorNode))selection.removeAllRanges();
+  }
+  bar.setAttribute('role','group');bar.setAttribute('aria-label','Passage actions');
+  bar.append(hint,report,copy,iconAction('Cancel selection','close',clear));
   function excerpt(){
     const lines=new Map(),tokens=new Set();
     for(const g of selected){
@@ -189,17 +172,21 @@ function passageSelection(article,menu,context,signal){
   function show(items){
     selected.forEach(g=>g.classList.remove('passage-picked'));selected=items;
     selected.forEach(g=>g.classList.add('passage-picked'));
-    const rect=items.at(-1)?.getBoundingClientRect();
-    bar.hidden=!items.length&&!picking;copy.disabled=report.disabled=!items.length;
-    quote.textContent=items.length?excerpt().quote:'Tap the first and last characters.';
-    if(rect)bar.style.setProperty('--passage-top',Math.max(8,Math.min(innerHeight-140,rect.bottom+8))+'px');
+    bar.hidden=!items.length&&!picking;copy.hidden=report.hidden=!items.length;hint.hidden=Boolean(items.length);
+    if(!bar.hidden)placeNear(bar,items.at(-1)??menu);
   }
+  function reposition(){
+    if(!bar.hidden)placeNear(bar,selected.at(-1)??menu);
+  }
+  window.addEventListener('scroll',reposition,{signal,capture:true});
+  window.addEventListener('resize',reposition,{signal});
   menu.append(action('Select passage',()=>{
     clear();menu.open=false;picking=true;
     article.closest('.reader-grid')?.querySelector('.dictionary')?.classList.remove('has-word');
     article.classList.add('selecting-passage');show([]);
   }));
   article.addEventListener('click',event=>{
+    if(editing)return;
     if(!picking){if(getSelection()?.type==='Range')event.stopImmediatePropagation();return;}
     event.preventDefault();event.stopImmediatePropagation();
     const glyph=event.target.closest('[data-glyph]');if(!glyph)return;
@@ -211,7 +198,7 @@ function passageSelection(article,menu,context,signal){
     const range=selection.getRangeAt(0);return glyphs.filter(g=>range.intersectsNode(g.firstChild)&&range.comparePoint(g.firstChild,0)>=0&&range.comparePoint(g.firstChild,g.firstChild.length)<=0);
   }
   document.addEventListener('selectionchange',()=>{
-    if(!picking&&!document.querySelector('.feedback-dialog[open]')&&!bar.contains(document.activeElement))show(nativeChars());
+    if(!picking&&!editing&&!document.querySelector('.feedback-dialog[open]')&&!bar.contains(document.activeElement))show(nativeChars());
   },{signal});
   bar.addEventListener('pointerdown',e=>e.preventDefault());
   document.addEventListener('copy',event=>{

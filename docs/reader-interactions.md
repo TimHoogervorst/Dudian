@@ -62,13 +62,11 @@ Guests and signed-in learners can send written feedback privately to the team wi
 
 Readers can select and copy Chinese text while pinyin is visible. Copy only the selected Chinese text. Preserve tap-to-open word lookup. Allow feedback on a selection as short as one character and include the selected text, its surrounding sentence, and the pronunciation shown to the reader.
 
-Support direct text selection in introductions and chapters. On desktop, offer **Give feedback** beside the selection. On phones, offer **Select passage** and **Give feedback** under **More** by the title. In selection mode, tapping a character selects it and tapping an end character extends the range. Show the selected text with **Copy**, **Give feedback**, and **Cancel**.
+Support direct text selection in introductions and chapters. On phones, offer **Select passage** and general **Give feedback** under **More**. Tap a character to select it and an end character to extend the range. Show a muted highlight and compact pencil, copy, and close controls beside the selection.
 
-Open a feedback modal with selectable feedback types and fields suited to the chosen type. A selection opens the story feedback form with the story, introduction or chapter, and quoted text already filled in. The reader need only write their comment. Whole-story feedback starts with the title, and page feedback carries the originating page. A feature request asks what the reader would like the app to do. Preserve the submitted passage and displayed pronunciation for admin review after later edits. Sending or cancelling returns the reader to the same place.
+The pencil opens **Story feedback** beside the passage. Show the story title and chapter above the comment field. Preserve the selected text, surrounding sentence, and displayed pronunciation with the submission. The completion screen also offers a whole-story comment.
 
-Use three buttons styled like the Library, Dictionary, and Progression navigation: **App feedback**, **Story feedback**, and **Feature request**. Open App feedback from general app pages and Story feedback from the reader or story completion. Readers can choose Story feedback anywhere, search by title, and optionally narrow the report to a chapter and sentence.
-
-Switching feedback types preserves the comment and its original context, including the source page, story, chapter, and selected passage when available. Include that context with the submission so the administrator can see where a suggestion arose. Only submissions sent as Story feedback contribute to a story's feedback count.
+The footer opens a centered **Give feedback** modal with **App feedback** and **Feature request**. Slide the underline when the reader switches between them and preserve the draft and source context. Story feedback originates in the reader, and only story submissions count toward the story's feedback total.
 
 At story completion, offer a written comment independently of the thumbs-up or thumbs-down rating. Deliver written submissions to the private admin Inbox alongside story requests. Opening a feedback item reveals the comment and its story or passage context when applicable. Feedback stays open until an administrator marks it resolved. Show the number of open items across both kinds in parentheses beside Inbox in the admin navigation.
 

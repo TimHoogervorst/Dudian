@@ -28,22 +28,16 @@ function renderNotes(notes) {
 export function setupReleaseDialog() {
   const dialog = document.querySelector('#beta-info');
   const notes = dialog.querySelector('#release-notes');
-  const older = dialog.querySelector('#older-release');
-  const newer = dialog.querySelector('#newer-release');
-  let history, index;
+  const versions = dialog.querySelector('#release-version');
+  let history;
 
-  function show(position) {
-    index = position;
-    const entry = history[index];
-    notes.replaceChildren(el('h2', 'What’s new in Dudian ' + entry.version), renderNotes(entry.notes));
-    older.hidden = index === history.length - 1;
-    newer.hidden = index === 0;
-    if (older.hidden && document.activeElement === older) newer.focus();
-    if (newer.hidden && document.activeElement === newer) older.focus();
+  function showSelected() {
+    const entry = history[versions.selectedIndex];
+    notes.replaceChildren(renderNotes(entry.notes || 'No reader changes in this release.'));
+    notes.scrollTop = 0;
   }
 
-  older.onclick = () => show(index + 1);
-  newer.onclick = () => show(index - 1);
+  versions.onchange = showSelected;
   document.querySelector('.beta-pill').onclick = async () => {
     dialog.showModal();
     if (!history) {
@@ -52,11 +46,14 @@ export function setupReleaseDialog() {
         const response = await fetch('/release-history.json');
         if (!response.ok) throw new Error();
         history = await response.json();
+        versions.replaceChildren(...history.map(entry => new Option(entry.version, entry.version)));
+        versions.hidden = false;
       } catch {
         notes.textContent = 'Couldn’t load the release notes. Reopen this dialog to try again.';
         return;
       }
     }
-    show(0);
+    versions.selectedIndex = 0;
+    showSelected();
   };
 }

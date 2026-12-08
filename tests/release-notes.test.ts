@@ -5,6 +5,23 @@ import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {readReleaseHistory} from '../src/release-history.ts';
+
+test('reader history includes the introduction and reader changes across release formats', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'dudian-reader-notes-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  writeFileSync(join(directory, '0.2.0.md'), '- Guest reading\n\n## Upgrading\n\nPull the images.');
+  writeFileSync(join(directory, '0.3.0.md'), [
+    'Share feedback while reading.', '', '## Admin center', '- Review feedback.',
+    '', '## Reader', '', '- Rate a story.', '', '## Backend API', '- New endpoint.'
+  ].join('\r\n'));
+  writeFileSync(join(directory, '0.3.1.md'), 'A maintenance update.\n\n## Backend API\n\n- Updated dependencies.');
+  assert.deepEqual(readReleaseHistory(directory), [
+    {version: '0.3.1', notes: 'A maintenance update.'},
+    {version: '0.3.0', notes: 'Share feedback while reading.\n\n- Rate a story.'},
+    {version: '0.2.0', notes: '- Guest reading'}
+  ]);
+});
 
 test('release promotions preserve published notes and add one strictly newer version', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'dudian-release-'));
