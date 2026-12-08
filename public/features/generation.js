@@ -9,6 +9,8 @@ export function setup(ui) {
     const {root,parts}=context;
     const {story,focus}=await api((ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(parts[0])+'?focus=1',undefined,context.signal);
     if(context.signal.aborted)return;
+    root.dataset.storyTitle=story.title;root.dataset.feedbackChapter='Introduction';
+    void api('/api/story-activity',{storyId:story.id,event:'open'},undefined,true).catch(error=>{if(!context.signal.aborted)ui.notice(error.message);});
     let content=root;
     if(story.cover){
       const {center,aside,definition}=readerLayout(root,story,-1);

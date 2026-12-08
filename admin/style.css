@@ -94,6 +94,13 @@ main > label { width:max-content; max-width:100% }
 .story-meta {display:grid;gap:.2rem}
 .story-meta a {font-weight:650}
 .story-tools {display:flex;gap:.5rem;flex-wrap:wrap}
+.story-menu {position:relative;justify-self:end}
+.story-menu>summary {cursor:pointer;list-style:none;padding:.55rem .8rem;border:1px solid var(--line);border-radius:.5rem}
+.story-menu[open] .story-tools {position:absolute;z-index:4;right:0;min-width:13rem;display:grid;padding:.65rem;background:var(--paper,#fff);border:1px solid var(--line);box-shadow:0 4px 14px #0002}
+.inbox-item {padding:.8rem;border-bottom:1px solid var(--line)}
+.inbox-item>summary {display:grid;grid-template-columns:1fr auto;gap:.35rem;cursor:pointer}
+.inbox-item>summary span {grid-column:1/-1}.inbox-item :is(blockquote,p){white-space:pre-wrap;overflow-wrap:anywhere}
+.inbox-item>a {display:block}
 .story-tools .delete-story {color:#963f30}
 @media(max-width:640px){.story-line{grid-template-columns:3.5rem 1fr}.story-tools{grid-column:2}}
 

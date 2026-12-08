@@ -1,0 +1,23 @@
+.feedback-dialog{box-sizing:border-box;width:min(34rem,calc(100vw - 2rem));max-height:88dvh;overflow:auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,4vw,2rem)}
+.feedback-dialog::backdrop{background:rgb(0 0 0/.55)}
+.feedback-dialog form,.feedback-context,.feedback-context>div,.feedback-dialog label{display:grid;gap:.55rem}
+.feedback-dialog form{gap:1rem}.feedback-dialog h2,.feedback-dialog p,.feedback-context blockquote{margin:0}
+.feedback-dialog :is(textarea,input,select){width:100%;min-width:0;box-sizing:border-box;font:inherit}
+.feedback-dialog [hidden],.passage-tools[hidden]{display:none}
+.feedback-types,.feedback-actions,.passage-tools{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.feedback-actions{justify-content:flex-end}.feedback-types [aria-pressed=true]{background:var(--red);color:white}
+.feedback-context blockquote{padding:.75rem;border-inline-start:3px solid var(--red);white-space:pre-wrap}
+.feedback-more{display:none}.chapter-text rt{user-select:none;-webkit-user-select:none}
+.passage-picked{background:var(--red);color:white}.selecting-passage{user-select:none}
+.passage-tools{position:fixed;z-index:12;top:var(--passage-top,30%);left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;padding:.55rem;border-radius:.65rem;background:var(--paper);border:1px solid var(--line);box-shadow:0 3px 14px #0003}
+.passage-tools>span{max-width:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body:has(.page-with-footer){min-height:100dvh;display:flex;flex-direction:column}
+main:has(>.page-with-footer){flex:1;display:flex;flex-direction:column;width:100%;box-sizing:border-box;margin-block:0}
+.page-with-footer{flex:1;display:flex;flex-direction:column;width:100%;box-sizing:border-box}
+.page-with-footer>.home-footer{margin-top:auto}
+@media(min-width:641px){main:has(>.page-with-footer){padding-bottom:1rem}}
+.home-footer nav button{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+@media(max-width:640px),(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+.page:is(.page-read,.page-introduction,.page-summary)>.home-footer{display:none}
+.feedback-more{display:block;text-align:right}.feedback-more summary{cursor:pointer}.feedback-more button{margin:.25rem}
+}

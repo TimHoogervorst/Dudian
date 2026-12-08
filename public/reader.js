@@ -32,6 +32,8 @@ export async function reader({root,parts,signal,onLeave}) {
   }
   if(ui.guest)saveGuestPosition(id,position);
   const chapter=story.chapters[position.chapter];
+  root.dataset.storyId=id;root.dataset.storyTitle=story.title;
+  root.dataset.feedbackChapter='Chapter '+(position.chapter+1)+' · '+chapter.title;
   if(parts[2]==='review'){
     const round=Number(parts[3]);
     if(!chapter.reviews?.some(r=>r.round===round))throw Error('Unknown word review.');
@@ -49,6 +51,8 @@ export async function reader({root,parts,signal,onLeave}) {
     label:'Chapter '+(position.chapter+1)+' of '+story.chapters.length,baby,signal,
     translation:index=>translationToggle(chapter.translations?.[index])
   });
+  await api('/api/story-activity',{storyId:id,event:'start'},signal).catch(error=>{if(!signal.aborted)ui.notice(error.message);});
+  if(signal.aborted)return;
   const controls=el('div',null,'reader-controls');
   const cursor=el('div',null,'paragraph-nav');
   const prev=el('button','←');prev.setAttribute('aria-label','Previous '+unit.toLowerCase());

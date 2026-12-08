@@ -59,6 +59,7 @@ export function setup(ui) {
     const base='/api/stories/'+id;
     const [{story},completion]=await Promise.all([api(base,undefined,signal),api(base+'/completion',undefined,signal)]);
     if(signal.aborted)return;
+    root.dataset.storyTitle=story.title;
     const stops=storyStops(story);
     phoneNavigation(root,stops,stops.at(-1));
     if(!completion.finished){

@@ -27,7 +27,7 @@ function catalogStory(story:Story){
   const levels=[...vocabulary].map(c=>catalog.characterLevel(c)??7);
   const band=story.targetBand??(levels.length?Math.max(...levels):null);
   const missingTranslations=story.chapters.reduce((n,c)=>n+untranslated(c).length,0);
-  return {id:story.id,title:story.title,missingTranslations,format:story.format,storyLevel:story.storyLevel,hasCover:!!story.cover,focus,band,difficulty:story.difficulty??null};
+  return {id:story.id,title:story.title,chapterCount:story.chapters.length,missingTranslations,format:story.format,storyLevel:story.storyLevel,hasCover:!!story.cover,focus,band,difficulty:story.difficulty??null};
 }
 
 import {focusExamples} from '../catalog-chapters.ts';

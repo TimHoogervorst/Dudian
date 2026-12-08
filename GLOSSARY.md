@@ -177,7 +177,7 @@ A request to see a word’s meaning in its sentence. A learner can use a lookup 
 The learner’s explicit judgment that they struggled with a particular word in context.
 
 **Story rating**  
-The learner’s thumbs-up or thumbs-down judgment of a story.
+A guest’s or signed-in learner’s thumbs-up or thumbs-down judgment of a story after finishing it.
 
 **Reader feedback**
 

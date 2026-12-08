@@ -1,5 +1,6 @@
 import {recordVisit} from './visits.ts';
 import {serveGuest} from './guest.ts';
+import {submitFeedback,storyActivity} from './feedback.ts';
 import Fastify from 'fastify';
 import {reportFailure,startMonitoring} from './monitoring/node.ts';
 import { readerOrigin } from './reader-origin.ts';
@@ -43,7 +44,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
   const publicLimits=new Map(Object.entries({
     'POST /api/guest/check':120,'POST /api/visit':600,'GET /api/session':120,'GET /api/reader-count':120,'GET /api/registration':120,'GET /api/catalog-readiness':600,
     'POST /api/login':20,'POST /api/register':10,'POST /api/logout':60,
-    'POST /api/setup-info':20,'POST /api/setup':10
+    'POST /api/setup-info':20,'POST /api/setup':10,'POST /api/feedback':20,'POST /api/story-activity':360
   }));
   const usage=new Map<string,number>();
   let windowEnd=0;
@@ -89,6 +90,12 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
       const path = decodeURIComponent(url.pathname);
       res.setHeader('X-Content-Type-Options','nosniff');
       const operation=req.method+' '+path;
+      if(operation==='POST /api/feedback'){await submitFeedback(pool,await body(req));return json(201,{});}
+      if(operation==='POST /api/story-activity'){
+        const input=await body(req);
+        if(input?.event==='answer')throw new HttpError(400,'Submit a chapter answer.');
+        return json(200,await storyActivity(pool,req,input));
+      }
       if(operation==='POST /api/visit'){await recordVisit(pool,req,res,await body(req));return json(200,{});}
       if(operation==='GET /api/guest/features')return json(200,{css:files('public/features').filter(f=>f.endsWith('.css')),js:['art.js','generation.js','history.js','library.js','word-actions.js']});
       if(operation==='POST /api/guest/check' || (req.method==='GET' && path.startsWith('/api/guest/')))return await serveGuest(pool,{req,res,url,json});
