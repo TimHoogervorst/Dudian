@@ -1,8 +1,15 @@
 .summary-panel{max-width:48rem;border-top:1px solid var(--line);padding:.5rem 0 1.5rem}
 .summary-panel dt{font-size:1.6rem;color:var(--red);font-weight:bold;margin-top:.8rem}
 .summary-panel dd{font-size:1.2rem;line-height:1.6;margin:0}
-.rating-options{display:flex;gap:.75rem;flex-wrap:wrap}
-.rating-options button[aria-pressed=true]{background:var(--red);color:var(--paper)}
+.summary-heading-tools{display:grid;grid-template-columns:minmax(5.5rem,1fr) minmax(0,auto) minmax(5.5rem,1fr);align-items:center;max-width:38rem;margin:0 auto .5rem}
+.summary-heading-tools .summary-tags{grid-column:2;padding-bottom:0}
+.summary-heading-tools .story-votes{grid-column:3;justify-self:end}
+.summary-heading-tools .summary-tag-tip{top:calc(100% + .2rem)}
+.story-votes{display:inline-flex;align-items:center;gap:.15rem}
+.story-votes .feedback-icon{color:color-mix(in srgb,var(--muted) 76%,var(--paper));min-height:2.5rem;min-width:2.5rem}
+.story-votes [data-vote=down] svg{transform:rotate(180deg)}
+.story-votes button[aria-pressed=true]{background:var(--soft);color:var(--red)}
+.story-votes button[aria-pressed=true] svg{fill:color-mix(in srgb,currentColor 22%,transparent)}
 .summary-characters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7.5rem,100%),1fr));gap:.65rem}
 .summary-character{display:flex;flex-direction:column;align-items:center;gap:.25rem;border:1px solid var(--line);border-radius:.75rem;background:var(--surface,#fff8eb);padding:1rem .5rem;color:var(--ink);font:.9rem var(--sans)}
 .summary-character strong{font:2.3rem/1.25 "Songti SC","SimSun",serif}
@@ -39,7 +46,7 @@
 .summary-stats div+div{border-left:1px solid var(--line)}
 .summary-stats dd{margin:0;color:var(--red);font:bold 1.75rem/1.1 var(--serif)}
 .summary-stats dt{font-size:.9rem}
-.summary-section-heading,.summary-rating,.summary-actions{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.summary-section-heading,.summary-actions{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
 .summary-section-heading h2,.summary-panel h2{font-size:clamp(1.5rem,3vw,2rem);margin:0}
 .summary-section-heading,.summary-panel>h2{margin-bottom:.8rem}
 .summary-section-heading span{padding-left:1rem;border-left:1px solid var(--line);font:.9rem var(--sans);color:var(--muted)}
@@ -53,9 +60,8 @@
 .summary-words dt{grid-column:1;margin:0;display:flex;align-items:center;gap:.5rem;font-size:1.25rem}
 .summary-words dt svg{width:1rem}
 .summary-words dd{grid-column:2;padding-left:.8rem;border-left:1px solid var(--line);font-size:1.05rem}
-.summary-actions,.summary-rating{justify-content:center;margin:1rem auto}
+.summary-actions{justify-content:center;margin:1rem auto}
 .summary-actions a,.summary-actions button{border-radius:.65rem;padding:.65rem 1.4rem}
 .summary-back{border:1px solid var(--line);font-weight:600}
-.summary-rating{color:var(--muted);font:.85rem var(--sans);gap:.6rem}
-.summary-rating button{font-size:.82rem;padding:.3rem .6rem}
+
 @media(max-width:600px){.summary-characters{grid-template-columns:repeat(auto-fit,minmax(5.75rem,1fr))}.summary-section-heading{gap:.5rem}.summary-character{padding:.7rem .25rem}.summary-section-heading span{padding-left:.5rem}.summary-words>div{grid-template-columns:minmax(4rem,auto) 1fr}}

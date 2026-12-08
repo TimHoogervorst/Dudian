@@ -56,6 +56,20 @@ Replace the global bottom navigation with three fixed controls above the bottom 
 
 Moving between stops leaves unfinished questions and reviews available to revisit. The Summary reflects the work the learner completed.
 
+## Reader feedback (agreed design)
+
+Guests and signed-in learners can send written feedback privately to the team without supplying an email address. Offer **Give feedback** in a shared footer on Home, Library, Dictionary, Progression, Profile, and the desktop reader. Preserve the dictionary's data credits and place the footer at the bottom of short pages. In the phone story reader, keep general feedback accessible through a reader control and omit the footer.
+
+Readers can select and copy Chinese text while pinyin is visible. Copy only the selected Chinese text. Preserve tap-to-open word lookup. Allow feedback on a selection as short as one character and include the selected text, its surrounding sentence, and the pronunciation shown to the reader.
+
+Support direct text selection in introductions and chapters. On phones, offer **Select passage** and general **Give feedback** under **More**. Tap a character to select it and an end character to extend the range. Show a muted highlight and compact pencil, copy, and close controls beside the selection.
+
+The pencil opens **Story feedback** beside the passage. Show the story title and chapter above the comment field. Preserve the selected text, surrounding sentence, and displayed pronunciation with the submission. The completion screen also offers a whole-story comment.
+
+The footer opens a centered **Give feedback** modal with **App feedback** and **Feature request**. Slide the underline when the reader switches between them and preserve the draft and source context. Story feedback originates in the reader, and only story submissions count toward the story's feedback total.
+
+At story completion, place subtle thumbs-up and thumbs-down controls beside the title’s difficulty and accuracy pills, above the reading statistics. Selecting either thumb saves the rating and opens an optional story comment beside it. Dismissing the comment keeps the rating. Deliver written submissions to the private admin Inbox alongside story requests. Opening a feedback item reveals the comment and its story or passage context when applicable. Feedback stays open until an administrator marks it resolved. Show the number of open items across both kinds in parentheses beside Inbox in the admin navigation.
+
 ## Shared feedback
 
 Primary buttons have a visible lower edge and depress on press. Quiet links such as **See all** gain a theme-colored pill around the label and arrow on hover or focus. Reserve the pill’s space at rest. Selectors keep their selected state after release. Informational elements can reveal details without taking on button styling.

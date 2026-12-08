@@ -21,13 +21,43 @@ In *Three Apples*, tap 教室 (jiàoshì) to see “classroom” in the dictiona
 
 ### Deploy published images with Portainer
 
-GitHub Actions publishes Linux x86-64 images for the reader, backend, and admin to GitHub Container Registry after a successful release build on `main`. Open the successful **Test and publish containers** run and copy the `DUDIAN_RELEASE` value from its summary. All three images use the same tag.
+GitHub Actions publishes Linux x86-64 images for the reader, backend, and admin together. Set `DUDIAN_RELEASE=0.2.0` to pin that release or `DUDIAN_RELEASE=latest` to follow new releases. Each image also has a `sha-<full commit>` tag.
 
 1. In Portainer, open the existing Docker Standalone stack (or create one for a fresh installation). Use [compose.production.yaml](compose.production.yaml) from the release commit as the stack definition. For a Git-backed stack, select that commit or a corresponding Git ref and set the Compose path to `compose.production.yaml`.
 2. Set `DUDIAN_RELEASE` in the stack environment. Supply `ADMIN_PASSWORD`, `POSTGRES_PASSWORD`, and the existing deployment settings. When moving a running installation, keep the stack name, current database password, named volumes, ports, and host directories. Set any relative bind mounts, including `COVER_JOBS_DIR`, to their existing absolute host paths before changing the stack's working directory.
 3. Deploy the stack. Compose pulls the images and runs the database migration before starting the API, admin, and recovery services. Check the migration exit status and open the reader and admin center.
 
-For each update, use the tag from the next successful run, apply any changes to the release's Compose file, and redeploy the stack. A current database backup is useful before a release with schema changes. An older image may require an older schema.
+For each update, check the release notes for upgrade instructions and apply any changes to the release's Compose file. If pinned, update the version. If following `latest`, enable image re-pulling when redeploying in Portainer. From the command line, run `docker compose -f compose.production.yaml pull` followed by `docker compose -f compose.production.yaml up -d` with the stack environment set. A current database backup is useful before a release with schema changes. An older image may require an older schema.
+
+### Prepare a release
+
+Work on `dev`. Before promoting it to `main`, add one file such as `releases/0.2.1.md`. The filename sets the version for every image and the reader. Increment the patch number for fixes and the minor number for features during the 0.x series. Keep earlier files intact.
+
+Start with one short paragraph about what the release means for someone using Dudian. For an internal-only update, a brief summary such as “This update improves reliability while you read” is enough if accurate. Use the template below, omitting sections that have no changes. The reader shows the opening paragraph and the bullets under `## Reader`. GitHub publishes the entire file.
+
+```markdown
+One or two sentences introducing the update from the reader’s perspective.
+
+## Reader
+
+- Describe something a reader can now do or a problem they will no longer encounter.
+
+## Admin center
+
+- Describe a change for administrators.
+
+## Backend API
+
+- Describe an API or infrastructure change for developers and operators.
+
+## Upgrading
+
+- Explain any action a self-hosted operator needs to take.
+```
+
+Keep each bullet on one line. Run `node --experimental-strip-types scripts/check-release.ts origin/main` to check the release locally.
+
+Pull requests to `main` must pass **Validate release notes**. After merge, Actions tests the stack, publishes the numbered images, advances the three `latest` tags, and publishes a GitHub Release using the same notes. The version button beside the Dudian logo opens release notes for the installed reader’s version and includes its earlier releases.
 
 ### Build locally
 

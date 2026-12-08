@@ -1,4 +1,5 @@
 import {storyFragment} from './resume-route.js';
+import {feedbackFooter} from './feedback.js';
 import {startVisits,recordVisit} from './visits.js';
 import {guestChapter,guestSummary,guestAccountPrompt} from './guest.js';
 import {ui,el,link,api,pageNavigation} from './ui.js';
@@ -7,10 +8,10 @@ import {welcomeReader} from './placement.js';
 import {accountMenu,logoutButton,profilePage} from './account.js';
 import {revealAvatars} from './avatar-unlocks.js';
 import {icon} from './icons.js';
+import {setupReleaseDialog} from './release-dialog.js';
 const root=document.querySelector('main');
 const nav=document.querySelector('#nav');
-const betaDialog=document.querySelector('#beta-info');
-document.querySelector('.beta-pill').onclick=()=>betaDialog.showModal();
+setupReleaseDialog();
 document.querySelector('.skip').onclick=event=>{event.preventDefault();root.focus();};
 const tabs=[
   ['stories','Library','book'],
@@ -92,6 +93,7 @@ async function render() {
     if(session.signal.aborted)return;
     if(stage)root.replaceChildren(page);
     if(name!=='read')await ui.emit(name,context);
+    if(!session.signal.aborted)feedbackFooter(page,name,parts,session.signal);
     if(!ui.guest && ['summary','profile','progression','home'].includes(name) && !session.signal.aborted)void revealAvatars(page);
   } catch(e){ if(!session.signal.aborted) {window.reportBrowserError?.(e);page.replaceChildren(el('h1','Unable to open page'),el('p',e.message),link('Back to reading desk','#/home','text-link'));root.replaceChildren(page);} }
 }

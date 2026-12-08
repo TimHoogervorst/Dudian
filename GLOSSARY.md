@@ -4,6 +4,10 @@ The learner reads Chinese stories and uses encounters with unfamiliar language t
 
 ## Language
 
+**Dudian release**
+
+A numbered edition of the reader, backend, and admin published together. Its release notes describe what changed since the previous edition.
+
 **Achievement**
 
 A learning goal that recognizes a particular activity over time. Each achievement has its own thresholds for bronze, silver, and gold.
@@ -173,7 +177,19 @@ A request to see a word’s meaning in its sentence. A learner can use a lookup 
 The learner’s explicit judgment that they struggled with a particular word in context.
 
 **Story rating**  
-The learner’s thumbs-up or thumbs-down judgment of a story.
+A guest’s or signed-in learner’s thumbs-up or thumbs-down judgment of a story after finishing it.
+
+**Reader feedback**
+
+A written comment or suggestion that a guest or signed-in learner sends privately to the Dudian team. It can concern the app, a whole story, or a specific passage.
+
+**Guest story count**
+
+The number of distinct guest IP addresses that reached a particular milestone in one story. Reaching the same milestone again from the same address contributes once across visits.
+
+**Passage feedback**
+
+Reader feedback about a selected span of Chinese text in a story, from a single character to a longer passage. The selection identifies the occurrence the reader is commenting on.
 
 **Comprehension check**
 

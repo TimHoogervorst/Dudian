@@ -13,6 +13,7 @@ import {body} from '../http-body.ts';
 import {generationWorker} from '../generation-job.ts';
 import {provider} from './provider.ts';
 import {backupStatus,saveBackupSettings,requestBackup,requestRestore} from './backups.ts';
+import {inbox,storyStatistics} from './reader-feedback.ts';
 import {fork} from 'node:child_process';
 import {catalogArt as art} from './art.ts';
 import {deleteCatalogStory,fillTranslations} from './stories.ts';
@@ -72,6 +73,20 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       if(req.method==='POST' && url.pathname==='/api/logout'){sessions.delete(token);json(200,{});return;}
       if(req.method==='GET' && url.pathname==='/api/stories'){json(200,await listCatalogStories(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/insights'){json(200,await insights(pool));return;}
+      if(req.method==='GET' && url.pathname==='/api/story-statistics'){json(200,await storyStatistics(pool));return;}
+      if(req.method==='GET' && url.pathname==='/api/inbox'){json(200,await inbox(pool));return;}
+      if(req.method==='GET' && url.pathname==='/api/inbox/count'){
+        const count=await pool.query("SELECT (SELECT count(*) FROM reader_feedback WHERE NOT resolved)+(SELECT count(*) FROM story_requests WHERE status='requested') AS total");
+        json(200,{count:Number(count.rows[0].total)});return;
+      }
+      const feedback=/^\/api\/inbox\/([a-f0-9-]{36})$/.exec(url.pathname);
+      if(req.method==='POST' && feedback){
+        const {resolved}=await body(req)??{};
+        if(typeof resolved!=='boolean')throw new HttpError(400,'Choose an inbox status.');
+        const result=await pool.query('UPDATE reader_feedback SET resolved=$2 WHERE id=$1',[feedback[1],resolved]);
+        if(!result.rowCount)throw new HttpError(404,'Feedback no longer available.');
+        json(200,{});return;
+      }
       if(req.method==='GET' && url.pathname==='/api/requests'){
         json(200,(await pool.query(`SELECT r.id,a.username,r.level_step,r.status,r.created_at
           FROM story_requests r JOIN accounts a ON a.id=r.account_id

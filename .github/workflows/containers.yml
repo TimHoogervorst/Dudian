@@ -10,6 +10,26 @@ permissions:
   contents: read
 
 jobs:
+  release:
+    name: Validate release notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.notes.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: notes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          version=$(node --experimental-strip-types scripts/check-release.ts "$BASE")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   test:
     name: Dudian typecheck and tests
     runs-on: ubuntu-latest
@@ -40,27 +60,44 @@ jobs:
   publish:
     name: Verify and publish release images
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, release]
     runs-on: ubuntu-latest
+    concurrency:
+      group: publish-dudian-releases
+      queue: max
     permissions:
-      contents: read
+      contents: write
       packages: write
     env:
       COMPOSE_FILE: compose.production.yaml
       DUDIAN_RELEASE: sha-${{ github.sha }}
+      VERSION: ${{ needs.release.outputs.version }}
       ADMIN_PASSWORD: smoke-test-only
       POSTGRES_PASSWORD: smoke-test-only
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Build the release images
         run: |
           build_image() {
+            local ref="ghcr.io/timhoogervorst/dudian-$2:$DUDIAN_RELEASE"
+            # Resume a partial publication with the exact image already tested.
+            if output=$(docker pull "$ref" 2>&1); then return; fi
+            if ! grep -Eiq 'manifest unknown|manifest_unknown|not found|name unknown' <<< "$output"; then
+              echo "$output" >&2
+              return 1
+            fi
             docker build --target "$1" \
+              --label "org.opencontainers.image.version=$VERSION" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --tag "ghcr.io/timhoogervorst/dudian-$2:$DUDIAN_RELEASE" .
+              --tag "$ref" .
           }
           build_image web reader
           build_image backend backend
@@ -73,6 +110,7 @@ jobs:
             curl --fail --silent --show-error --max-time 10 --retry 20 --retry-all-errors --retry-delay 2 "$@"
           }
           request http://localhost:3000/api/reader-count | jq -e '.count == 0'
+          request http://localhost:3000/release-history.json | jq -e --arg version "$VERSION" '.[0].version == $version'
           token=$(request --json "{\"username\":\"admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
             http://localhost:3001/api/login | jq -er '.token')
           request -H "Authorization: Bearer $token" http://localhost:3001/api/registration | jq -e '.enabled == true'
@@ -80,13 +118,36 @@ jobs:
       - name: Show stack logs on failure
         if: failure()
         run: docker compose logs --tail 100
-      - name: Sign in to GHCR
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Publish the tested images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          tag="v$VERSION"
+          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            test "$(git rev-list -1 "$tag")" = "$GITHUB_SHA"
+          fi
           for image in reader backend admin; do
-            docker push "ghcr.io/timhoogervorst/dudian-$image:$DUDIAN_RELEASE"
+            repo="ghcr.io/timhoogervorst/dudian-$image"
+            docker push "$repo:$DUDIAN_RELEASE"
+            docker tag "$repo:$DUDIAN_RELEASE" "$repo:$VERSION"
+            docker push "$repo:$VERSION"
           done
-          echo "Portainer release: \`DUDIAN_RELEASE=$DUDIAN_RELEASE\` (linux/amd64)" >> "$GITHUB_STEP_SUMMARY"
+          if ! git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          fi
+          # A delayed run or retry of an older release must preserve a newer latest.
+          highest=$( { git tag --list | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' || true; echo "$tag"; } | sort -V | tail -1)
+          latest=false
+          if [[ "$highest" == "$tag" ]]; then
+            for image in reader backend admin; do
+              repo="ghcr.io/timhoogervorst/dudian-$image"
+              docker tag "$repo:$VERSION" "$repo:latest"
+              docker push "$repo:latest"
+            done
+            latest=true
+          fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --title "Dudian $VERSION" \
+              --notes-file "releases/$VERSION.md" --latest="$latest"
+          fi
+          echo "Portainer release: \`DUDIAN_RELEASE=$VERSION\` (linux/amd64)" >> "$GITHUB_STEP_SUMMARY"

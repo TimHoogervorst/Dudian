@@ -1,4 +1,5 @@
 import {api,el,link,ui} from './ui.js';
+import {storyRating} from './feedback.js';
 import {answerFeedback,comprehensionChoices,gradeChoice,questionCard} from './question-card.js';
 
 const bookmarkKey='dudian.guest.bookmark';
@@ -30,7 +31,7 @@ export function guestNotice(){
   note.append(close);
   return note;
 }
-export function guestChapter({story,position,chapter,controls,signal}){
+export function guestChapter({root,story,position,chapter,controls,signal}){
   const id=encodeURIComponent(story.id);
   const section=el('section',null,'chapter-check');
   for(const [index,q] of (chapter.questions??[]).entries()){
@@ -53,10 +54,31 @@ export function guestChapter({story,position,chapter,controls,signal}){
     card.append(choices);section.append(card);
   }
   const last=position.chapter===story.chapters.length-1;
-  section.append(link(last?'Finish story':'Next chapter',last?'#/summary/'+id:'#/read/'+id+'/'+(position.chapter+1),'button'));
+  const next=link(last?'Finish story':'Next chapter',last?'#/summary/'+id:'#/read/'+id+'/'+(position.chapter+1),'button');
+  if(last){
+    const finish=async event=>{
+      event.preventDefault();
+      try{await api('/api/story-activity',{storyId:story.id,event:'finish'});if(!signal.aborted)location.hash=next.hash;}
+      catch(error){ui.notice(error.message);}
+    };
+    next.onclick=finish;
+    const dockNext=root.querySelector('.story-dock a:last-child');
+    if(dockNext?.hash===next.hash){
+      dockNext.setAttribute('aria-label','Finish story');dockNext.title='Finish story';dockNext.onclick=finish;
+    }
+  }
+  section.append(next);
   controls.after(section);
 }
-export function guestSummary({root,parts}){
-  if(guestBookmark()?.id===parts[0])localStorage.removeItem(bookmarkKey);
-  root.append(el('h1','End of story'),link('Explore more stories','#/stories','button'),link('Back to reading desk','#/home','text-link'));
+export async function guestSummary({root,parts,signal}){
+  const storyId=parts[0];
+  const [{story},status]=await Promise.all([api('/api/guest/stories/'+encodeURIComponent(storyId),undefined,signal),
+    api('/api/story-activity',{storyId,event:'status'},signal)]);
+  root.dataset.storyTitle=story.title;
+  if(guestBookmark()?.id===storyId)localStorage.removeItem(bookmarkKey);
+  const heading=el('header',null,'summary-heading');
+  heading.append(el('p','End of story'),el('h1',story.title));
+  if(status.finished)heading.append(storyRating(storyId,story.title,status.rating,
+    rating=>api('/api/story-activity',{storyId,event:'rating',rating}),signal));
+  root.append(heading,link('Explore more stories','#/stories','button'),link('Back to reading desk','#/home','text-link'));
 }

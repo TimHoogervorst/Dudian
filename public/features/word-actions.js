@@ -117,8 +117,8 @@ export function setup(ui) {
       const index=Number(span.dataset.token);
       const token=cover?story.cover.tokens[index]:story.chapters[chapter].paragraphs[Number(span.dataset.paragraph)][index];
       if(cover && marked.includes(index))span.classList.add('marked-word');
-      span.onpointerenter=e=>{if(e.pointerType==='mouse')action(span,'preview');};
-      span.onfocus=()=>action(span,'preview');
+      span.onpointerenter=e=>{if(e.pointerType==='mouse'&&!e.buttons&&!article.classList.contains('selecting-passage'))action(span,'preview');};
+      span.onfocus=()=>{if(!article.classList.contains('selecting-passage'))action(span,'preview');};
       span.tabIndex=0;span.setAttribute('role','button');span.setAttribute('aria-label','Look up '+token.text);
       const newWord=!token.cast&&unseen.has(token.text);
       const characters=token.cast?[]:[...new Set(token.text)];

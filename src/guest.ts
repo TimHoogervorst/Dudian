@@ -1,6 +1,7 @@
 import type {Pool} from 'pg';
 import type {Context} from './backend.ts';
 import {body} from './http-body.ts';
+import {storyActivity} from './feedback.ts';
 import {questionLanguages} from './question-language.ts';
 import {HttpError,type Story} from './store.ts';
 import {storyFocusEntries} from './story-focus.ts';
@@ -20,6 +21,7 @@ export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'j
     const {rows}=await pool.query("SELECT content->'chapters'->$2::int->'questions'->$3::int AS question FROM stories WHERE id=$1",[id,chapter,question]);
     const q=rows[0]?.question;
     if(!q || q.reviewRound || !q.choices[choice])throw new HttpError(400,'Choose an answer from the chapter.');
+    await storyActivity(pool,ctx.req,{storyId:id,event:'answer'});
     return json(200,{correct:q.correct});
   }
   if(await dictionary(ctx))return;

@@ -133,22 +133,13 @@ export function setup(ui) {
       tile.append(button);list.append(tile);
     }
     shelf.append(bar,list);
-    const footer=el('footer',null,'home-footer');
-    const links=el('nav');
-    links.setAttribute('aria-label','Project links');
-    const repo='https://github.com/TimHoogervorst/Dudian';
-    links.append(link('GitHub',repo,'text-link'),
-      link('AGPL-3.0',repo+'/blob/main/LICENSE','text-link'),
-      link('Data credits',repo+'/blob/main/data/NOTICE.md','text-link'),
-      link('Give feedback',repo+'/issues','text-link'));
-    footer.append(el('small','© Dudian'),links);
     root.append(overview);
     if(ui.guest){
       const previous=stories.find(s=>s.id===guestBookmark()?.id);
       if(previous)root.append(link('Continue reading · '+previous.title,read(previous),'text-link'));
       if(!localStorage.getItem('dudian.guest.dismissed'))root.append(guestNotice());
     }
-    root.append(shelf,footer);
+    root.append(shelf);
   });
   ui.route('stories',async context=>{
     const {root,signal}=context;
