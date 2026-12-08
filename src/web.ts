@@ -1,6 +1,6 @@
 import {createServer,request as forward} from 'node:http';
 import {isIP} from 'node:net';
-import {createReadStream} from 'node:fs';
+import {createReadStream,readFileSync} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -13,7 +13,9 @@ const mime:Record<string,string>={'.html':'text/html; charset=utf-8','.js':'text
 const protectedPages=new Set(['/','/index.html','/login','/login.html']);
 export function createWeb(upstream:string){
   const backend=new URL(upstream);
-  const releaseHistory=JSON.stringify(readReleaseHistory(resolve(root,'releases')));
+  const releases=readReleaseHistory(resolve(root,'releases'));
+  const releaseHistory=JSON.stringify(releases);
+  const readerPage=readFileSync(resolve(assets,'index.html'),'utf8').replaceAll('{{releaseVersion}}',releases[0].version);
   return createServer(async(req,res)=>{
     const unavailable=()=>{
       if(res.headersSent){res.destroy();return;}
@@ -47,7 +49,9 @@ export function createWeb(upstream:string){
           res.writeHead(404);res.end();return;
         }
         res.setHeader('Content-Type',mime[extname(file)]??'application/octet-stream');
-        if(req.method==='HEAD')res.end();else createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+        if(req.method==='HEAD')res.end();
+        else if(page==='/index.html')res.end(readerPage);
+        else createReadStream(file).on('error',()=>res.destroy()).pipe(res);
       };
       res.setHeader('X-Content-Type-Options','nosniff');
       if(!path.startsWith('/api/') && !protectedPages.has(path)){

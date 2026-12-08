@@ -68,7 +68,7 @@ The pencil opens **Story feedback** beside the passage. Show the story title and
 
 The footer opens a centered **Give feedback** modal with **App feedback** and **Feature request**. Slide the underline when the reader switches between them and preserve the draft and source context. Story feedback originates in the reader, and only story submissions count toward the story's feedback total.
 
-At story completion, offer a written comment independently of the thumbs-up or thumbs-down rating. Deliver written submissions to the private admin Inbox alongside story requests. Opening a feedback item reveals the comment and its story or passage context when applicable. Feedback stays open until an administrator marks it resolved. Show the number of open items across both kinds in parentheses beside Inbox in the admin navigation.
+At story completion, place subtle thumbs-up and thumbs-down controls beside the title’s difficulty and accuracy pills, above the reading statistics. Selecting either thumb saves the rating and opens an optional story comment beside it. Dismissing the comment keeps the rating. Deliver written submissions to the private admin Inbox alongside story requests. Opening a feedback item reveals the comment and its story or passage context when applicable. Feedback stays open until an administrator marks it resolved. Show the number of open items across both kinds in parentheses beside Inbox in the admin navigation.
 
 ## Shared feedback
 

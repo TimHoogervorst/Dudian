@@ -2,12 +2,12 @@
 
 The reader, backend, and admin are tested together and share one release version. Each promotion from dev to main requires a new version and release notes, including promotions containing only internal changes. Use 0.1.0 as the baseline, increment the patch number for fixes, and increment the minor number for features during the 0.x series.
 
-Keep one Markdown file per release in `releases/`. Its filename supplies the version and its body supplies the notes. Retain the files so the Beta dialog can show the installed reader’s notes and earlier releases, even when a self-hosted installation is offline or several releases behind.
+Keep one Markdown file per release in `releases/`. Its filename supplies the version and its body supplies the notes. Retain the files so the release dialog can show the installed reader’s notes and earlier releases, even when a self-hosted installation is offline or several releases behind.
 
 After the images pass the production smoke test, publish all three with their numbered and SHA tags. Advance `latest` only after all three numbered images are available. Create the corresponding Git tag and GitHub Release from the tested commit and the same release notes.
 
 The first release PR adds `releases/0.1.0.md` to describe the existing app and `releases/0.2.0.md` to describe the changes being promoted. Numbered Docker image tags begin at `0.2.0`. Subsequent release PRs add one file each. A required PR check verifies that the new release version is greater than the previous one and its notes contain text.
 
-Open each release file with a short introduction for readers and group the changes under audience headings. The Beta dialog displays the introduction and the **Reader** section. GitHub publishes all sections, including **Admin center**, **Backend API**, and **Upgrading**. The dialog opens on the installed version, with a version selector beside the Dudian logo and a centered **Contribute on GitHub** link.
+Open each release file with a short introduction for readers and group the changes under audience headings. The release dialog displays the introduction and the **Reader** section. GitHub publishes all sections, including **Admin center**, **Backend API**, and **Upgrading**. The dialog opens on the installed version, with a version selector beside the Dudian logo and a centered **Contribute on GitHub** link.
 
 Production Compose continues to require an explicit `DUDIAN_RELEASE`. An operator can pin a numbered version or set the value to `latest` once and pull and redeploy whenever they choose to upgrade.

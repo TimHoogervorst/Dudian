@@ -57,7 +57,7 @@ One or two sentences introducing the update from the reader’s perspective.
 
 Keep each bullet on one line. Run `node --experimental-strip-types scripts/check-release.ts origin/main` to check the release locally.
 
-Pull requests to `main` must pass **Validate release notes**. After merge, Actions tests the stack, publishes the numbered images, advances the three `latest` tags, and publishes a GitHub Release using the same notes. The Beta dialog opens on the installed reader’s version and includes its earlier releases.
+Pull requests to `main` must pass **Validate release notes**. After merge, Actions tests the stack, publishes the numbered images, advances the three `latest` tags, and publishes a GitHub Release using the same notes. The version button beside the Dudian logo opens release notes for the installed reader’s version and includes its earlier releases.
 
 ### Build locally
 

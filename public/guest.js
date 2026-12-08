@@ -1,4 +1,5 @@
 import {api,el,link,ui} from './ui.js';
+import {storyRating} from './feedback.js';
 import {answerFeedback,comprehensionChoices,gradeChoice,questionCard} from './question-card.js';
 
 const bookmarkKey='dudian.guest.bookmark';
@@ -75,20 +76,9 @@ export async function guestSummary({root,parts,signal}){
     api('/api/story-activity',{storyId,event:'status'},signal)]);
   root.dataset.storyTitle=story.title;
   if(guestBookmark()?.id===storyId)localStorage.removeItem(bookmarkKey);
-  root.append(el('h1','End of story'),link('Explore more stories','#/stories','button'),link('Back to reading desk','#/home','text-link'));
-  if(!status.finished)return;
-  const rating=el('section',null,'summary-rating'),choices=el('div',null,'rating-options');
-  rating.append(el('span','Did you enjoy this story?'),choices);root.append(rating);
-  for(const [value,text] of [['up','👍 Liked it'],['down','👎 Didn’t like it']]){
-    const button=el('button',text);
-    button.setAttribute('aria-pressed',String(status.rating===value));
-    button.onclick=async()=>{
-      for(const b of choices.children)b.disabled=true;
-      try{await api('/api/story-activity',{storyId,event:'rating',rating:value});
-        for(const b of choices.children)b.setAttribute('aria-pressed',String(b===button));}
-      catch(error){ui.notice(error.message);}
-      finally{for(const b of choices.children)b.disabled=false;}
-    };
-    choices.append(button);
-  }
+  const heading=el('header',null,'summary-heading');
+  heading.append(el('p','End of story'),el('h1',story.title));
+  if(status.finished)heading.append(storyRating(storyId,story.title,status.rating,
+    rating=>api('/api/story-activity',{storyId,event:'rating',rating}),signal));
+  root.append(heading,link('Explore more stories','#/stories','button'),link('Back to reading desk','#/home','text-link'));
 }

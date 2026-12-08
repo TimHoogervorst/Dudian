@@ -27,7 +27,7 @@ function placeNear(panel,anchor){
   panel.style.left=x+'px';panel.style.top=y+'px';
 }
 
-function feedbackForm(context,signal,anchor,onClose){
+function feedbackForm(context,signal,anchor,onClose,storyPrompt='What would you change?'){
   const story=Boolean(anchor);
   document.querySelector('.feedback-composer[open]')?.close();
   const dialog=el('dialog',null,'feedback-composer '+(story?'story-feedback-popover':'feedback-dialog'));
@@ -47,7 +47,7 @@ function feedbackForm(context,signal,anchor,onClose){
     if(context.chapter)detail.append(' › '+context.chapter);
     form.append(detail);
     message.setAttribute('aria-label','Your story feedback');
-    message.placeholder='What would you change?';
+    message.placeholder=storyPrompt;
     form.append(message);
   }else{
     const label=el('label','Your feedback');
@@ -88,6 +88,29 @@ function feedbackForm(context,signal,anchor,onClose){
   message.focus({preventScroll:true});
 }
 
+export function storyRating(storyId,title,rating,save,signal){
+  const group=el('div',null,'story-votes');
+  group.setAttribute('role','group');group.setAttribute('aria-label','Rate this story');
+  for(const [value,label] of [['up','Like this story'],['down','Dislike this story']]){
+    const button=iconAction(label,'thumb',async()=>{
+      if(group.getAttribute('aria-busy')==='true')return;
+      group.setAttribute('aria-busy','true');
+      try{
+        if(rating!==value)await save(value);
+        if(signal.aborted)return;
+        rating=value;
+        for(const choice of group.children)choice.setAttribute('aria-pressed',String(choice===button));
+        feedbackForm({page:'Story completion',storyId,title},signal,button,()=>{
+          if(button.isConnected&&!document.querySelector('.feedback-composer[open]'))button.focus({preventScroll:true});
+        },value==='up'?'What did you like?':'What could be better?');
+      }finally{group.removeAttribute('aria-busy');}
+    });
+    button.dataset.vote=value;button.setAttribute('aria-pressed',String(rating===value));
+    button.setAttribute('aria-haspopup','dialog');group.append(button);
+  }
+  return group;
+}
+
 export function feedbackFooter(page,name,parts,signal){
   const titles={home:'Home',stories:'Library',library:'Dictionary',progression:'Progression',profile:'Profile',read:'Reader',summary:'Story completion',introduction:'Introduction'};
   const storyPage=['read','introduction','summary'].includes(name);
@@ -95,10 +118,6 @@ export function feedbackFooter(page,name,parts,signal){
   if(storyPage)Object.assign(context,{storyId:page.dataset.storyId??parts[0],title:page.dataset.storyTitle??page.querySelector('h1')?.textContent,chapter:page.dataset.feedbackChapter});
   const open=()=>feedbackForm(context,signal);
   if(['home','library','stories','profile','progression'].includes(name))page.classList.add('page-with-footer');
-  if(name==='summary'){
-    const comment=action('Leave a comment',()=>feedbackForm(context,signal,comment,()=>comment.focus({preventScroll:true})));
-    page.append(comment);
-  }
   const footer=el('footer',null,'home-footer'),nav=el('nav');
   nav.setAttribute('aria-label','Project links');
   const repo='https://github.com/TimHoogervorst/Dudian';

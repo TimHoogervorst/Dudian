@@ -1,4 +1,5 @@
 import {summaryHeading} from '../summary-heading.js';
+import {storyRating} from '../feedback.js';
 import {showBadges} from '../badges.js';
 import {startWordReview} from './flashcards.js';
 import {icon} from '../icons.js';
@@ -77,7 +78,10 @@ export function setup(ui) {
     const metrics=[[result.chapters,result.chapters===1?'Chapter read':'Chapters read'],[result.distinctWords,'Distinct words']];
     if(result.quiz)metrics.push([result.quiz.correct+'/'+result.quiz.total,'Questions correct']);
     if(result.wordReview)metrics.push([result.wordReview.correct+'/'+result.wordReview.total,'Word cards correct']);
-    root.append(summaryHeading('Story complete',result.title,metrics,storyTags(result,signal),
+    const tools=el('div',null,'summary-heading-tools');
+    tools.append(storyTags(result,signal),storyRating(parts[0],result.title,result.rating,
+      rating=>api(base+'/rating',{rating}),signal));
+    root.append(summaryHeading('Story complete',result.title,metrics,tools,
       {celebrate:!!result.award,points:result.award?.awarded}));
     showBadges(root,result.badges);
     const gains=el('section',null,'summary-panel');
@@ -136,22 +140,5 @@ export function setup(ui) {
     }
     actions.append(link('Back to Library','#/stories',result.marked.length?'summary-back':'button'));
     root.append(actions);
-    const rating=el('section',null,'summary-rating');
-    rating.append(el('span','Did you enjoy this story?'));
-    const choices=el('div',null,'rating-options');
-    const buttons=[];
-    for(const [value,label] of [['up','👍 Liked it'],['down','👎 Didn’t like it']]) {
-      const b=el('button',label);b.setAttribute('aria-pressed',String(result.rating===value));
-      buttons.push(b);choices.append(b);
-      b.onclick=async()=>{
-        buttons.forEach(button=>button.disabled=true);
-        try{
-          await api(base+'/rating',{rating:value});
-          buttons.forEach(button=>button.setAttribute('aria-pressed',String(button===b)));
-        }catch(error){ui.notice(error.message);}
-        finally{buttons.forEach(button=>button.disabled=false);}
-      };
-    }
-    rating.append(choices);root.append(rating);
   });
 }

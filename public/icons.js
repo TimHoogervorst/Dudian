@@ -1,4 +1,5 @@
 const paths = {
+  thumb: 'M3 10h4v11H3zM7 11l5-6V2c2 0 3 1 3 3l-1 5h5a2 2 0 0 1 2 2.4l-1.4 6.8A2 2 0 0 1 17.6 21H11l-4-2',
   copy: 'M8 8h12v13H8zM16 5V3H4v13h1',
   close: 'm6 6 12 12M18 6 6 18',
   closedBook: 'M6 3h13v18H7a3 3 0 0 1-3-3V6a3 3 0 0 1 2-3Zm13 14H7a3 3 0 0 0-3 2',
