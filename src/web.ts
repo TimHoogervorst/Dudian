@@ -5,6 +5,7 @@ import {stat} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {browserMonitoringScript,reportFailure,startMonitoring} from './monitoring/node.ts';
+import {readReleaseHistory} from './release-history.ts';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const assets=resolve(root,'public');
@@ -12,6 +13,7 @@ const mime:Record<string,string>={'.html':'text/html; charset=utf-8','.js':'text
 const protectedPages=new Set(['/','/index.html','/login','/login.html']);
 export function createWeb(upstream:string){
   const backend=new URL(upstream);
+  const releaseHistory=JSON.stringify(readReleaseHistory(resolve(root,'releases')));
   return createServer(async(req,res)=>{
     const unavailable=()=>{
       if(res.headersSent){res.destroy();return;}
@@ -25,6 +27,10 @@ export function createWeb(upstream:string){
     try{
       const url=new URL(req.url??'/','http://localhost');
       const path=decodeURIComponent(url.pathname);
+      if(path==='/release-history.json' && (req.method==='GET' || req.method==='HEAD')){
+        res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+        res.end(req.method==='HEAD'?undefined:releaseHistory);return;
+      }
       if(path==='/monitor.js' && req.method==='GET'){
         res.setHeader('Content-Type','text/javascript');
         res.setHeader('Cache-Control','no-store');

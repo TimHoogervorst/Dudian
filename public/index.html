@@ -4,13 +4,12 @@
 <header class="masthead"><div class="mast-inner"><div class="brand-group"><a class="brand" href="#/home"><img src="/art/dudian-logo.png" alt="Dudian"></a><button type="button" class="text-link beta-pill" aria-haspopup="dialog" aria-controls="beta-info">Beta</button></div><nav aria-label="Main navigation" id="nav"></nav></div></header>
 <dialog id="beta-info" class="beta-dialog" aria-label="About the Dudian beta">
   <img class="beta-logo" src="/art/dudian-logo.png" alt="">
-  <p>Thanks for reading with us. Here’s what we’re working on next.</p>
-  <ul>
-    <li>A gentler start for anyone new to Chinese, with stories at HSK 0–0.5 that introduce a few characters at a time.</li>
-    <li>More to work toward beyond HSK 3, with new milestones, more kinds of stories and questions that dig deeper into what you read.</li>
-    <li>More sentence practice, including exercises where you drag words into order to build a sentence.</li>
-    <li>Better story picks as we learn which characters you know and which ones you could use more practice with.</li>
-  </ul>
+  <p>Thanks for reading with us.</p>
+  <section id="release-notes" aria-live="polite"></section>
+  <div class="release-navigation">
+    <button type="button" id="older-release" hidden>Previous release</button>
+    <button type="button" id="newer-release" hidden>Newer release</button>
+  </div>
   <form method="dialog"><a class="button" href="https://github.com/TimHoogervorst/Dudian">Contribute on GitHub</a><button autofocus>Close</button></form>
 </dialog>
 <main id="content" tabindex="-1"></main><div id="notice" role="status" aria-live="polite"></div>

@@ -56,6 +56,22 @@ Replace the global bottom navigation with three fixed controls above the bottom 
 
 Moving between stops leaves unfinished questions and reviews available to revisit. The Summary reflects the work the learner completed.
 
+## Reader feedback (agreed design)
+
+Guests and signed-in learners can send written feedback privately to the team without supplying an email address. Offer **Give feedback** in a shared footer on Home, Library, Dictionary, Progression, Profile, and the desktop reader. Preserve the dictionary's data credits and place the footer at the bottom of short pages. In the phone story reader, keep general feedback accessible through a reader control and omit the footer.
+
+Readers can select and copy Chinese text while pinyin is visible. Copy only the selected Chinese text. Preserve tap-to-open word lookup. Allow feedback on a selection as short as one character and include the selected text, its surrounding sentence, and the pronunciation shown to the reader.
+
+Support direct text selection in introductions and chapters. On desktop, offer **Give feedback** beside the selection. On phones, offer **Select passage** and **Give feedback** under **More** by the title. In selection mode, tapping a character selects it and tapping an end character extends the range. Show the selected text with **Copy**, **Give feedback**, and **Cancel**.
+
+Open a feedback modal with selectable feedback types and fields suited to the chosen type. A selection opens the story feedback form with the story, introduction or chapter, and quoted text already filled in. The reader need only write their comment. Whole-story feedback starts with the title, and page feedback carries the originating page. A feature request asks what the reader would like the app to do. Preserve the submitted passage and displayed pronunciation for admin review after later edits. Sending or cancelling returns the reader to the same place.
+
+Use three buttons styled like the Library, Dictionary, and Progression navigation: **App feedback**, **Story feedback**, and **Feature request**. Open App feedback from general app pages and Story feedback from the reader or story completion. Readers can choose Story feedback anywhere, search by title, and optionally narrow the report to a chapter and sentence.
+
+Switching feedback types preserves the comment and its original context, including the source page, story, chapter, and selected passage when available. Include that context with the submission so the administrator can see where a suggestion arose. Only submissions sent as Story feedback contribute to a story's feedback count.
+
+At story completion, offer a written comment independently of the thumbs-up or thumbs-down rating. Deliver written submissions to the private admin Inbox alongside story requests. Opening a feedback item reveals the comment and its story or passage context when applicable. Feedback stays open until an administrator marks it resolved. Show the number of open items across both kinds in parentheses beside Inbox in the admin navigation.
+
 ## Shared feedback
 
 Primary buttons have a visible lower edge and depress on press. Quiet links such as **See all** gain a theme-colored pill around the label and arrow on hover or focus. Reserve the pill’s space at rest. Selectors keep their selected state after release. Informational elements can reveal details without taking on button styling.

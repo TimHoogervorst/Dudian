@@ -115,6 +115,8 @@ h1{font-size:clamp(38px,4.1vw,66px)}h2{font-size:clamp(25px,2.6vw,42px)}h3{font-
 .beta-dialog>p{text-align:center}
 .beta-dialog ul{padding-inline-start:1.2em}
 .beta-dialog li+li{margin-top:.65em}
+.release-navigation{display:flex;flex-wrap:wrap;gap:.5rem}
+.release-navigation button[hidden]{display:none}
 .beta-dialog form{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1rem;margin-top:1.5rem}
 :is(a.text-link,button.text-link,.lib-pages a){display:inline-block;padding:.35em .8em;border-radius:2em}
 :is(a.text-link,button.text-link,.lib-pages a,#nav a,.switch-account):is(:hover,:focus-visible){background:var(--soft);text-decoration:none}

@@ -13,6 +13,8 @@ WORKDIR /app
 COPY --from=monitoring-assets /app/node_modules node_modules
 COPY src/monitoring src/monitoring
 COPY src/web.ts src/web.ts
+COPY src/release-history.ts src/release-history.ts
+COPY releases releases
 COPY public public
 COPY ["docs/dudian-logo.png","docs/Street Talk reading week dashboard-2.png","docs/"]
 USER node

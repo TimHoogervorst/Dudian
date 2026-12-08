@@ -28,6 +28,16 @@ Use the reader’s logo, masthead, icons, typography, and paper-and-red color pa
 
 Use existing learner records to calculate aggregate insights. The user directory needs no duplicate learning profile. Label each metric with its population so an all-learner character average and a 30-day recommendation count can be interpreted together.
 
+## Story reading statistics (agreed design)
+
+For each story, report guest and signed-in activity separately. Count each signed-in learner once per milestone for that story. Count guest milestones as described in [ADR 0018](adr/0018-count-guest-story-milestones-by-ip.md).
+
+Opening the introduction or any chapter counts as an open. Entering any chapter counts as a start, including when a reader follows a link directly to that chapter. A first submitted comprehension answer counts as question participation regardless of correctness.
+
+For guests, count the explicit **Finish story** action. For signed-in learners, use the reader's existing completion rules. For each population, divide finishes by starts to get the finish rate.
+
+Show chapter count, thumbs-up and thumbs-down totals, written feedback count, and both populations' finish rates with sample sizes on each Stories row. Open the story for the full reading breakdown. Put maintenance actions in a three-dot menu. Offer newest first, most liked by thumbs-up count, most feedback, and a filter for stories with open feedback. The feedback count opens that story's reports in the Inbox.
+
 ## How suggestions work
 
 1. Include learners who read or practiced within the last 30 days. Registration or sign-in alone does not qualify.
