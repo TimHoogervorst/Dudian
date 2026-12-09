@@ -61,6 +61,22 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   await assert.rejects(initializeDatabase(pool),/28 exceeds supported version 27/);
 });
 
+test('the backend limits a client before account, page and admin checks',async t=>{
+  const pool=await testPool();
+  const backend=await createBackend(pool);
+  t.after(()=>backend.close());
+  for(let n=0;n<1200;n++){
+    assert.equal((await backend.inject('/unknown')).statusCode,404);
+  }
+  for(const path of ['/api/account','/login','/internal/admin/account']){
+    const denied=await backend.inject(path);
+    assert.equal(denied.statusCode,429);
+    assert.ok(Number(denied.headers['retry-after'])>0);
+  }
+  const other=await backend.inject({url:'/api/account',headers:{'x-reader-client-ip':'192.0.2.2'}});
+  assert.equal(other.statusCode,401);
+});
+
 test('all signed-out operations have independent per-IP windows and logout clears an expired cookie',async t=>{
   const pool=await testPool();
   let now=1000;

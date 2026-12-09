@@ -11,6 +11,7 @@ import {readReleaseHistory} from './release-history.ts';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const assets=resolve(root,'public');
 const ankiAssets=new Map([
+  ['/anki/dom.js','linkedom/worker.js'],
   ['/anki/zip.js','fflate/umd/index.js'], ['/anki/zstd.js','fzstd/umd/index.js'],
   ['/anki/sql.js','@sqlite.org/sqlite-wasm/dist/index.mjs'], ['/anki/sqlite3.wasm','@sqlite.org/sqlite-wasm/dist/sqlite3.wasm']
 ]);

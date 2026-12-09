@@ -53,12 +53,12 @@ function templatesFor(db) {
 }
 
 // Interpret simple text cards only. Never execute deck HTML, scripts or template code.
-function cardText(format,fields) {
+function cardText(format,fields,parser) {
   const rendered = (format ?? '').replace(/{{([#^])([^{}]+)}}([\s\S]*?){{\/\2}}/g,
     (_,condition,name,inner) => Boolean(fields.get(name)) === (condition === '#') ? inner : '')
     .replace(/{{(?:text:)?([^{}]+)}}/g, (original,name) => name === 'FrontSide' ? '' : fields.get(name) ?? original);
 
-  const doc = new DOMParser().parseFromString(rendered,'text/html');
+  const doc = parser.parseFromString('<html><body>'+rendered+'</body></html>','text/html');
   for (const node of doc.querySelectorAll('script,style')) node.replaceWith(' [embedded content] ');
   for (const node of doc.querySelectorAll('img,audio,video,svg')) node.replaceWith(' [media] ');
 
@@ -68,7 +68,7 @@ function cardText(format,fields) {
     .trim();
 }
 
-export function readAnki(db) {
+export function readAnki(db,parser) {
   db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
   const definitions = templatesFor(db), groups = new Map(), skipped = {};
   const skip = reason => { skipped[reason] = (skipped[reason] ?? 0) + 1; };
@@ -89,7 +89,7 @@ export function readAnki(db) {
     if (!definition) { skip('Unsupported card template'); return; }
     const values = card.flds.split('\x1f');
     const fields = new Map(definition.fields.map((name,i)=>[name,values[i] ?? '']));
-    const front = cardText(definition.front,fields), back = cardText(definition.back,fields);
+    const front = cardText(definition.front,fields,parser), back = cardText(definition.back,fields,parser);
     if (!groups.has(key)) groups.set(key,{name:definition.name,example:'',selected:false,entries:[]});
     const group = groups.get(key);
     const example = front.slice(0,100)+' → '+back.slice(0,100);
@@ -109,7 +109,7 @@ export function readAnki(db) {
   return {format:'Anki deck',templates:[...groups.values()],skipped,history:history.size > 0,review:{reason:'Reviewed Anki recognition card'}};
 }
 
-export function readAnkiBytes(sqlite,bytes) {
+export function readAnkiBytes(sqlite,bytes,parser) {
   const {capi,wasm} = sqlite;
   const db = new sqlite.oo1.DB(':memory:');
   try {
@@ -123,6 +123,6 @@ export function readAnkiBytes(sqlite,bytes) {
     const name = (pointer,length) => decoder.decode(wasm.heap8u().subarray(pointer,pointer+length)).toLowerCase();
     db.checkRc(capi.sqlite3_create_collation_v2(db.pointer,'unicase',capi.SQLITE_UTF8,0,(_,aLen,a,bLen,b) =>
       name(a,aLen).localeCompare(name(b,bLen)),0));
-    return readAnki(db);
+    return readAnki(db,parser);
   } finally { db.close(); }
 }

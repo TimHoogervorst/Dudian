@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {unzipSync} from 'fflate';
 import {decompress} from 'fzstd';
 import initSqlite from '@sqlite.org/sqlite-wasm';
+import {DOMParser} from 'linkedom/worker';
 import {createApp} from '../src/server.ts';
 import {testStore} from './postgres-fixture.ts';
 import {parseKnowledgeText,readingEntry} from '../public/knowledge-formats.js';
@@ -30,7 +31,7 @@ test('modern and legacy Anki exports count reviewed recognition cards for charac
   for (const version of ['modern','legacy']) {
     const files = unzipSync(readFileSync(new URL('./fixtures/character-knowledge/'+version+'.apkg',import.meta.url)));
     const bytes = files['collection.anki21b'] ? decompress(files['collection.anki21b']) : files['collection.anki21'];
-    const parsed = readAnkiBytes(sqlite,bytes);
+    const parsed = readAnkiBytes(sqlite,bytes,new DOMParser());
     assert.equal(parsed.history,true);
     assert.equal(parsed.templates.length,2);
     assert.equal(parsed.templates[0].example,'水 → water');

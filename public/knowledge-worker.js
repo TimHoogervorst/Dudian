@@ -35,7 +35,8 @@ onmessage = async ({data:file}) => {
     }
     if (!bytes) throw Object.assign(Error('No Anki collection found in this package.'),{reason:'no_anki_collection'});
     const {default:init} = await import('/anki/sql.js');
-    postMessage({result:readAnkiBytes(await init(),bytes)});
+    const {DOMParser} = await import('/anki/dom.js');
+    postMessage({result:readAnkiBytes(await init(),bytes,new DOMParser())});
   } catch (error) {
     postMessage({reason:error.reason ?? 'failed',error:'Unable to read this Anki deck. '+error.message});
   }

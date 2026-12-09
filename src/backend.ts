@@ -2,6 +2,7 @@ import {recordVisit} from './visits.ts';
 import {serveGuest} from './guest.ts';
 import {submitFeedback,storyActivity} from './feedback.ts';
 import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
 import {reportFailure,startMonitoring} from './monitoring/node.ts';
 import { readerOrigin } from './reader-origin.ts';
 import { body } from './http-body.ts';
@@ -38,6 +39,11 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
     if (typeof feature.default === 'function') features.push(feature.default);
   }
   const app=Fastify({exposeHeadRoutes:false});
+  await app.register(rateLimit,{
+    global:false,max:1200,timeWindow:60_000,
+    keyGenerator:request=>String(request.headers['x-reader-client-ip']??request.ip)
+  });
+  app.addHook('onRequest',app.rateLimit());
   // Feature handlers consume JSON and binary streams themselves.
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('*',(_request,stream,done)=>done(null,stream));
