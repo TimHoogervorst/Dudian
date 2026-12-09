@@ -28,7 +28,9 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
     DROP FUNCTION next_backup(text[],text,timestamptz); ALTER TABLE art_settings ADD COLUMN key text;
     DROP TABLE reader_visits,reader_registration,password_setup,catalog_generation_settings,story_requests;
     ALTER TABLE accounts DROP COLUMN email, ALTER COLUMN password_hash SET NOT NULL;
-    ALTER TABLE reader_preferences DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone;
+    ALTER TABLE reader_preferences DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone, DROP COLUMN scoring, DROP COLUMN pinyin_scope;
+    ALTER TABLE opened_stories DROP COLUMN scoring;
+    ALTER TABLE practice_sets DROP COLUMN scoring;
     ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job;
     ALTER TABLE story_completions DROP COLUMN quiz_result, DROP COLUMN current_reading CASCADE, DROP COLUMN reset_at;
     ALTER TABLE chapter_completions DROP COLUMN current_reading CASCADE;
@@ -57,8 +59,8 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   assert.deepEqual((await pool.query('SELECT DISTINCT appearance FROM reader_preferences')).rows,[{appearance:'light'}]);
   const legacy=await post('/api/login',{username:'Alice',password:'example-password'});
   assert.equal(legacy.status,200);
-  await pool.query('INSERT INTO dudian_schema_versions VALUES(28)');
-  await assert.rejects(initializeDatabase(pool),/28 exceeds supported version 27/);
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(32)');
+  await assert.rejects(initializeDatabase(pool),/32 exceeds supported version 31/);
 });
 
 test('the backend limits a client before account, page and admin checks',async t=>{

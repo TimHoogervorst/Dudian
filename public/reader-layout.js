@@ -85,12 +85,19 @@ export function addCheckmark(a){
   a.append(mark);
 }
 
-export function readingWord(word,pinyin,characterClasses){
+export function readingWord(word,pinyin,characterClasses,readingCharacters){
   const text=document.createDocumentFragment();
-  if(characterClasses?.size){
-    for(const char of word.text)text.append(characterClasses.has(char)?el('span',char,characterClasses.get(char)):char);
+  const syllables=readingCharacters && word.pinyin?.trim().split(/[\s'’\-]+/u);
+  const aligned=syllables && syllables.length===Array.from(word.text).length;
+  if(characterClasses?.size||aligned){
+    for(const [index,char] of Array.from(word.text).entries()){
+      const base=characterClasses?.has(char)?el('span',char,characterClasses.get(char)):char;
+      if(aligned && readingCharacters.includes(char)){
+        const ruby=el('ruby');ruby.append(base,el('rt',syllables[index]));text.append(ruby);
+      }else text.append(base);
+    }
   }else text.append(word.text);
-  if(!pinyin||!word.pinyin)return text;
+  if(aligned||!pinyin||!word.pinyin)return text;
   const ruby=el('ruby');
   ruby.append(text);
   ruby.append(el('rt',word.pinyin));

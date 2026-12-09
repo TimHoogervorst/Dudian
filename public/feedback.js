@@ -186,7 +186,7 @@ function passageSelection(article,menu,context,signal){
       return chars.slice(start,end+1).map(g=>g.textContent).join('');
     }).join('\n');
     return {quote:[...lines.values()].join('\n'),sentence,quoteOffset,paragraph:Number(selected[0]?.closest('p').dataset.paragraph),
-      pinyin:[...tokens].map(w=>w.querySelector('rt')?.textContent).filter(Boolean).join(' ')};
+      pinyin:[...tokens].flatMap(w=>Array.from(w.querySelectorAll('rt'),rt=>rt.textContent)).filter(Boolean).join(' ')};
   }
   function show(items){
     selected.forEach(g=>g.classList.remove('passage-picked'));selected=items;

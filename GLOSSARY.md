@@ -148,6 +148,10 @@ Dudian’s recurring steamed-bun protagonist, recognizable by a cream-colored pl
 **Reading strength**  
 An estimate of how reliably the learner recognizes and understands an item while reading.
 
+**Scoring preferences**
+
+A signed-in learner’s choices about how much correct and incorrect answers change reading strength in ordinary stories and Library Practice, and which activities appear in ordinary stories.
+
 **Progress reset**
 
 A learner’s choice to start again at a selected HSK level or across all levels. In Reset progress, Library returns finished and in-progress stories to unread, Dictionary returns characters and words to Unseen, and Both applies the two resets together.

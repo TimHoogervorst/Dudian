@@ -6,12 +6,13 @@ import { availableExercise,candidates,checkExercise,exerciseView,planExercises,p
 import { HttpError } from './store.ts';
 import { strengthFor,adjustStrength } from './strength.ts';
 import { seeItem } from './encounters.ts';
+import {decodeScoring,effectiveScoring} from './scoring-preferences.ts';
 
 async function load(db:LearnerDatabase,id:string){
 
   const row=await db.prepare('SELECT * FROM practice_sets WHERE id=$1').get(id);
   if(!row)throw new HttpError(404,'Practice set not found.');
-  return {id,parent:row.parent,badges:JSON.parse(row.badges??'[]'),request:JSON.parse(String(row.request)) as PracticeRequest,exercises:JSON.parse(String(row.exercises)) as Exercise[],
+  return {id,scoring:decodeScoring(row.scoring),parent:row.parent,badges:JSON.parse(row.badges??'[]'),request:JSON.parse(String(row.request)) as PracticeRequest,exercises:JSON.parse(String(row.exercises)) as Exercise[],
     excluded:JSON.parse(String(row.excluded)) as string[],answers:JSON.parse(String(row.answers)) as number[][]};
 }
 async function insert(db:LearnerDatabase,request:PracticeRequest,excluded:string[],parent:string|null,zone:string){
@@ -20,8 +21,9 @@ async function insert(db:LearnerDatabase,request:PracticeRequest,excluded:string
   const id=randomUUID();
   // The history table shares its session identity with saved flashcard reviews.
   await db.prepare("INSERT INTO flashcard_sessions(id,kind,deck) VALUES($1,$2,'[]')").run(id,request.kind);
-  await db.prepare('INSERT INTO practice_sets(id,request,exercises,excluded,parent) VALUES($1,$2,$3,$4,$5)')
-    .run(id,JSON.stringify(request),JSON.stringify(exercises),JSON.stringify(excluded),parent);
+  const scoring=await effectiveScoring(db);
+  await db.prepare('INSERT INTO practice_sets(id,request,exercises,excluded,parent,scoring) VALUES($1,$2,$3,$4,$5,$6)')
+    .run(id,JSON.stringify(request),JSON.stringify(exercises),JSON.stringify(excluded),parent,JSON.stringify(scoring));
   return await practiceView(db,id,zone);
 }
 
@@ -111,8 +113,9 @@ export function submitPractice(db:LearnerDatabase,id:string,index:number,answers
         const correct=feedback[i].correct;
         const before=(await strengthFor(db,kind,text)).score??0;
         await seeItem(db,text,now,true);
-        const after=await adjustStrength(db,kind,text,correct?0.5:-0.5,now);
-        await recordReview(db,id,offset+i,kind,text,correct?'correct':'incorrect',now,(after.score??0)-before);
+        const points=correct?0.5*set.scoring.practiceGain:-0.5*set.scoring.practiceLoss;
+        const after=points?(await adjustStrength(db,kind,text,points,now)).score:before;
+        await recordReview(db,id,offset+i,kind,text,correct?'correct':'incorrect',now,(after??0)-before);
       }
       set.answers.push(answers);
       await db.prepare('UPDATE practice_sets SET answers=$1 WHERE id=$2').run(JSON.stringify(set.answers),id);

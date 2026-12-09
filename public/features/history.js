@@ -178,10 +178,4 @@ export function setup(ui) {
     root.append(shelf,pages);
     renderPage(Number(saved.get('page')));
   });
-  ui.on('reader-ready',async({story,signal,onLeave})=>{
-    if(ui.guest || signal.aborted)return;
-    const opened=api('/api/stories/'+encodeURIComponent(story.id)+'/opened',{});
-    onLeave(()=>opened);
-    await opened;
-  });
 }

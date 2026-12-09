@@ -16,6 +16,7 @@ function translationToggle(english){
 export async function reader({root,parts,signal,onLeave}) {
   const id=parts[0]||'tea-shop';
   const endpoint=(ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(id);
+  if(!ui.guest)await api(endpoint+'/opened',{},signal);
   const data=await api(endpoint,undefined,signal);
   const {story}=data;
   const position=ui.guest?guestPosition(story):data.position;
@@ -41,7 +42,7 @@ export async function reader({root,parts,signal,onLeave}) {
     return;
   }
   if(parts[1]===undefined){
-    const pending=chapter.reviews?.find(r=>r.available && !r.done);
+    const pending=chapter.readingDone && chapter.reviews?.find(r=>r.available && !r.done);
     if(pending){location.replace(reviewHref(id,position.chapter,pending.round));return;}
   }
   const frame=readerLayout(root,story,position.chapter);

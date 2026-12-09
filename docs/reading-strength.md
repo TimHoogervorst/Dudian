@@ -2,7 +2,9 @@
 
 ## Practice scoring
 
-Library Practice changes reading strength by +0.5 for a correct answer and −0.5 for a miss, within the existing score limits. Each matching pair is scored separately. The same half-point rule applies when the item is overdue, and either answer settles its review.
+By default, Library Practice changes reading strength by +0.5 for a correct answer and −0.5 for a miss, within the existing score limits. Each matching pair is scored separately. The same rates apply when the item is overdue, and either answer settles its review.
+
+Signed-in learners can change answer gains and losses independently for stories and Library Practice under **Settings → Scoring preferences**. Each story or practice session keeps the settings it started with. [Modifier table and story activity settings](adr/0020-fix-scoring-preferences-at-session-start.md)
 
 For short stories the planner selects up to two focus cards on Easy, three on Medium and six on Hard. Longer stories add up to two focus slots per additional chapter, up to twelve. The story cover presents the combined Character focus list. Within each chapter, assigned focus words and their target characters receive the strong focus tier.
 
@@ -17,13 +19,14 @@ Each item can earn one positive award per chapter. Incorrect direct tests of str
 
 Answers and difficulty marks are saved immediately. Chapter completion records eligible passage credit. The final chapter settles all pending points together, including cover difficulty marks. First answers from comprehension checks and Word Review determine the multiplier.
 
-| Incorrect answers | Positive-point multiplier |
+| First-answer accuracy | Multiplier on gains |
 |---|---:|
-| 0, with at least one graded question | 1.2× |
-| 1, or a story with no graded questions | 1× |
-| 2 | 0.7× |
-| 3–4 | 0.4× |
-| 5 or more | 0.2× |
+| 100% | 1.2× |
+| 90% to below 100%, or no graded answers | 1× |
+| 75% to below 90% | 0.7× |
+| 50% to below 75% | 0.4× |
+| 30% to below 50% | 0.2× |
+| Below 30% | −0.5×, or 0× with **No loss** |
 
 For each item, multiply total gains, subtract its full penalties, and apply the result within the Library score limits. The summary records the actual net points awarded. Completing or reopening a story again preserves the original award. For stories in progress during an upgrade, earlier posted points remain in the Library and only pending points receive the final multiplier.
 

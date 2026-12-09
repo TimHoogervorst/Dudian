@@ -43,7 +43,7 @@ export async function reviewPage({root,story,position,round,signal,onLeave}){
         const enabled=panel.querySelectorAll('.check-choices button:enabled');
         enabled.forEach(b=>b.disabled=true);
         try{
-          pending=api(endpoint,{action:'answer',reviewVersion:state.reviewVersion,question:index,choice:i,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+          pending=api(endpoint,{action:'answer',reviewVersion:state.reviewVersion,question:q.questionIndex,choice:i,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
           state=await pending;
           if(!signal.aborted)refresh(index);
         }catch(error){

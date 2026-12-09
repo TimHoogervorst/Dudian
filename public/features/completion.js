@@ -13,7 +13,7 @@ export function setup(ui) {
     }
     const state=await api(base+'/completion',undefined,context.signal);
     if(context.signal.aborted)return;
-    const finish=el('button','Finish chapter','button');
+    const finish=el('button',story.chapters[position.chapter].skipComprehension?'Mark chapter as read':'Finish chapter','button');
     const footer=el('div',null,'finish-actions');controls.append(footer);
     function show(result) {
       markCompleted(context.root,result.chapters);

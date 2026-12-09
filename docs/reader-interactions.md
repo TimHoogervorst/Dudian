@@ -12,6 +12,8 @@ Remember the choice to explore in this browser so a returning guest lands on Hom
 
 Use Dark as the default reader appearance on a fresh browser and for a newly created account. Honor an existing saved appearance. Guest Settings offers Appearance and Show pinyin above words. Store these choices locally in the browser. Account settings apply after sign-in.
 
+The pinyin switch enables four preview cards showing 我想读书. Start with **All words** selected. It dims and disables the **New words**, **Struggling words**, and **Learning words** cards. Deselecting **All words** restores the last combination of those three filters. Remember the selections when the pinyin switch is off. For signed-in readers, the filters use unseen items, red reading strength, and yellow reading strength respectively. Learning status affects pronunciation only. For guests, **New words** uses the first appearance in the story because guests have no saved strength history.
+
 Feature a stable HSK 2 story. Under **More stories**, show one available catalog title per HSK band from 1 through 6 in ascending order, labeled by level. Skip the featured title and omit a band if it has no other title. When this browser has an unfinished guest story, show a separate **Continue reading** link above the shelf. Reserve weekly activity and the HSK progress meter for signed-in learners.
 
 ### Guest navigation

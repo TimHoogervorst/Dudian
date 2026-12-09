@@ -5,25 +5,91 @@ import {icon} from '../icons.js';
 // getRandomValues also works on a phone visiting the host over plain LAN HTTP.
 const actionId=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');
 
+// Guests have no strength history. Use the first appearance in story order.
+function earlierGuestItems(story,chapter){
+  const seen=new Set();
+  function remember(token){
+    if(token.cast)return;
+    seen.add(token.text);
+    for(const char of token.text)seen.add(char);
+  }
+  if(chapter>=0)for(const token of story.cover?.tokens??[])remember(token);
+  for(let i=0;i<chapter;i++){
+    for(const paragraph of story.chapters[i].paragraphs)paragraph.forEach(remember);
+  }
+  return seen;
+}
+
 export function setup(ui) {
-  ui.on('settings-reading',async ({root})=>{
-    const {pinyin}=ui.guest?{pinyin:localStorage.getItem('dudian.guest.pinyin')==='true'}:await api('/api/reader-preferences');
-    const label=el('label');
-    const input=el('input');input.type='checkbox';input.checked=pinyin;
-    input.onchange=async ()=>{
-      input.disabled=true;
-      try{if(ui.guest)localStorage.setItem('dudian.guest.pinyin',String(input.checked));
-        else await api('/api/reader-preferences',{pinyin:input.checked});}
-      catch(error){input.checked=!input.checked;ui.notice(error.message);}
-      finally{input.disabled=false;}
-    };
-    label.append(input,' Show pinyin above words');root.append(label);
+  const categories=['all','new','struggling','learning'];
+  const samples=[['我','wǒ'],['想','xiǎng','learning'],['读','dú','new'],['书','shū','struggling']];
+  function preferences(signal){
+    if(!ui.guest)return api('/api/reader-preferences',undefined,signal);
+    const scope=localStorage.getItem('dudian.guest.pinyinScope');
+    let selected=categories;
+    if(scope==='new')selected=['new'];
+    if(scope==='new-and-struggling')selected=['new','struggling'];
+    try{
+      const saved=JSON.parse(localStorage.getItem('dudian.guest.pinyinCategories')??'null');
+      if(Array.isArray(saved))selected=categories.filter(item=>saved.includes(item));
+    }catch{/* Fall back to the previous guest preference. */}
+    return {pinyin:localStorage.getItem('dudian.guest.pinyin')==='true',pinyinCategories:selected};
+  }
+  ui.on('settings-reading',async ({root,signal})=>{
+    let saved=await preferences(signal);
+    if(signal?.aborted)return;
+    const toggle=el('button',null,'appearance-switch');
+    toggle.type='button';
+    toggle.setAttribute('role','switch');
+    toggle.append(el('span',null,'switch-track'),'Show pinyin above words');
+    const options=el('fieldset',null,'pinyin-options');
+    options.setAttribute('aria-label','Show pinyin for');
+    for(const category of categories){
+      const card=el('label',null,'pinyin-option');
+      const checkbox=el('input');
+      checkbox.type='checkbox';checkbox.value=category;
+      const face=el('span',null,'pinyin-face'),sample=el('span',null,'pinyin-sample');
+      sample.lang='zh-Hans';sample.setAttribute('aria-hidden','true');
+      for(const [text,pinyin,exampleCategory] of samples){
+        const glyph=readingWord({text,pinyin},category==='all'||category===exampleCategory);
+        if(category===exampleCategory)glyph.classList.add('pinyin-'+category);
+        sample.append(glyph);
+      }
+      const title=category[0].toUpperCase()+category.slice(1)+' words';
+      face.append(sample,el('span',title));card.append(checkbox,face);options.append(card);
+      checkbox.onchange=()=>save({...saved,pinyinCategories:categories.filter(item=>
+        item===category?checkbox.checked:saved.pinyinCategories.includes(item))});
+    }
+    function render(value){
+      toggle.setAttribute('aria-checked',String(value.pinyin));
+      options.disabled=!value.pinyin;
+      for(const checkbox of options.querySelectorAll('input')){
+        checkbox.checked=value.pinyinCategories.includes(checkbox.value);
+        checkbox.disabled=checkbox.value!=='all' && value.pinyinCategories.includes('all');
+      }
+    }
+    async function save(next){
+      if(toggle.hasAttribute('aria-disabled'))return;
+      render(next);
+      options.inert=true;
+      toggle.setAttribute('aria-disabled','true');
+      try{
+        if(ui.guest){
+          if(next.pinyin!==saved.pinyin)localStorage.setItem('dudian.guest.pinyin',String(next.pinyin));
+          else localStorage.setItem('dudian.guest.pinyinCategories',JSON.stringify(next.pinyinCategories));
+        }else await api('/api/reader-preferences',next);
+        saved=next;
+      }catch(error){ui.notice(error.message);}
+      finally{options.inert=false;toggle.removeAttribute('aria-disabled');render(saved);}
+    }
+    toggle.onclick=()=>save({...saved,pinyin:!saved.pinyin});
+    render(saved);root.append(toggle,options);
   });
   async function bindWords(context){
     const {story,position,article,aside,definition}=context;
     const cover=position.chapter===-1;
-    const [{pinyin},marked]=ui.guest?[{pinyin:localStorage.getItem('dudian.guest.pinyin')==='true'},[]]:await Promise.all([api('/api/reader-preferences',undefined,context.signal),
-      cover?api('/api/cover-marks?story='+encodeURIComponent(story.id),undefined,context.signal):[]]);
+    const [{pinyin,pinyinCategories},marked]=await Promise.all([preferences(context.signal),
+      cover&&!ui.guest?api('/api/cover-marks?story='+encodeURIComponent(story.id),undefined,context.signal):[]]);
     if(context.signal.aborted)return;
     const chapter=position.chapter;
     let sequence=0;
@@ -86,6 +152,16 @@ export function setup(ui) {
       await Promise.all(saving);
     };
     const unseen=new Set(cover?[]:story.chapters[chapter].unseenItems);
+    const status=cover?story.cover:story.chapters[chapter];
+    const selected=new Set(pinyinCategories);
+    const filtered=!selected.has('all');
+    const byItem=new Map();
+    for(const text of status.unseenItems??[])byItem.set(text,'new');
+    for(const text of status.strugglingCharacters??[])byItem.set(text,'struggling');
+    for(const text of status.strugglingWords??[])byItem.set(text,'struggling');
+    for(const text of status.learningItems??[])byItem.set(text,'learning');
+    const guestSeen=ui.guest && pinyin && filtered?earlierGuestItems(story,chapter):null;
+    const categoryOf=text=>guestSeen?(guestSeen.has(text)?undefined:'new'):byItem.get(text);
     const struggling=new Set(cover?[]:story.chapters[chapter].strugglingCharacters);
     const labels=new WeakMap();
     const announced=new Set();
@@ -138,7 +214,16 @@ export function setup(ui) {
         span.setAttribute('aria-label',['Look up '+token.text,...groups.map(([label,items])=>label+': '+items.join(', '))].join(' · '));
         observer?.observe(span);
       }
-      if(pinyin||characterClasses.size)span.replaceChildren(readingWord(token,pinyin,characterClasses));
+      const wordCategory=token.cast?undefined:categoryOf(token.text);
+      const wholeWord=selected.has(wordCategory);
+      const readingCharacters=characters.filter(char=>selected.has(categoryOf(char)));
+      if(guestSeen && !token.cast){
+        guestSeen.add(token.text);
+        for(const char of characters)guestSeen.add(char);
+      }
+      const showReading=pinyin && (!filtered||wholeWord||readingCharacters.length>0);
+      const partial=showReading && filtered && !wholeWord;
+      if(showReading||characterClasses.size)span.replaceChildren(readingWord(token,showReading,characterClasses,partial?readingCharacters:undefined));
       span.onclick=ui.guest?()=>action(span,'preview'):()=>tap(span);
       span.onkeydown=e=>{
         if(e.key==='Enter'||e.key===' '){e.preventDefault();action(span,'lookup');}

@@ -56,6 +56,7 @@ test('reader highlights follow Library status for words and their individual cha
     {text:'今天'},{text:'今天'},{text:'。'},{text:'包包',cast:'baobao' as const}]]}]};
   await setStrength(store.db,'word','今天','green');
   await setStrength(store.db,'character','今','yellow');
+  assert.deepEqual((await readerChapters(store,story))[0].learningItems,['今']);
   assert.deepEqual((await readerChapters(store,story))[0].unseenItems,['天']);
   await setStrength(store.db,'word','今天','gray');
   await setStrength(store.db,'character','今','red');

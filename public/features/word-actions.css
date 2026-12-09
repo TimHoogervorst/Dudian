@@ -27,3 +27,18 @@
 @media(max-width:640px){.dictionary-close{position:absolute;right:.5rem;top:.5rem;float:none;font:1.3rem/1 var(--sans);padding:8px}.dictionary.has-word{max-height:50dvh}}
 @media(min-width:641px){.reader-grid .dictionary{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto}}
 @media(max-width:640px){.placement-reader .dictionary.placement-decisions{display:block}}
+.pinyin-options{display:grid;grid-template-columns:repeat(4,minmax(6.75rem,1fr));gap:.5rem;max-width:42rem;min-width:0;margin:0;padding:4px;border:0;overflow-x:auto}
+.pinyin-option{position:relative;cursor:pointer}
+.page-settings .settings-card .pinyin-options label.pinyin-option:has(input){display:block}
+.pinyin-option input{position:absolute;clip-path:inset(50%);margin:0}
+.pinyin-face{display:grid;align-content:center;justify-items:center;text-align:center;height:100%;gap:.45rem;padding:.8rem .25rem;border:1px solid var(--line);border-bottom-width:3px;border-radius:.7rem;background:var(--surface,#fff9ef);color:var(--ink);font:600 .94rem var(--sans)}
+.pinyin-sample{white-space:nowrap;font:600 clamp(1.3rem,2.4vw,1.6rem)/1.5 var(--serif)}
+.pinyin-sample rt{font:500 .68rem/1 var(--sans)}
+.pinyin-sample ruby{color:var(--positive-ink,#356039)}
+.pinyin-sample .pinyin-struggling{color:var(--negative-ink,#852c32)}
+.pinyin-sample .pinyin-learning{color:var(--ochre-ink,#825c21)}
+.pinyin-option input:checked+.pinyin-face{border-color:var(--positive-ink,#356039);background:var(--positive,#e3efdb)}
+.pinyin-option input:focus-visible+.pinyin-face{outline:2px solid var(--red);outline-offset:3px}
+.pinyin-options:disabled{filter:grayscale(1);opacity:.55}
+.pinyin-options:disabled .pinyin-option{cursor:default}
+.pinyin-options:enabled .pinyin-option:has(input:disabled){filter:grayscale(1);opacity:.55;cursor:default}

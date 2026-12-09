@@ -2,11 +2,12 @@ import { type ReadingStore } from './store.ts';
 import { storyFocusEntries } from './story-focus.ts';
 import {bandAt,compareFit,fitProfile,homePicks,homeShelfSize,startedStoryIds,storyFit} from './story-fit.ts';
 import {recordedStrengths} from './strength.ts';
+import {openScoring} from './scoring-preferences.ts';
 
 export async function openStory(store:ReadingStore,id:string,at=Date.now()) {
   await store.story(id);
 
-  await store.db.prepare('INSERT INTO opened_stories(story_id,at) VALUES($1,$2) ON CONFLICT(account_id,story_id) DO UPDATE SET at=greatest(opened_stories.at,excluded.at)').run(id,at);
+  await store.db.transaction(()=>openScoring(store.db,id,at));
 }
 
 // Use exact-band shares, so HSK 1 vocabulary never contributes to a higher tag.
