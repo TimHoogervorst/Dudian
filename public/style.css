@@ -158,7 +158,6 @@ h1{font-size:clamp(38px,4.1vw,66px)}h2{font-size:clamp(25px,2.6vw,42px)}h3{font-
 #release-notes>:last-child{margin-bottom:0}
 .beta-dialog ul{padding-inline-start:1.2em}
 .beta-dialog li+li{margin-top:.65em}
-.release-footer{display:flex;justify-content:center;padding-top:1rem;margin-top:.85rem;border-top:1px solid var(--line)}
 :is(a.text-link,button.text-link,.lib-pages a){display:inline-block;padding:.35em .8em;border-radius:2em}
 :is(a.text-link,button.text-link,.lib-pages a,#nav a,.switch-account):is(:hover,:focus-visible){background:var(--soft);text-decoration:none}
 #nav a[aria-current=page]:is(:hover,:focus-visible){background:transparent}

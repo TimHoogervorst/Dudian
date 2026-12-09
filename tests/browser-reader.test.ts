@@ -6,8 +6,47 @@ import {trackParagraph} from '../public/paragraph-scroll.js';
 import {storyStops} from '../public/story-navigation.js';
 import {storyFragment} from '../public/resume-route.js';
 import {parseHTML} from 'linkedom';
+import {readFileSync} from 'node:fs';
+import {setupReleaseDialog} from '../public/release-dialog.js';
 import {readingText} from '../public/reader-layout.js';
 import {setup as wordActions} from '../public/features/word-actions.js';
+
+test('release notes open once per dismissed version and the version button still opens history',async t=>{
+  const page=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+  t.after(()=>previous?Object.defineProperty(globalThis,'document',previous):delete globalThis.document);
+  let version='0.4.0';
+  const dismissed=new Set();
+  t.mock.method(globalThis,'fetch',async(path,options)=>{
+    if(path==='/release-history.json')return Response.json([{version,notes:'New features'},{version:'0.3.0',notes:'Earlier notes'}]);
+    assert.equal(path,'/api/release-dismissal');
+    if(options.method==='POST')dismissed.add(JSON.parse(options.body).version);
+    return Response.json({version,dismissed:dismissed.has(version)});
+  });
+  async function visit(){
+    const {document}=parseHTML(page.replaceAll('{{releaseVersion}}',version));
+    Object.defineProperty(globalThis,'document',{configurable:true,value:document});
+    const dialog=document.querySelector('#beta-info');
+    dialog.showModal=()=>dialog.setAttribute('open','');
+    await setupReleaseDialog();
+    return {dialog,button:document.querySelector('.beta-pill'),versions:document.querySelector('#release-version'),
+      notes:document.querySelector('#release-notes')};
+  }
+  const first=await visit();
+  assert.equal(first.dialog.hasAttribute('open'),true);
+  assert.equal(first.notes.textContent,'New features');
+  first.versions.selectedIndex=1;
+  first.versions.onchange();
+  assert.equal(first.notes.textContent,'Earlier notes');
+  await first.dialog.onclose();
+  assert.deepEqual([...dismissed],['0.4.0']);
+  const returning=await visit();
+  assert.equal(returning.dialog.hasAttribute('open'),false);
+  await returning.button.onclick();
+  assert.equal(returning.notes.textContent,'New features');
+  version='0.4.1';
+  assert.equal((await visit()).dialog.hasAttribute('open'),true);
+});
 
 test('pinyin settings remember the scope and the reader follows new word and character marks',async t=>{
   const {document,window}=parseHTML('<html><body></body></html>');

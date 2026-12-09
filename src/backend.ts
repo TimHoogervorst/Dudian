@@ -1,4 +1,5 @@
 import {recordVisit} from './visits.ts';
+import {readReleaseHistory} from './release-history.ts';
 import {serveGuest} from './guest.ts';
 import {submitFeedback,storyActivity} from './feedback.ts';
 import Fastify from 'fastify';
@@ -34,6 +35,7 @@ type Handler = (ctx: Context)=>Promise<boolean> | boolean;
 export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>number=Date.now) {
 
   const features: Handler[] = [];
+  const releaseVersion=readReleaseHistory(join(root,'releases'))[0].version;
   for (const file of files('src/features').filter(f=>f.endsWith('.ts'))) {
     const feature = await import(pathToFileURL(join(root,'src/features',file)).href);
     if (typeof feature.default === 'function') features.push(feature.default);
@@ -48,6 +50,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('*',(_request,stream,done)=>done(null,stream));
   const publicLimits=new Map(Object.entries({
+    'GET /api/release-dismissal':120,'POST /api/release-dismissal':120,
     'POST /api/guest/check':120,'POST /api/visit':600,'GET /api/session':120,'GET /api/reader-count':120,'GET /api/registration':120,'GET /api/catalog-readiness':600,
     'POST /api/login':20,'POST /api/register':10,'POST /api/logout':60,
     'POST /api/setup-info':20,'POST /api/setup':10,'POST /api/feedback':20,'POST /api/story-activity':360
@@ -96,6 +99,20 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
       const path = decodeURIComponent(url.pathname);
       res.setHeader('X-Content-Type-Options','nosniff');
       const operation=req.method+' '+path;
+      if(operation==='GET /api/release-dismissal' || operation==='POST /api/release-dismissal'){
+        const account=await sessionAccount(pool,req);
+        const guestIp=account?null:String(req.headers['x-reader-client-ip']??request.ip);
+        const identity=[releaseVersion,account?.id??null,guestIp];
+        if(req.method==='POST'){
+          if((await body(req))?.version!==releaseVersion)throw new HttpError(409,'The installed release has changed.');
+          await pool.query('INSERT INTO release_dismissals(version,account_id,guest_ip) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',identity);
+          return json(200,{dismissed:true});
+        }
+        const result=account
+          ? await pool.query('SELECT 1 FROM release_dismissals WHERE version=$1 AND account_id=$2',[releaseVersion,account.id])
+          : await pool.query('SELECT 1 FROM release_dismissals WHERE version=$1 AND account_id IS NULL AND guest_ip=$2',[releaseVersion,guestIp]);
+        return json(200,{version:releaseVersion,dismissed:result.rowCount===1});
+      }
       if(operation==='POST /api/feedback'){await submitFeedback(pool,await body(req));return json(201,{});}
       if(operation==='POST /api/story-activity'){
         const input=await body(req);

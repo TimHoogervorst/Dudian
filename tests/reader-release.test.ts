@@ -6,6 +6,40 @@ import {createBackend} from '../src/backend.ts';
 import {createApp} from '../src/server.ts';
 import {initializeDatabase} from '../src/postgres/database.ts';
 
+test('release dismissals follow accounts across IPs and guests across browsers for one version',async t=>{
+  const pool=await testPool();
+  const backend=await createBackend(pool);
+  t.after(()=>backend.close());
+  const url='/api/release-dismissal';
+  const firstIp='192.0.2.1',secondIp='192.0.2.2';
+  const headers=(ip:string,cookie='')=>({'x-reader-client-ip':ip,cookie});
+  const status=async(ip:string,cookie='')=>{
+    const response=await backend.inject({url,headers:headers(ip,cookie)});
+    assert.equal(response.statusCode,200);
+    return response.json();
+  };
+  const {version,dismissed}=await status(firstIp);
+  assert.equal(dismissed,false);
+  const close=(ip:string,cookie='',shown=version)=>backend.inject({method:'POST',url,
+    headers:headers(ip,cookie),payload:{version:shown}});
+  await pool.query('INSERT INTO release_dismissals(version,guest_ip) VALUES($1,$2)',['0.1.0',firstIp]);
+  assert.equal((await close(firstIp,'','0.1.0')).statusCode,409);
+  assert.equal((await status(firstIp)).dismissed,false);
+  for(const response of await Promise.all([close(firstIp),close(firstIp)]))assert.equal(response.statusCode,200);
+  assert.equal((await status(firstIp,'another=browser')).dismissed,true);
+  assert.equal((await status(secondIp)).dismissed,false);
+  for(const username of ['Alice','Bo']){
+    const registration=await backend.inject({method:'POST',url:'/api/register',
+      payload:{username,email:username+'@example.com',password:'example-password'}});
+    const {name,value}=registration.cookies[0];
+    const cookie=name+'='+value;
+    assert.equal((await status(firstIp,cookie)).dismissed,false);
+    assert.equal((await close(firstIp,cookie)).statusCode,200);
+    assert.equal((await status(secondIp,cookie)).dismissed,true);
+    assert.equal((await status(secondIp)).dismissed,false);
+  }
+});
+
 test('version-nine bookmarks and sessions survive a failed migration and concurrent retry',async t=>{
   const pool=await testPool();
   const web=await createApp(pool);
@@ -26,7 +60,7 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
     DROP FUNCTION mark_story_participation() CASCADE; DROP TABLE feedback_settings,reader_feedback,story_activity;
     DROP VIEW pending_accounts; DROP TABLE artwork_credentials,backup_settings,backup_runtime;
     DROP FUNCTION next_backup(text[],text,timestamptz); ALTER TABLE art_settings ADD COLUMN key text;
-    DROP TABLE reader_visits,reader_registration,password_setup,catalog_generation_settings,story_requests;
+    DROP TABLE release_dismissals,reader_visits,reader_registration,password_setup,catalog_generation_settings,story_requests;
     ALTER TABLE accounts DROP COLUMN email, ALTER COLUMN password_hash SET NOT NULL;
     ALTER TABLE reader_preferences DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone, DROP COLUMN scoring, DROP COLUMN pinyin_scope;
     ALTER TABLE opened_stories DROP COLUMN scoring;
@@ -59,8 +93,8 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   assert.deepEqual((await pool.query('SELECT DISTINCT appearance FROM reader_preferences')).rows,[{appearance:'light'}]);
   const legacy=await post('/api/login',{username:'Alice',password:'example-password'});
   assert.equal(legacy.status,200);
-  await pool.query('INSERT INTO dudian_schema_versions VALUES(32)');
-  await assert.rejects(initializeDatabase(pool),/32 exceeds supported version 31/);
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(33)');
+  await assert.rejects(initializeDatabase(pool),/33 exceeds supported version 32/);
 });
 
 test('the backend limits a client before account, page and admin checks',async t=>{
