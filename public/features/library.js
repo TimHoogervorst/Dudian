@@ -76,6 +76,7 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
     const headword=el('strong',item.text);
     headword.lang='zh-Hans';
     const reading=el('div',null,'tile-reading');
+    reading.style.setProperty('--word-length',String(Array.from(item.text).length));
     reading.append(headword,el('span',item.pinyin));
     if(!ui.guest)tile.append(badge);
     tile.append(reading);
@@ -250,7 +251,9 @@ async function renderDetail(root,kind,text,sense) {
     }
     entry.append(list);
   }
-  root.append(link('← '+labelFor(kind),libraryUrl(kind,item.level??1),'text-link'),entry);
+  const detailView = el('div',null,'lib-detail');
+  detailView.append(link('← '+labelFor(kind),libraryUrl(kind,item.level??1),'button'),entry);
+  root.append(detailView);
 }
 
 export function setup(ui) {
