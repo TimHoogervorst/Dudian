@@ -6,8 +6,8 @@ import {badges,localReadingTime,readingCounts} from './achievements.ts';
 
 export async function completionFor(store:ReadingStore,storyId:string) {
 
-  const chapters=await store.db.prepare('SELECT chapter FROM chapter_completions WHERE story_id=$1 ORDER BY chapter').all(storyId);
-  return {chapters:chapters.map(row=>Number(row.chapter)),finished:!!await store.db.prepare('SELECT 1 FROM story_completions WHERE story_id=$1').get(storyId)};
+  const chapters=await store.db.prepare('SELECT chapter FROM chapter_completions WHERE story_id=$1 AND current_reading ORDER BY chapter').all(storyId);
+  return {chapters:chapters.map(row=>Number(row.chapter)),finished:!!await store.db.prepare('SELECT 1 FROM story_completions WHERE story_id=$1 AND current_reading').get(storyId)};
 }
 export async function finishChapter(store:ReadingStore,storyId:string,chapter:number,now=Date.now(),zone?:string) {
   const story=await store.story(storyId);
@@ -21,11 +21,12 @@ export async function finishChapter(store:ReadingStore,storyId:string,chapter:nu
   await db.transaction(async () => {
     const answered=await db.prepare('SELECT count(choice) AS total FROM quiz_attempts WHERE story_id=$1 AND chapter=$2').get(storyId,chapter);
     if(Number(answered?.total)<questions.length)throw new HttpError(409,'Answer the chapter questions first.');
-    const first=await db.prepare('INSERT INTO chapter_completions(story_id,chapter,at,word_count) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING').run(storyId,chapter,now,words.length);
+    const first=await db.prepare(`INSERT INTO chapter_completions(story_id,chapter,at,word_count) VALUES($1,$2,$3,$4)
+      ON CONFLICT(account_id,story_id,chapter) DO UPDATE SET current_reading=true WHERE NOT chapter_completions.current_reading`).run(storyId,chapter,now,words.length);
     if(first.changes) {
       const tier=storyFocus(story,chapter);
       const full=storyDifficulty[story.difficulty??'easy'].points;
-      const aided=await db.prepare('SELECT DISTINCT word FROM word_actions WHERE story_id=$1 AND chapter=$2').all(storyId,chapter);
+      const aided=await db.prepare('SELECT DISTINCT word FROM word_actions WHERE story_id=$1 AND chapter=$2 AND current_reading').all(storyId,chapter);
       const blocked=readingItems(aided.map(row=>String(row.word)));
       for(const text of [...testedWords,...testedCharacters])blocked.add(text);
       const appearances=readingItems(words);
@@ -44,7 +45,7 @@ export async function finishChapter(store:ReadingStore,storyId:string,chapter:nu
         }
         await seeItem(db,text,now);
       }
-      const completed=await db.prepare('SELECT COUNT(*) AS total FROM chapter_completions WHERE story_id=$1').get(storyId);
+      const completed=await db.prepare('SELECT COUNT(*) AS total FROM chapter_completions WHERE story_id=$1 AND current_reading').get(storyId);
       if(Number(completed?.total)===story.chapters.length){
         const before=await readingCounts(db);
         const {day,morning}=localReadingTime(now,zone);
@@ -53,6 +54,8 @@ export async function finishChapter(store:ReadingStore,storyId:string,chapter:nu
           const earned=badges(await readingCounts(db),before);
           await db.prepare('UPDATE story_completions SET badges=$1 WHERE story_id=$2').run(JSON.stringify(earned),storyId);
           await awardStory(db,story,now);
+        }else{
+          await db.prepare('UPDATE story_completions SET current_reading=true WHERE story_id=$1').run(storyId);
         }
       }
     }

@@ -1,4 +1,4 @@
-import {isCharacter} from './knowledge-formats.js';
+import {readingEntry} from './knowledge-formats.js';
 
 // Modern Anki stores the front and back formats in fields 1 and 2 of Template.Config.
 function templateFormats(bytes) {
@@ -84,23 +84,23 @@ export function readAnki(db) {
     const values = card.flds.split('\x1f');
     const fields = new Map(definition.fields.map((name,i)=>[name,values[i] ?? '']));
     const front = cardText(definition.front,fields), back = cardText(definition.back,fields);
-    if (!groups.has(key)) groups.set(key,{name:definition.name,example:'',selected:false,rows:[]});
+    if (!groups.has(key)) groups.set(key,{name:definition.name,example:'',selected:false,entries:[]});
     const group = groups.get(key);
     const example = front.slice(0,100)+' → '+back.slice(0,100);
     if (!group.example) group.example = example;
-    if (!isCharacter(front)) { skip('Prompt is not a single character'); return; }
+    if (!/^\p{Script=Han}+$/u.test(front)) { skip('Prompt is not Chinese text'); return; }
     const evidence = history.get(card.id);
     if (!evidence?.passed || card.type === 0) { skip('No qualifying successful review'); return; }
-    if (!group.rows.length) {
+    if (!group.entries.length) {
       group.example = example;
       // Leave unfamiliar note types for the learner to identify explicitly.
       group.selected = /{{(?:text:)?(?:Meaning|Definition|English)}}/i.test(definition.back)
         && !/\p{Script=Han}/u.test(back);
     }
     const strong = evidence.multipleDays && evidence.lastPassed && card.ivl >= 21;
-    group.rows.push([front,strong ? 6 : 1]);
+    group.entries.push(readingEntry(front,strong ? 6 : 1));
   }});
-  return {format:'Anki deck',templates:[...groups.values()],skipped,history:history.size > 0};
+  return {format:'Anki deck',templates:[...groups.values()],skipped,history:history.size > 0,review:{reason:'Reviewed Anki recognition card'}};
 }
 
 export function readAnkiBytes(sqlite,bytes) {

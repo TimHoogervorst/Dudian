@@ -21,7 +21,15 @@ Build the integration on first deployment with `docker compose up -d --build`. A
 | Backend | API and session failures, with admin operations tagged separately |
 | Admin | Admin browser and server errors, story generation failures, and backup failures |
 
-Events include the release, error class, a fixed diagnostic message, application source paths and line numbers, and the tags `service`, `impact`, and `workflow`. Free-form exception messages can contain private inputs, so use the source location and local logs for further diagnosis. The SDKs omit user details, URL parameters and fragments, request bodies, and breadcrumbs. Session replay and performance tracing are disabled.
+Events include the release, error class, a fixed diagnostic message, application source paths and line numbers, and the tags `service`, `impact`, and `workflow`. Free-form exception messages can contain private inputs, so use the source location and local logs for further diagnosis. The SDKs omit user details, URL parameters and fragments, request bodies, and breadcrumbs. Session replay and automatic performance instrumentation are disabled.
+
+## Import and export
+
+Search the Reader and Backend projects for the learner’s `reference` tag. The same reference follows recognition, conversion, preview, confirmation, and review CSV generation. A knowledge CSV export gets its own reference. Unexpected failures are grouped by stage, connector and reason. Context can include the container, file-size range, direct character and word counts, unmatched word count and estimate selection. A stable 10% sample of attempts records successful stage durations under that reference as the trace ID. Time spent reviewing the preview is excluded.
+
+The Reader metric `knowledge_transfer.outcome` counts expected outcomes, including unsupported formats, missing Anki review history, oversized files and empty matches. Filter by stage, container, connector or reason. Counts require a tracker that supports Sentry metrics.
+
+With Reader monitoring enabled, a learner can select **Share file for diagnosis** on a failed import. This sends a separate report with the same reference and the full file as an attachment under a generic filename. Attachment access, quota and retention follow the Sentry project settings. Files above the request budget are gzip-compressed before upload. The UI offers a retry if ingestion fails. The 128 MB import limit also applies to sharing, and Sentry’s smaller wire limit still applies after compression. [Sentry attachments](https://docs.sentry.io/platforms/javascript/enriching-events/attachments/)
 
 ## Email and uptime
 

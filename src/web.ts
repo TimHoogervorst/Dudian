@@ -5,6 +5,7 @@ import {stat} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {browserMonitoringScript,reportFailure,startMonitoring} from './monitoring/node.ts';
+import {transferRequest} from './monitoring/transfer.ts';
 import {readReleaseHistory} from './release-history.ts';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -76,6 +77,8 @@ export function createWeb(upstream:string){
       for(const name of ['content-type','content-length','cookie','origin','accept','user-agent']){
         const value=req.headers[name];if(typeof value==='string')headers[name]=value;
       }
+      const transfer=transferRequest(path,req.headers['x-dudian-transfer']);
+      if(transfer)headers['x-dudian-transfer']=JSON.stringify(transfer);
       const proxy=forward(backend,{method:req.method,path:url.pathname+url.search,headers},up=>{
         if(protectedPages.has(path)&&up.headers['x-catalog-setup']==='required'){
           up.resume();res.setHeader('Cache-Control','no-store');void asset(true).catch(unavailable);return;
@@ -88,7 +91,7 @@ export function createWeb(upstream:string){
       });
       if(protectedPages.has(path))proxy.setTimeout(10000,()=>proxy.destroy(new Error('Session check timed out')));
       proxy.on('error',error=>{
-        if(!res.destroyed)reportFailure(error,'proxy','reader',req.url);
+        if(!res.destroyed)reportFailure(error,'proxy','reader',req.url,req.headers['x-dudian-transfer']);
         unavailable();
       });
       res.on('close',()=>{if(!res.writableEnded)proxy.destroy();});

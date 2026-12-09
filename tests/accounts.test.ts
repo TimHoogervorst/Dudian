@@ -83,4 +83,19 @@ test('accounts keep separate bookmarks and can resume on a second browser',async
   assert.equal((await post('/api/login',{username:'Tim',password:'first-password'})).status,401);
   assert.deepEqual(await position(await signin('/api/login','Tim@example.com','replacement-password')),{chapter:0,paragraph:1});
   assert.equal((await page('/api/stories',another)).status,200);
+  const credentials={currentPassword:'other-password',username:'Renamed',email:'new@example.com',
+    password:'changed-password',confirmPassword:'changed-password'};
+  const secondSession=await signin('/api/login','Other','other-password');
+  assert.equal((await post('/api/account',credentials)).status,401);
+  assert.equal((await post('/api/account',{...credentials,confirmPassword:'mismatch'},another)).status,400);
+  assert.equal((await post('/api/account',{...credentials,currentPassword:'incorrect'},another)).status,403);
+  assert.equal((await post('/api/account',{...credentials,email:'TIM@example.com'},another)).status,409);
+  assert.deepEqual(await (await page('/api/account',another)).json(),{username:'Other',email:'Other@example.com'});
+  assert.equal((await post('/api/account',{username:'NewName',currentPassword:'other-password'},another)).status,200);
+  assert.equal((await page('/api/stories',secondSession)).status,200);
+  assert.equal((await post('/api/account',credentials,another)).status,200);
+  assert.deepEqual(await (await page('/api/account',another)).json(),{username:'Renamed',email:'new@example.com'});
+  assert.equal((await page('/api/account',secondSession)).status,401);
+  assert.equal((await post('/api/login',{username:'Renamed',password:'other-password'})).status,401);
+  assert.deepEqual(await position(await signin('/api/login','new@example.com','changed-password')),{chapter:1,paragraph:0});
 });

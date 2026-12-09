@@ -2,7 +2,7 @@ import { readerOrigin } from '../reader-origin.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Pool, PoolClient } from 'pg';
-import { accountPassword, createAccount, passwordHash, verifyPassword } from './accounts.ts';
+import { accountEmail, accountName, accountPassword, createAccount, passwordHash, verifyPassword } from './accounts.ts';
 import { transaction } from './database.ts';
 import { HttpError } from '../store.ts';
 
@@ -68,6 +68,34 @@ export async function authenticate(pool: Pool, path: string, req: IncomingMessag
   });
   cookie(res,raw,lifetime);
   return account;
+}
+
+export async function updateAccount(pool:Pool,req:IncomingMessage,id:string,input:any){
+  const username=input?.username===undefined?null:accountName(input.username);
+  const email=input?.email===undefined?null:accountEmail(input.email);
+  const password=input?.password===undefined?null:accountPassword(input.password);
+  if(password!==null && password!==input.confirmPassword)throw new HttpError(400,'The new passwords must match.');
+  const raw=token(req);
+  if(!raw)throw new HttpError(401,'Sign in to update your account.');
+  const session=digest(raw);
+  return transaction(pool,async client=>{
+    const account=(await client.query('SELECT password_hash FROM accounts WHERE id=$1 FOR UPDATE',[id])).rows[0];
+    const active=await client.query('SELECT 1 FROM sessions WHERE account_id=$1 AND token_hash=$2 AND expires_at>now()',[id,session]);
+    if(!active.rowCount)throw new HttpError(401,'Sign in to update your account.');
+    if(typeof input?.currentPassword!=='string' || input.currentPassword.length>256 ||
+      !account?.password_hash || !await verifyPassword(input.currentPassword,account.password_hash))
+      throw new HttpError(403,'Enter your current password to save changes.');
+    const hash=password===null?null:await passwordHash(password);
+    try{
+      const saved=await client.query(`UPDATE accounts SET username=COALESCE($2,username),email=COALESCE($3,email),
+        password_hash=COALESCE($4,password_hash) WHERE id=$1 RETURNING username,email`,[id,username,email,hash]);
+      if(hash)await client.query('DELETE FROM sessions WHERE account_id=$1 AND token_hash<>$2',[id,session]);
+      return saved.rows[0];
+    }catch(error){
+      if((error as {code?:string}).code==='23505')throw new HttpError(409,'That username or email is already in use.');
+      throw error;
+    }
+  });
 }
 
 export async function setupAccount(client:Pool|PoolClient,raw:unknown,lock=false){

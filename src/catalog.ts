@@ -89,6 +89,7 @@ export const catalog = {
   wordLevel(text:string){return wordLevels.get(text);},
   characterLevel(text:string){return levels.get(text);},
   isCurriculumWord(text:string){return wordLevels.has(text);},
+  hasDictionaryWord(text:string){return linesByWord.has(text) || Object.hasOwn(fallback,text) || wordLevels.has(text);},
   libraryItems(kind:ItemKind,level:number){
     return (kind==='word'?compoundWords:characters).filter(item=>item.level===level);
   },

@@ -113,8 +113,75 @@ export async function profilePage({root,signal},username){
   root.append(hero,collection);
 }
 
-export function logoutButton(){
+export function accountSettings(account,onSaved){
+  const section=el('section',null,'settings-group account-settings');
+  const heading=el('h2','Account');
+  const form=el('form',null,'settings-card account-form');
+  const save=el('button','Save','button');
+  save.type='submit';
+  const fields=el('div',null,'account-fields');
+  function field(label,name,type,autocomplete,value=''){
+    const wrapper=el('label',label);
+    const input=el('input');
+    Object.assign(input,{name,type,autocomplete,value});
+    wrapper.append(input);
+    fields.append(wrapper);
+    return input;
+  }
+  const username=field('Username','username','text','username',account.username);
+  username.required=true;
+  const email=field('Email','email','email','email',account.email??'');
+  email.maxLength=254;
+  const password=field('New password','password','password','new-password');
+  password.minLength=8;
+  password.maxLength=256;
+  const confirm=field('Confirm new password','confirmPassword','password','new-password');
+  const current=field('Current password','currentPassword','password','current-password');
+  const status=el('p');
+  status.setAttribute('role','status');
+  function refresh(){
+    const dirty=username.value.trim()!==account.username || email.value.trim()!==(account.email??'') || !!(password.value || confirm.value);
+    save.disabled=!dirty;
+    current.parentElement.hidden=!dirty;
+    current.required=dirty;
+    email.required=!!account.email;
+    confirm.required=!!password.value;
+    confirm.setCustomValidity(password.value===confirm.value?'':'The new passwords must match.');
+  }
+  form.oninput=()=>{status.textContent='';refresh();};
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    refresh();
+    if(fields.inert || save.disabled || !form.reportValidity())return;
+    const changes={currentPassword:current.value};
+    if(username.value.trim()!==account.username)changes.username=username.value.trim();
+    if(email.value.trim()!==(account.email??''))changes.email=email.value.trim();
+    if(password.value)Object.assign(changes,{password:password.value,confirmPassword:confirm.value});
+    fields.inert=true;
+    save.disabled=true;
+    save.textContent='Saving…';
+    try{
+      account=await api('/api/account',changes);
+      onSaved(account);
+      username.value=account.username;
+      email.value=account.email??'';
+      password.value=confirm.value=current.value='';
+      status.textContent='Account changes saved.';
+    }catch(error){status.textContent=error.message;}
+    finally{fields.inert=false;save.textContent='Save';refresh();}
+  };
+  form.append(fields,status);
+  const actions=el('div',null,'account-actions');
+  actions.append(save,logoutButton());
+  form.append(actions);
+  section.append(heading,form);
+  refresh();
+  return section;
+}
+
+function logoutButton(){
   const logout=el('button','Log out');
+  logout.type='button';
   logout.prepend(icon('logout'));
   logout.onclick=async()=>{
     logout.disabled=true;

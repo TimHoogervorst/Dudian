@@ -5,7 +5,8 @@ import {guestChapter,guestSummary,guestAccountPrompt} from './guest.js';
 import {ui,el,link,api,pageNavigation} from './ui.js';
 import {reader} from './reader.js';
 import {welcomeReader} from './placement.js';
-import {accountMenu,logoutButton,profilePage} from './account.js';
+import {accountMenu,accountSettings,profilePage} from './account.js';
+import {resetSettings} from './reset-settings.js';
 import {revealAvatars} from './avatar-unlocks.js';
 import {icon} from './icons.js';
 import {setupReleaseDialog} from './release-dialog.js';
@@ -33,34 +34,46 @@ function positionNavPill(){
 const navSize=new ResizeObserver(positionNavPill);
 navSize.observe(nav);
 for(const tab of nav.children)navSize.observe(tab);
-async function settingsPage(context) {
+async function settingsPage(context,onSaved) {
   const {root}=context;
+  if(!ui.guest){
+    const account=await api('/api/account',undefined,context.signal);
+    if(context.signal.aborted)return;
+    root.append(accountSettings(account,onSaved),resetSettings(context.signal));
+  }
   const group=el('section',null,'settings-group'),slot=el('div',null,'settings-card');
   group.append(el('h2','Your preferences'),slot);root.append(group);
-  const appearanceLabel=el('label','Appearance','appearance-pref');
-  const appearance=el('select');
-  for(const [value,name] of [['light','Light'],['dark','Dark']])appearance.add(new Option(name,value));
-  appearance.value=document.documentElement.dataset.appearance;
-  appearance.onchange=async()=>{
+  const appearance=el('button',null,'appearance-switch');
+  appearance.type='button';
+  appearance.setAttribute('role','switch');
+  appearance.setAttribute('aria-label','Dark appearance');
+  const mode=el('span');
+  appearance.append(el('span',null,'switch-track'),mode);
+  function showMode(value){
+    appearance.setAttribute('aria-checked',String(value==='dark'));
+    mode.textContent=value==='dark'?'Dark':'Light';
+  }
+  showMode(document.documentElement.dataset.appearance);
+  appearance.onclick=async()=>{
+    if(appearance.hasAttribute('aria-disabled'))return;
     const previous=document.documentElement.dataset.appearance;
-    const next=appearance.value;
-    appearance.disabled=true;
+    const next=previous==='dark'?'light':'dark';
+    appearance.setAttribute('aria-disabled','true');
+    showMode(next);
     window.applyReaderAppearance(next,false);
     try {
       if(!ui.guest)await api('/api/reader-preferences/appearance',{appearance:next});
       window.applyReaderAppearance(next);
     } catch(error) {
       window.applyReaderAppearance(previous,false);
-      appearance.value=previous;
+      showMode(previous);
       ui.notice(error.message);
-    } finally { appearance.disabled=false; }
+    } finally { appearance.removeAttribute('aria-disabled'); }
   };
-  appearanceLabel.append(appearance);slot.append(appearanceLabel);
-  const account=el('section',null,'settings-group');
-  if(!ui.guest){account.append(el('h2','Account'),logoutButton());root.append(account);}
+  slot.append(appearance);
   await ui.emit('settings-reading',{...context,root:slot});
 }
-const pages={read:reader,settings:settingsPage};
+const pages={read:reader};
 const navigation=pageNavigation(error=>ui.notice(error.message));
 async function render() {
   const session=navigation.next();
@@ -137,7 +150,13 @@ async function startReader(username) {
     pages.summary=guestSummary;
     ui.on('reader-ready',guestChapter);
   }else await welcomeReader(root);
-  nav.after(accountMenu(username??'guest',ui.accountLabel));
+  const menu=accountMenu(username??'guest',ui.accountLabel);
+  nav.after(menu);
+  pages.settings=context=>settingsPage(context,saved=>{
+    username=saved.username;
+    sessionStorage.setItem('dudian.reader',username);
+    menu.querySelector('.profile-link').setAttribute('aria-label','Account menu for '+username);
+  });
   pages.profile=ui.guest?guestAccountPrompt:context=>profilePage(context,username);
   for(const name of assets.js){const module=await import('/features/'+encodeURIComponent(name));await module.setup?.(ui);}
   window.addEventListener('hashchange',render);

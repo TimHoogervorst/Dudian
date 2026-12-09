@@ -15,9 +15,13 @@
 .import-estimate-scale,.import-estimate p,.import-review small { color:var(--muted); font-size:.8rem }
 .import-counts { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .5rem; font-size:.95rem }
 .import-counts strong { color:var(--red); font:600 2.45rem/1 var(--serif); font-variant-numeric:lining-nums tabular-nums }
+.import-count { display:inline-flex; align-items:center; gap:.45rem; margin-inline-end:.4rem }
 .import-unchanged { border-inline-start:1px solid var(--muted); margin-inline-start:.35rem; padding-inline-start:.85rem }
 .import-review small { display:inline-block; margin-inline-start:.45rem; font-family:var(--sans) }
 .import-review :is(th,td) { padding:.23rem .35rem; vertical-align:baseline }
 .import-review .import-character { font-size:1.2rem }
-.import-review-download { padding:.45rem 0; border:0; background:none; color:var(--red); font-weight:400; text-decoration:underline; text-underline-offset:.2em }
+.import-review-actions { flex-wrap:wrap }
 .import-review table { font-size:.9rem }
+.import-word-list { list-style:none; padding:0; margin:.4rem 0 }
+.import-word-list li { padding:.35rem 0; border-bottom:1px solid var(--line) }
+.import-word-list small { display:block; margin-inline-start:0 }

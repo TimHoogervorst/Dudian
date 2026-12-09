@@ -24,16 +24,16 @@ export function link(label,href,className) {
   }
   return a;
 }
-export async function api(path,data,signal,keepalive=false) {
+export async function api(path,data,signal,keepalive=false,headers={}) {
   const options = data===undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
-  const res=await fetch(path,{...options,signal,keepalive});
+  const res=await fetch(path,{...options,headers:{...options.headers,...headers},signal,keepalive});
   const result=await res.json();
   if(res.status===401 && ['/','/index.html'].includes(location.pathname) && sessionStorage.getItem('dudian.reader')){
     sessionStorage.setItem('dudian.resume.user',sessionStorage.getItem('dudian.reader'));
     sessionStorage.setItem('dudian.resume.route',storyFragment(location.hash));
     location.replace('/login');
   }
-  if(!res.ok) throw Object.assign(Error(result.error || 'Request failed.'),{name:'HttpResponseError'});
+  if(!res.ok) throw Object.assign(Error(result.error || 'Request failed.'),{name:'HttpResponseError',status:res.status});
   return result;
 }
 // Finish writes from the previous page before a new page reads shared learner state.
