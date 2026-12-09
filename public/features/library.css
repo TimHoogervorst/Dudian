@@ -31,10 +31,10 @@ main:has(.lib-controls){padding:clamp(14px,2vw,26px) clamp(16px,2.8vw,44px) 5rem
 .lib-status:before {content:'';width:.59rem;height:.59rem;border-radius:100%;background:var(--strength)}
 .lib-grid {display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:10px}
 .lib-tile,.lib-pieces a {display:flex;align-items:center;justify-content:center;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fffbf2)}
-.lib-tile {position:relative;min-width:0;min-height:6.7rem;padding:1.25rem .35rem 1.6rem;color:var(--ink);border-radius:7px;text-align:center;overflow-wrap:anywhere}
+.lib-tile {position:relative;container-type:inline-size;min-width:0;height:6.7rem;padding:1.25rem .35rem 1.6rem;color:var(--ink);border-radius:7px;text-align:center;overflow-wrap:anywhere}
 .tile-reading {display:grid;justify-items:center;width:100%;transform:translateY(-.4rem) scale(.8);transition:transform .18s ease}
-.lib-grid .tile-reading strong {font-size:1.9rem;line-height:1.2}
-.lib-tile .tile-reading span {font-size:1rem}
+.lib-grid .tile-reading strong {font-size:min(1.9rem,calc(100cqi / var(--word-length)));line-height:1.2}
+.lib-tile .tile-reading span {font-size:clamp(.8rem,calc(54cqi / var(--word-length)),1rem);line-height:1.25;text-wrap:balance}
 .lib-tile:hover,.lib-pieces a:hover {background:var(--raised,#f5e6d1);text-decoration:none}
 .lib-tile .tile-badge {position:absolute;top:3px;right:4px;max-width:calc(100% - 8px);display:grid;grid-template-columns:auto var(--badge-width,0fr);align-items:center;border-radius:1rem;background:var(--badge-bg,transparent);padding-right:var(--badge-padding,0);transition:grid-template-columns .18s ease,background .18s ease}
 .tile-badge::before {content:'';width:7px;height:7px;margin:3px;border-radius:50%;background:var(--strength)}
@@ -59,7 +59,9 @@ main:has(.lib-controls){padding:clamp(14px,2vw,26px) clamp(16px,2.8vw,44px) 5rem
 .lib-tile strong,.lib-pieces strong {font:1.65rem/1.45 "Songti SC","SimSun",serif}
 .lib-tile span,.lib-pieces span {font:.86rem/1.4 var(--sans);color:var(--muted)}
 .lib-pages {justify-content:center;min-height:3.5rem}.lib-sources {color:var(--muted);margin-top:1rem}
-.lib-entry {max-width:760px;margin:1rem auto;padding:clamp(18px,4vw,44px);border:1px solid var(--line);border-radius:20px;background:var(--surface,#fff8eb)}
+main:has(.lib-detail) {width:100%}
+.lib-detail {width:min(100%,38rem);margin-inline:auto}
+.lib-entry {margin:1rem 0;padding:clamp(18px,4vw,44px);border:1px solid var(--line);border-radius:20px;background:var(--surface,#fff8eb)}
 .lib-entry {text-align:center;overflow-wrap:anywhere}
 .lib-entry header {display:grid;grid-template-columns:1fr auto;align-items:center;gap:.75rem;padding-bottom:1.2rem}
 .lib-strength-meter {display:grid;grid-template-columns:5fr 20fr 55fr 20fr 8px;gap:2px;margin-inline:6px}
