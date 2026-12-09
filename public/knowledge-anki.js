@@ -54,12 +54,18 @@ function templatesFor(db) {
 
 // Interpret simple text cards only. Never execute deck HTML, scripts or template code.
 function cardText(format,fields) {
-  return (format ?? '').replace(/{{([#^])([^{}]+)}}([\s\S]*?){{\/\2}}/g,
+  const rendered = (format ?? '').replace(/{{([#^])([^{}]+)}}([\s\S]*?){{\/\2}}/g,
     (_,condition,name,inner) => Boolean(fields.get(name)) === (condition === '#') ? inner : '')
-    .replace(/{{(?:text:)?([^{}]+)}}/g, (original,name) => name === 'FrontSide' ? '' : fields.get(name) ?? original)
-    .replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi,' [embedded content] ')
-    .replace(/<(?:img|audio|video|svg)\b[^>]*>/gi,' [media] ')
-    .replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/\s+/g,' ').trim();
+    .replace(/{{(?:text:)?([^{}]+)}}/g, (original,name) => name === 'FrontSide' ? '' : fields.get(name) ?? original);
+
+  const doc = new DOMParser().parseFromString(rendered,'text/html');
+  for (const node of doc.querySelectorAll('script,style')) node.replaceWith(' [embedded content] ');
+  for (const node of doc.querySelectorAll('img,audio,video,svg')) node.replaceWith(' [media] ');
+
+  return (doc.body?.textContent ?? '')
+    .replace(/&nbsp;|&#160;/gi,' ')
+    .replace(/\s+/g,' ')
+    .trim();
 }
 
 export function readAnki(db) {
