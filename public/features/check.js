@@ -63,7 +63,7 @@ export async function mountCheck(ui,context){
             await context.flushWordActions?.();
             await context.flushActiveTime?.();
           }
-          return api(endpoint,{...input,questionVersion:state.questionVersion,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+          return api(endpoint,{...input,question:state.questions[input.question].questionIndex,questionVersion:state.questionVersion,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
         })();
         state=await pending;
         if(!signal.aborted){
@@ -126,14 +126,14 @@ export async function mountCheck(ui,context){
       }
     });
     if(firstReview>=0 && comprehension.every(q=>q.choice!==null)){
-      markCompleted(context.root,[chapter]);
+      if(comprehension.length)markCompleted(context.root,[chapter]);
       const review=state.questions.find(q=>q.reviewRound && q.choice===null);
       if(review)root.append(link('Continue to word review '+review.reviewRound+' →',reviewHref(story.id,chapter,review.reviewRound),'button'));
     }
     if(state.completion.chapters.includes(chapter)){
       const correct=comprehension.filter(q=>q.correct===q.choice).length;
       const result=comprehension.every(q=>q.choice!==null)?correct+' of '+comprehension.length+' comprehension questions correct':'Replacement questions are optional';
-      root.append(el('p','Chapter finished · '+result),
+      root.append(el('p',comprehension.length?'Chapter finished · '+result:'Chapter finished'),
         state.completion.finished?link('Story summary →','#/summary/'+id,'button'):
           link('Continue to chapter '+(state.next+1)+' →','#/read/'+id+'/'+state.next,'button'));
     }

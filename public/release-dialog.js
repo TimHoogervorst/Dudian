@@ -1,4 +1,4 @@
-import {el} from './ui.js';
+import {api,el,ui} from './ui.js';
 
 // Release files use paragraphs, second-level headings, and unordered lists.
 function renderNotes(notes) {
@@ -29,7 +29,10 @@ export function setupReleaseDialog() {
   const dialog = document.querySelector('#beta-info');
   const notes = dialog.querySelector('#release-notes');
   const versions = dialog.querySelector('#release-version');
-  let history;
+  const button = document.querySelector('.beta-pill');
+  const installedVersion = button.textContent.trim();
+  const endpoint = '/api/release-dismissal';
+  let history, loading, opened = false, dismissed = false;
 
   function showSelected() {
     const entry = history[versions.selectedIndex];
@@ -38,22 +41,37 @@ export function setupReleaseDialog() {
   }
 
   versions.onchange = showSelected;
-  document.querySelector('.beta-pill').onclick = async () => {
+  async function openNotes() {
+    opened = true;
     dialog.showModal();
     if (!history) {
       notes.textContent = 'Loading release notes…';
       try {
-        const response = await fetch('/release-history.json');
-        if (!response.ok) throw new Error();
-        history = await response.json();
-        versions.replaceChildren(...history.map(entry => new Option(entry.version, entry.version)));
+        loading ??= api('/release-history.json');
+        history = await loading;
+        versions.replaceChildren(...history.map(entry => el('option', entry.version)));
         versions.hidden = false;
       } catch {
+        loading = undefined;
         notes.textContent = 'Couldn’t load the release notes. Reopen this dialog to try again.';
         return;
       }
     }
     versions.selectedIndex = 0;
     showSelected();
+  }
+  button.onclick = openNotes;
+  dialog.onclose = async () => {
+    if (dismissed) return;
+    try {
+      await api(endpoint, {version: installedVersion}, undefined, true);
+      dismissed = true;
+    } catch {
+      ui.notice('Couldn’t save your dismissal. These notes may appear again.');
+    }
   };
+  return api(endpoint).then(status => {
+    dismissed ||= status.dismissed;
+    if (!opened && !dismissed && status.version === installedVersion) return openNotes();
+  }).catch(error => window.reportBrowserError?.(error));
 }

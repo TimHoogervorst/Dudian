@@ -16,7 +16,6 @@ COPY src/web.ts src/web.ts
 COPY src/release-history.ts src/release-history.ts
 COPY releases releases
 COPY public public
-COPY ["docs/dudian-logo.png","docs/Street Talk reading week dashboard-2.png","docs/"]
 USER node
 CMD ["node","--experimental-strip-types","src/web.ts"]
 

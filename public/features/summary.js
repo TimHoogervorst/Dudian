@@ -13,6 +13,7 @@ function storyTags(result,signal){
   const tags=[{label,detail:result.award
     ?result.focusPoints+' base points per focus item per eligible chapter ('+result.focusRate+'× the Medium rate).'
     :label+' story difficulty.'}];
+  if(!result.award && !result.quiz && !result.wordReview)tags.push({label:'No questions answered',detail:'This reading had no graded answers.'});
   if(result.award){
     const {base,multiplier,penalties,awarded,incorrect}=result.award;
     const points=new Intl.NumberFormat(undefined,{maximumFractionDigits:3});
@@ -20,7 +21,7 @@ function storyTags(result,signal){
     const total=(result.quiz?.total??0)+(result.wordReview?.total??0);
     const correct=total-incorrect;
     const accuracy=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1});
-    const outcome=total?accuracy.format(correct/total)+' correct':'Ungraded';
+    const outcome=total?accuracy.format(correct/total)+' correct':'No questions answered';
     const reason=total?correct+' of '+total+' correct. Score multiplier '+multiplier+'×.':
       'No graded questions. Base points count at 1×.';
     const calculation=points.format(base)+' × '+multiplier+(penalties?' − '+points.format(penalties)+' in penalties':'');

@@ -3,6 +3,7 @@ import { readingItems,seeItem } from './encounters.ts';
 import { awardStory,recordStoryPoints,storyFocus,questionCharacters } from './story-scoring.ts';
 import { storyDifficulty } from './story-difficulty.ts';
 import {badges,localReadingTime,readingCounts} from './achievements.ts';
+import {includesQuestion,openScoring} from './scoring-preferences.ts';
 
 export async function completionFor(store:ReadingStore,storyId:string) {
 
@@ -16,15 +17,17 @@ export async function finishChapter(store:ReadingStore,storyId:string,chapter:nu
   const db=store.db;
 
   const questions=story.chapters[chapter].questions??[];
-  const testedWords=new Set(questions.map(q=>q.word));
-  const testedCharacters=new Set(questions.flatMap(q=>q.characters));
   await db.transaction(async () => {
+    const scoring=await openScoring(db,storyId,now);
+    const active=questions.filter(q=>includesQuestion(scoring,q));
+    const testedWords=new Set(active.map(q=>q.word));
+    const testedCharacters=new Set(active.flatMap(q=>q.characters));
     const answered=await db.prepare('SELECT count(choice) AS total FROM quiz_attempts WHERE story_id=$1 AND chapter=$2').get(storyId,chapter);
-    if(Number(answered?.total)<questions.length)throw new HttpError(409,'Answer the chapter questions first.');
+    if(Number(answered?.total)<active.length)throw new HttpError(409,'Answer the chapter questions first.');
     const first=await db.prepare(`INSERT INTO chapter_completions(story_id,chapter,at,word_count) VALUES($1,$2,$3,$4)
       ON CONFLICT(account_id,story_id,chapter) DO UPDATE SET current_reading=true WHERE NOT chapter_completions.current_reading`).run(storyId,chapter,now,words.length);
     if(first.changes) {
-      const tier=storyFocus(story,chapter);
+      const tier=storyFocus(story,chapter,scoring);
       const full=storyDifficulty[story.difficulty??'easy'].points;
       const aided=await db.prepare('SELECT DISTINCT word FROM word_actions WHERE story_id=$1 AND chapter=$2 AND current_reading').all(storyId,chapter);
       const blocked=readingItems(aided.map(row=>String(row.word)));
@@ -40,7 +43,7 @@ export async function finishChapter(store:ReadingStore,storyId:string,chapter:nu
       for(const text of appearances){
         if(!blocked.has(text)){
           const focus=tier(text);
-          const gain=focus==='strong'?full:focus==='other'?0.25:focus==='soft' && correctChars.has(text)?0.5:0;
+          const gain=focus==='strong'?full:focus==='other'?0.25:focus==='soft' && correctChars.has(text)?0.5*scoring.storyGain:0;
           if(gain)await recordStoryPoints(db,storyId,chapter,text,gain,now,'appearance');
         }
         await seeItem(db,text,now);
@@ -53,7 +56,7 @@ export async function finishChapter(store:ReadingStore,storyId:string,chapter:nu
         if(finished.changes){
           const earned=badges(await readingCounts(db),before);
           await db.prepare('UPDATE story_completions SET badges=$1 WHERE story_id=$2').run(JSON.stringify(earned),storyId);
-          await awardStory(db,story,now);
+          await awardStory(db,story,now,scoring);
         }else{
           await db.prepare('UPDATE story_completions SET current_reading=true WHERE story_id=$1').run(storyId);
         }

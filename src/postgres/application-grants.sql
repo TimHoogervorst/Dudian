@@ -15,6 +15,7 @@ GRANT UPDATE(next_at) ON backup_settings TO dudian_backup;
 GRANT INSERT,UPDATE ON backup_runtime TO dudian_backup;
 GRANT SELECT,INSERT,UPDATE,DELETE ON reader_visits TO dudian_reader;
 GRANT SELECT ON reader_visits TO dudian_admin;
+GRANT SELECT,INSERT ON release_dismissals TO dudian_reader;
 GRANT SELECT ON feedback_settings TO dudian_reader;
 GRANT SELECT(started_at) ON feedback_settings TO dudian_admin;
 GRANT INSERT(id,kind,message,context,story_id) ON reader_feedback TO dudian_reader;

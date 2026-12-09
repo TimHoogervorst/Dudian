@@ -33,14 +33,15 @@ For each update, check the release notes for upgrade instructions and apply any 
 
 Work on `dev`. Before promoting it to `main`, add one file such as `releases/0.2.1.md`. The filename sets the version for every image and the reader. Increment the patch number for fixes and the minor number for features during the 0.x series. Keep earlier files intact.
 
-Start with one short paragraph about what the release means for someone using Dudian. For an internal-only update, a brief summary such as “This update improves reliability while you read” is enough if accurate. Use the template below, omitting sections that have no changes. The reader shows the opening paragraph and the bullets under `## Reader`. GitHub publishes the entire file.
+Write for someone opening the version button between chapters. Lead with the change they’re most likely to notice. Use the bullets for details they can act on, using the same names they’ll see on screen. For an internal-only update, a short, factual opening is enough. The app shows the opening paragraph and the bullets under `## Reader`. GitHub publishes the entire file. Omit sections that have no changes.
 
 ```markdown
-One or two sentences introducing the update from the reader’s perspective.
+[In one or two sentences, tell readers what’s new and when it might help them.]
 
 ## Reader
 
-- Describe something a reader can now do or a problem they will no longer encounter.
+- [Name one thing readers can now do.]
+- [For a fix, say what now works.]
 
 ## Admin center
 
@@ -55,7 +56,7 @@ One or two sentences introducing the update from the reader’s perspective.
 - Explain any action a self-hosted operator needs to take.
 ```
 
-Keep each bullet on one line. Run `node --experimental-strip-types scripts/check-release.ts origin/main` to check the release locally.
+Keep each reader bullet to one short sentence about one change. Put each bullet on its own line. Run `node --experimental-strip-types scripts/check-release.ts origin/main` to check the release locally.
 
 Pull requests to `main` must pass **Validate release notes**. After merge, Actions tests the stack, publishes the numbered images, advances the three `latest` tags, and publishes a GitHub Release using the same notes. The version button beside the Dudian logo opens release notes for the installed reader’s version and includes its earlier releases.
 

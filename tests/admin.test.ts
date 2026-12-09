@@ -162,9 +162,10 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   const store=await testStore(),pool=store.db.pool;
   await store.db.prepare("INSERT INTO reading_strength(kind,text,score) VALUES('character','你',4)").run();
   // Restore the earlier schema shape inside this test's disposable schema.
+  await pool.query('ALTER TABLE reader_preferences DROP COLUMN scoring, DROP COLUMN pinyin_scope; ALTER TABLE opened_stories DROP COLUMN scoring; ALTER TABLE practice_sets DROP COLUMN scoring');
   await pool.query('DROP FUNCTION mark_story_participation() CASCADE; DROP TABLE feedback_settings,reader_feedback,story_activity');
   await pool.query('DROP VIEW pending_accounts; DROP TABLE artwork_credentials,backup_settings,backup_runtime; DROP FUNCTION next_backup(text[],text,timestamptz); ALTER TABLE art_settings ADD COLUMN key text');
-  await pool.query('DROP TABLE reader_registration, password_setup, practice_showings, catalog_generation_settings');
+  await pool.query('DROP TABLE release_dismissals, reader_registration, password_setup, practice_showings, catalog_generation_settings');
   await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar_earned, DROP COLUMN avatar_seen, DROP COLUMN avatar_cursor');
   await pool.query('ALTER TABLE reader_preferences DROP COLUMN avatar, DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone');
   await pool.query('ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job');
@@ -183,7 +184,7 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   await pool.query('ALTER TABLE story_completions DROP COLUMN current_reading, DROP COLUMN reset_at; ALTER TABLE chapter_completions DROP COLUMN current_reading; ALTER TABLE word_actions DROP COLUMN current_reading');
   await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,27);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,32);
   assert.equal((await store.story('tea-shop')).storyLevel,0.8);
   const result=await insights(pool);
   assert.equal(result.all.count,1);

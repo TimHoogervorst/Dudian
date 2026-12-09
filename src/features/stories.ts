@@ -1,5 +1,5 @@
 import {readerFeature} from '../reader-feature.ts';
-import { readerChapters } from '../chapter-check.ts';
+import { readerChapters,readingStatusFor } from '../chapter-check.ts';
 import { strengthFor } from '../strength.ts';
 import { storyFocusEntries } from '../story-focus.ts';
 import { markAdvance } from '../activity.ts';
@@ -11,7 +11,9 @@ export default readerFeature(store=>({
     const ordered=focus?storyFocusEntries(story.preview):[];
     const strengths=await Promise.all(ordered.map(async item=>({...item,color:(await strengthFor(store.db,'word',item.text)).color})));
     const art=story.cover?await store.db.prepare('SELECT status AS "artStatus",dark_job IS NOT NULL AS "drawingDark" FROM story_art WHERE id=$1').get(id):undefined;
-    return {...(focus?{focus:strengths}:{}),story:{...story,...art,chapters:await readerChapters(store,story)},position:await store.position(id)};
+    const classify=await readingStatusFor(store);
+    const cover=focus&&story.cover?.tokens?{...story.cover,...classify(story.cover.tokens)}:story.cover;
+    return {...(focus?{focus:strengths}:{}),story:{...story,cover,...art,chapters:await readerChapters(store,story,classify)},position:await store.position(id)};
   },
   savePosition:(id:string,chapter:number,paragraph:number)=>store.db.transaction(async()=>{
     const previous=await store.position(id);

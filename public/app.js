@@ -7,12 +7,12 @@ import {reader} from './reader.js';
 import {welcomeReader} from './placement.js';
 import {accountMenu,accountSettings,profilePage} from './account.js';
 import {resetSettings} from './reset-settings.js';
+import {scoringSettings} from './scoring-settings.js';
 import {revealAvatars} from './avatar-unlocks.js';
 import {icon} from './icons.js';
 import {setupReleaseDialog} from './release-dialog.js';
 const root=document.querySelector('main');
 const nav=document.querySelector('#nav');
-setupReleaseDialog();
 document.querySelector('.skip').onclick=event=>{event.preventDefault();root.focus();};
 const tabs=[
   ['stories','Library','book'],
@@ -72,6 +72,7 @@ async function settingsPage(context,onSaved) {
   };
   slot.append(appearance);
   await ui.emit('settings-reading',{...context,root:slot});
+  if(!ui.guest && !context.signal.aborted)await scoringSettings(context);
 }
 const pages={read:reader};
 const navigation=pageNavigation(error=>ui.notice(error.message));
@@ -139,6 +140,7 @@ try {
 }
 
 async function startReader(username) {
+  void setupReleaseDialog();
   startVisits();
   if(username)sessionStorage.setItem('dudian.reader',username);
   const assets=await api(ui.guest?'/api/guest/features':'/api/features');

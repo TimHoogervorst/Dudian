@@ -5,6 +5,109 @@ import {activeSlice} from '../public/features/reading-week.js';
 import {trackParagraph} from '../public/paragraph-scroll.js';
 import {storyStops} from '../public/story-navigation.js';
 import {storyFragment} from '../public/resume-route.js';
+import {parseHTML} from 'linkedom';
+import {readFileSync} from 'node:fs';
+import {setupReleaseDialog} from '../public/release-dialog.js';
+import {readingText} from '../public/reader-layout.js';
+import {setup as wordActions} from '../public/features/word-actions.js';
+
+test('release notes open once per dismissed version and the version button still opens history',async t=>{
+  const page=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+  t.after(()=>previous?Object.defineProperty(globalThis,'document',previous):delete globalThis.document);
+  let version='0.4.0';
+  const dismissed=new Set();
+  t.mock.method(globalThis,'fetch',async(path,options)=>{
+    if(path==='/release-history.json')return Response.json([{version,notes:'New features'},{version:'0.3.0',notes:'Earlier notes'}]);
+    assert.equal(path,'/api/release-dismissal');
+    if(options.method==='POST')dismissed.add(JSON.parse(options.body).version);
+    return Response.json({version,dismissed:dismissed.has(version)});
+  });
+  async function visit(){
+    const {document}=parseHTML(page.replaceAll('{{releaseVersion}}',version));
+    Object.defineProperty(globalThis,'document',{configurable:true,value:document});
+    const dialog=document.querySelector('#beta-info');
+    dialog.showModal=()=>dialog.setAttribute('open','');
+    await setupReleaseDialog();
+    return {dialog,button:document.querySelector('.beta-pill'),versions:document.querySelector('#release-version'),
+      notes:document.querySelector('#release-notes')};
+  }
+  const first=await visit();
+  assert.equal(first.dialog.hasAttribute('open'),true);
+  assert.equal(first.notes.textContent,'New features');
+  first.versions.selectedIndex=1;
+  first.versions.onchange();
+  assert.equal(first.notes.textContent,'Earlier notes');
+  await first.dialog.onclose();
+  assert.deepEqual([...dismissed],['0.4.0']);
+  const returning=await visit();
+  assert.equal(returning.dialog.hasAttribute('open'),false);
+  await returning.button.onclick();
+  assert.equal(returning.notes.textContent,'New features');
+  version='0.4.1';
+  assert.equal((await visit()).dialog.hasAttribute('open'),true);
+});
+
+test('pinyin settings remember the scope and the reader follows new word and character marks',async t=>{
+  const {document,window}=parseHTML('<html><body></body></html>');
+  const storage=new Map();
+  let selected=['new'];
+  t.mock.method(globalThis,'fetch',async()=>Response.json({pinyin:true,pinyinCategories:selected}));
+  const hooks=new Map();
+  const app={guest:true,on:(name,fn)=>hooks.set(name,fn)};
+  const globals={document,window,localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}};
+  for(const [key,value] of Object.entries(globals)){
+    const previous=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>previous?Object.defineProperty(globalThis,key,previous):delete globalThis[key]);
+  }
+  wordActions(app);
+  const root=document.body;
+  await hooks.get('settings-reading')({root});
+  const toggle=root.querySelector('[role=switch]'),options=root.querySelector('fieldset');
+  assert.equal(options.disabled,true);
+  await toggle.onclick();
+  assert.equal(options.disabled,false);
+  const all=options.querySelector('[value=all]'),newWords=options.querySelector('[value=new]');
+  assert.equal(all.checked,true);assert.equal(newWords.disabled,true);
+  all.checked=false;await all.onchange();
+  assert.equal(newWords.disabled,false);
+  newWords.checked=false;await newWords.onchange();
+  all.checked=true;await all.onchange();
+  await toggle.onclick();await toggle.onclick();
+  all.checked=false;await all.onchange();
+  assert.equal(newWords.checked,false);
+  assert.deepEqual(JSON.parse(storage.get('dudian.guest.pinyinCategories')),['struggling','learning']);
+
+  app.guest=false;
+  const chapter={paragraphs:[[
+    {text:'我',pinyin:'wǒ'},{text:'看书',pinyin:'kàn shū'},{text:'今天',pinyin:'jīntiān'},
+    {text:'书',pinyin:'shū',cast:'person'},{text:'明天',pinyin:'míngtiān'}
+  ]],unseenItems:['书','今天'],strugglingCharacters:['看'],strugglingWords:['明天'],learningItems:['我']};
+  const article=readingText(chapter.paragraphs);
+  await hooks.get('reader')({story:{chapters:[chapter]},position:{chapter:0},article,
+    signal:new AbortController().signal,onLeave(){}});
+  assert.deepEqual(Array.from(article.querySelectorAll('rt'),rt=>rt.textContent),['shū','jīntiān']);
+  assert.equal(article.querySelector('.unseen-character').textContent,'书');
+  selected=['new','struggling'];
+  const combined=readingText(chapter.paragraphs);
+  await hooks.get('reader')({story:{chapters:[chapter]},position:{chapter:0},article:combined,
+    signal:new AbortController().signal,onLeave(){}});
+  assert.deepEqual(Array.from(combined.querySelectorAll('rt'),rt=>rt.textContent),['kàn','shū','jīntiān','míngtiān']);
+  for(const [categories,expected] of [
+    [['learning'],['wǒ']],
+    [['learning','struggling'],['wǒ','kàn','míngtiān']],
+    [['all'],['wǒ','kàn shū','jīntiān','shū','míngtiān']],
+    [[],[]]
+  ]){
+    selected=categories;
+    const article=readingText(chapter.paragraphs);
+    await hooks.get('reader')({story:{chapters:[chapter]},position:{chapter:0},article,
+      signal:new AbortController().signal,onLeave(){}});
+    assert.deepEqual(Array.from(article.querySelectorAll('rt'),rt=>rt.textContent),expected);
+    assert.equal(article.querySelector('[data-word="我"]').classList.contains('has-reading-status'),false);
+  }
+});
 
 test('resume restores reader fragments including bookmarks saved by older clients',()=>{
   assert.equal(storyFragment('#/read/tea%20shop/2'),'#/read/tea%20shop');

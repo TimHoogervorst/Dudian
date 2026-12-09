@@ -79,6 +79,31 @@
 .switch-track::after { content:''; width:1.125rem; height:1.125rem; border-radius:50%; background:var(--ink) }
 .appearance-switch[aria-checked=true] .switch-track { background:var(--red); border-color:var(--red) }
 .appearance-switch[aria-checked=true] .switch-track::after { transform:translateX(1.25rem); background:var(--paper) }
+.scoring-heading{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:1.2rem}
+.scoring-heading .appearance-switch{margin-bottom:0}
+.scoring-controls{border:0;padding:0;margin:0;min-width:0;container-type:inline-size}
+.scoring-locked .scoring-controls{opacity:.55;filter:grayscale(.85)}
+.settings-card .scoring-activity{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem clamp(.9rem,4cqi,2rem);padding:0 0 .2rem 1rem;margin-bottom:1.6rem;border-inline-start:3px solid #ca8864}
+.settings-card .scoring-practice{border-color:#879a7c}
+.scoring-activity h3{grid-column:1/-1}
+.scoring-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem}
+.scoring-outcome-label{grid-column:1/-1;color:var(--muted)}
+.scoring-option{position:relative;min-width:0}
+.scoring-option input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.scoring-option input:disabled{cursor:default}
+.scoring-option span{--button-edge:color-mix(in srgb,var(--raised,#efe2d1) 65%,#291319);display:flex;align-items:center;justify-content:center;min-height:2.75rem;border:1px solid var(--line);border-radius:.7rem;background:var(--raised,#efe2d1);color:var(--ink);font:650 1rem var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+.scoring-option input:checked+span{--button-edge:#a67757;background:#ffdcba;border-color:#bf916d;color:#371e19}
+.scoring-option input:checked+span::before{content:'✓';margin-right:.3em;font-weight:800}
+.scoring-option input:enabled:hover+span{border-color:var(--muted)}
+.scoring-option input:focus-visible+span{outline:2px solid var(--red);outline-offset:3px}
+@container(max-width:32rem){.settings-card .scoring-activity{grid-template-columns:minmax(0,1fr);row-gap:.75rem}}
+.scoring-controls .appearance-switch{margin-bottom:0}
+.scoring-dialog{max-width:min(28rem,90vw)}
+.scoring-dialog h2{margin:0 0 1rem;padding-inline:1.5rem;text-align:center;text-wrap:balance;font-size:clamp(1.55rem,4vw,2rem);line-height:1.15}
+.scoring-dialog p+p{margin-top:.75rem}
+.scoring-dialog-actions{display:flex;justify-content:center;margin-top:1.35rem}
+.scoring-dialog .scoring-close{position:absolute;top:.25rem;right:.25rem;padding:0;width:2.75rem;height:2.75rem;border:0;border-radius:50%;background:transparent;color:var(--muted);font:1.5rem/1 var(--sans)}
+.scoring-dialog .scoring-close:hover{background:var(--soft);color:var(--ink)}
 @media(prefers-reduced-motion:no-preference){
   .switch-track::after { transition:transform .18s ease,background-color .18s ease }
   .switch-track { transition:background-color .18s ease,border-color .18s ease }
@@ -113,8 +138,9 @@ h1{font-size:clamp(38px,4.1vw,66px)}h2{font-size:clamp(25px,2.6vw,42px)}h3{font-
 .button,button,select{display:inline-block;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fffbf2);color:var(--red);font-weight:600;padding:9px 16px}
 .button{background:var(--red);border-color:var(--red);color:var(--on-accent,#fff8ea);border-radius:24px}
 .button:hover{background:var(--red-deep);text-decoration:none}
-:is(.button,.submit-account){--button-edge:color-mix(in srgb,var(--red) 64%,#291319);box-shadow:0 3px var(--button-edge)}
-:is(.button,.submit-account):active:not(:disabled){box-shadow:0 1px var(--button-edge)}
+:is(.button,.submit-account){--button-edge:color-mix(in srgb,var(--red) 64%,#291319)}
+:is(.button,.submit-account),.scoring-option span{box-shadow:0 3px var(--button-edge)}
+:is(.button,.submit-account):active:not(:disabled),.scoring-option input:enabled:active+span{box-shadow:0 1px var(--button-edge)}
 .brand-group{display:flex;align-items:center;gap:.45rem}
 .beta-pill{position:relative;top:2px;background:transparent}
 .beta-dialog{width:min(28rem,calc(100% - 2rem));padding:clamp(1.25rem,4vw,2rem);border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink)}
@@ -132,19 +158,18 @@ h1{font-size:clamp(38px,4.1vw,66px)}h2{font-size:clamp(25px,2.6vw,42px)}h3{font-
 #release-notes>:last-child{margin-bottom:0}
 .beta-dialog ul{padding-inline-start:1.2em}
 .beta-dialog li+li{margin-top:.65em}
-.release-footer{display:flex;justify-content:center;padding-top:1rem;margin-top:.85rem;border-top:1px solid var(--line)}
 :is(a.text-link,button.text-link,.lib-pages a){display:inline-block;padding:.35em .8em;border-radius:2em}
 :is(a.text-link,button.text-link,.lib-pages a,#nav a,.switch-account):is(:hover,:focus-visible){background:var(--soft);text-decoration:none}
 #nav a[aria-current=page]:is(:hover,:focus-visible){background:transparent}
 @media(prefers-reduced-motion:reduce){
-  :is(button:enabled,summary,.chapter-list a,.dictionary-actions a,.shelf-item,.lib-tile):active{outline:2px solid var(--red);outline-offset:-2px}
+  :is(button:enabled,summary,.chapter-list a,.dictionary-actions a,.shelf-item,.lib-tile):active,.scoring-option input:enabled:active+span{outline:2px solid var(--red);outline-offset:-2px}
 }
 @media(prefers-reduced-motion:no-preference){
-  :where(button,select,summary,a){transition:translate .13s ease,box-shadow .15s ease,background-color .15s ease,color .15s ease}
-  :is(button:enabled,a.button,.chapter-list a,.dictionary-actions a,.lib-pages a,.text-link,.lib-tabs a,.shelf-item,.lib-tile,.account-menu-links a,#nav a,summary):active{translate:0 2px}
+  :where(button,select,summary,a,.scoring-option span){transition:translate .13s ease,box-shadow .15s ease,background-color .15s ease,color .15s ease}
+  :is(button:enabled,a.button,.chapter-list a,.dictionary-actions a,.lib-pages a,.text-link,.lib-tabs a,.shelf-item,.lib-tile,.account-menu-links a,#nav a,summary):active,.scoring-option input:enabled:active+span{translate:0 2px}
   @media(hover:hover){
-    :is(button:enabled,a.button,.chapter-list a,.dictionary-actions a):hover{translate:0 -1px}
-    :is(button:enabled,a.button,.chapter-list a,.dictionary-actions a):hover:active{translate:0 2px}
+    :is(button:enabled,a.button,.chapter-list a,.dictionary-actions a):hover,.scoring-option input:enabled:hover+span{translate:0 -1px}
+    :is(button:enabled,a.button,.chapter-list a,.dictionary-actions a):hover:active,.scoring-option input:enabled:hover:active+span{translate:0 2px}
   }
   .account-menu-links:not([hidden]){animation:open-reader-menu .16s ease-out}
   @keyframes open-reader-menu{from{opacity:0;translate:0 -.35rem}}

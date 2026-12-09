@@ -4,6 +4,7 @@ import { entryKind } from './catalog.ts';
 import { perfectScore,displayedQuestionWords } from './encounters.ts';
 import { adjustStrength,encounterPoints,scoreEncounter,strengthFor,type Evidence } from './strength.ts';
 import { storyDifficulty } from './story-difficulty.ts';
+import {defaultScoring,includesQuestion,type Scoring} from './scoring-preferences.ts';
 
 export function focusItems(story:Story){
   const preview=story.preview;
@@ -18,12 +19,13 @@ export function questionCharacters(q:ChapterQuestion,level?:number){
   return new Set(words.join('').match(/\p{Script=Han}/gu)??[]);
 }
 
-export function storyFocus(story:Story,chapter?:number){
+export function storyFocus(story:Story,chapter?:number,scoring=defaultScoring){
   const assigned=chapter===undefined?undefined:story.chapters[chapter]?.focus;
   const strong=assigned?new Set(assigned):focusItems(story);
-  const medium=new Set(story.preview?.wordReview?.map(item=>item.text));
+  const medium=new Set(scoring.wordReview?story.preview?.wordReview?.map(item=>item.text):[]);
   const soft=new Set<string>();
   for(const chapter of story.chapters)for(const q of chapter.questions??[]){
+    if(!includesQuestion(scoring,q))continue;
     if(q.reviewRound){medium.add(q.word);continue;}
     soft.add(q.word);
     for(const char of [...q.characters,...questionCharacters(q,story.storyLevel)])soft.add(char);
@@ -42,7 +44,7 @@ export async function recordStoryPoints(db:LearnerDatabase,id:string,chapter:num
     .run(id,chapter,text,Math.max(0,points),Math.max(0,-points),id);
 }
 
-export async function recordAnswer(db:LearnerDatabase,story:Story,chapter:number,index:number,correct:boolean,english:boolean,now:number){
+export async function recordAnswer(db:LearnerDatabase,story:Story,chapter:number,index:number,correct:boolean,english:boolean,now:number,scoring:Scoring){
   const rereading=await db.prepare('SELECT 1 FROM story_completions WHERE story_id=$1 AND NOT current_reading').get(story.id);
   const questions=story.chapters[chapter].questions!;
   const q=questions[index];
@@ -60,7 +62,7 @@ export async function recordAnswer(db:LearnerDatabase,story:Story,chapter:number
   for(const text of tested){
     const focus=tier(text);
     const gain=focus==='strong'?full:focus==='medium'?full/2:0.5;
-    const delta=correct?(english || priorCorrect.has(text)?0:gain):focus==='soft'?0:-1;
+    const delta=correct?(english || priorCorrect.has(text)?0:gain*scoring.storyGain):focus==='soft'?0:-scoring.storyLoss;
     if(rereading)await scoreEncounter(db,entryKind('word',text),text,delta,now,evidence);
     else await recordStoryPoints(db,story.id,chapter,text,delta,now,evidence);
   }
@@ -78,10 +80,11 @@ export function storyMultiplier(total:number,incorrect:number){
 }
 const rounded=(n:number)=>Math.round(n*1000)/1000;
 
-export async function awardStory(db:LearnerDatabase,story:Story,now:number){
+export async function awardStory(db:LearnerDatabase,story:Story,now:number,scoring:Scoring){
   const answers=await db.prepare('SELECT chapter,question,choice FROM quiz_attempts WHERE story_id=$1 AND choice IS NOT NULL').all(story.id);
   const incorrect=answers.filter(row=>story.chapters[Number(row.chapter)].questions![Number(row.question)].correct!==row.choice).length;
-  const multiplier=storyMultiplier(answers.length,incorrect);
+  const accuracy=storyMultiplier(answers.length,incorrect);
+  const multiplier=scoring.storyLoss===0?Math.max(0,accuracy):accuracy;
   let base=0,penalties=0,awarded=0;
   const rows=await db.prepare('SELECT text,sum(gain) AS gain,sum(loss) AS loss FROM pending_story_points WHERE story_id=$1 GROUP BY text').all(story.id);
   for(const row of rows){
