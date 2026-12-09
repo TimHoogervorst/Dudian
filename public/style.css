@@ -186,10 +186,9 @@ main:has(.reader-grid){padding-top:clamp(14px,1.4vw,22px)}
 @media(max-width:640px){.mast-inner{justify-content:space-between}}
 
 .page-settings { width:min(100%,64rem); margin:auto }
-.page-settings>h1 { margin:0 0 .6em }
 .settings-group { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2.4fr); gap:1rem 2rem; align-items:start; padding:1.5rem 0; border-top:1px solid var(--line) }
 .settings-group>h2 { margin:.45rem 0; font-size:clamp(1.35rem,2.1vw,1.8rem) }
-.settings-card { grid-column:2; padding:clamp(1rem,2.5vw,1.6rem); background:var(--surface,#fff9ef); border:1px solid var(--line); border-radius:.8rem; font:1rem/1.5 var(--sans); min-width:0; overflow-wrap:anywhere }
+.settings-card { grid-column:2; font:1rem/1.5 var(--sans); min-width:0; overflow-wrap:anywhere }
 .settings-card:empty { display:none }
 .page-settings .settings-card .story-settings { display:grid; gap:.85rem; max-width:none; margin:0; padding:0; background:none; border:0 }
 .settings-card h3 { margin:0; font-size:1.45rem; color:var(--ink) }

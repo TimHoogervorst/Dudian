@@ -148,6 +148,10 @@ Dudian’s recurring steamed-bun protagonist, recognizable by a cream-colored pl
 **Reading strength**  
 An estimate of how reliably the learner recognizes and understands an item while reading.
 
+**Character knowledge export**
+
+A learner’s snapshot of the characters for which they have a reading strength, including characters assessed through placement. Each character carries its exact score, Library status, and available curriculum level information.
+
 **Background vocabulary**  
 Words available to build a story around its learning goals. The learner starts with the HSK 1 word pool available for this purpose.
 

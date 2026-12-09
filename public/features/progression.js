@@ -4,7 +4,7 @@ import {icon} from '../icons.js';
 import {api,el,link} from '../ui.js';
 
 function phaseStatus(score,progress){
-  if(score<=progress.passed)return progress.earnedPasses.includes(score)?'Passed':'Placed';
+  if(score<=progress.passed)return progress.earnedPasses.includes(score)?'Passed':'Covered';
   if(score===progress.milestone)return 'Milestone reached';
   if(score===progress.passed+1)return 'Next phase';
   return 'Locked';
@@ -58,7 +58,7 @@ export function setup(ui){
         test.append(el('p','Next phase · Reach HSK '+score+' to take this test.'));
         return;
       }
-      test.append(el('p',status==='Placed'?'Covered by placement · Optional test':passed?'Passed · Practice retake':'Milestone reached · Pass this test to continue.'),
+      test.append(el('p',status==='Covered'?'Covered by prior knowledge · Optional test':passed?'Passed · Practice retake':'Milestone reached · Pass this test to continue.'),
         testActions(score,passed));
       for(const result of progress.summaries.filter(s=>s.level===score)){
         test.append(link('Review '+result.status+' test','#/milestone/'+result.id,'test-result-link'));

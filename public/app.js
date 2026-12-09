@@ -35,7 +35,6 @@ navSize.observe(nav);
 for(const tab of nav.children)navSize.observe(tab);
 async function settingsPage(context) {
   const {root}=context;
-  root.append(el('h1','Settings'));
   const group=el('section',null,'settings-group'),slot=el('div',null,'settings-card');
   group.append(el('h2','Your preferences'),slot);root.append(group);
   const appearanceLabel=el('label','Appearance','appearance-pref');
