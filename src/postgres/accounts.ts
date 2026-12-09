@@ -19,7 +19,7 @@ export function accountPassword(password:unknown){
   return password;
 }
 
-function accountEmail(value:unknown){
+export function accountEmail(value:unknown){
   const email=typeof value==='string'?value.trim():'';
   if(email.length>254||!/^[^\s@]+@[^\s@]+$/.test(email))throw new HttpError(400,'Enter an email address.');
   return email;

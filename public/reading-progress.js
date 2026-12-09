@@ -2,6 +2,21 @@ import {el,link} from './ui.js';
 export function displayLevel(level){
   return level>0 && level<0.01?'<0.01':String(Math.floor(level*100+1e-10)/100);
 }
+export function projectionBar(current,projected){
+  const start=Math.min(Math.floor(Math.min(current,projected)),5);
+  const end=Math.max(start+1,Math.ceil(Math.max(current,projected)));
+  const percent=value=>value/(end-start)*100+'%';
+  const track=el('div',null,'hsk-progress-track');
+  track.style.setProperty('--progress',percent(Math.min(current,projected)-start));
+  const change=el('span',null,'hsk-projection');
+  change.style.width=percent(Math.abs(projected-current));
+  if(projected<current)change.classList.add('hsk-loss');
+  track.append(change);
+  const scale=el('div',null,'import-estimate-scale');
+  scale.append(el('span','HSK '+start),el('span','HSK '+end));
+  scale.setAttribute('aria-hidden','true');
+  return [track,scale];
+}
 export function readingProgress(level,projected,state={},{linkToProgression=false}={}){
   const shown=linkToProgression && state.milestone?state.milestone:level;
   const start=Math.min(Math.floor(shown),state.milestone?state.milestone-1:5);

@@ -1,0 +1,27 @@
+.knowledge-transfer { display:grid; gap:1rem }
+.knowledge-actions { display:flex; align-items:center; gap:.75rem }
+.knowledge-actions .button { font:600 1rem/1.3 var(--sans); text-decoration:none }
+.knowledge-transfer fieldset { display:grid; gap:.5rem; min-width:0 }
+.knowledge-transfer details { overflow:auto }
+.knowledge-transfer summary { cursor:pointer }
+.knowledge-transfer table { width:100%; border-collapse:collapse; margin:.6rem 0 }
+.knowledge-transfer :is(th,td) { text-align:start; padding:.35rem; border-bottom:1px solid var(--line) }
+.knowledge-transfer > section:empty { display:none }
+.import-estimate { width:min(100%,26rem); padding:.3rem 0 }
+.import-estimate-caption,.import-estimate-scale { display:flex; align-items:baseline; justify-content:space-between; gap:.3rem 1rem; flex-wrap:wrap }
+.import-estimate-caption strong { font:600 1.15rem var(--serif) }
+.import-estimate-caption span { color:var(--positive-ink,var(--ink)); font-size:.9rem }
+.import-estimate .hsk-progress-track { margin:.45rem 0 .15rem }
+.import-estimate-scale,.import-estimate p,.import-review small { color:var(--muted); font-size:.8rem }
+.import-counts { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .5rem; font-size:.95rem }
+.import-counts strong { color:var(--red); font:600 2.45rem/1 var(--serif); font-variant-numeric:lining-nums tabular-nums }
+.import-count { display:inline-flex; align-items:center; gap:.45rem; margin-inline-end:.4rem }
+.import-unchanged { border-inline-start:1px solid var(--muted); margin-inline-start:.35rem; padding-inline-start:.85rem }
+.import-review small { display:inline-block; margin-inline-start:.45rem; font-family:var(--sans) }
+.import-review :is(th,td) { padding:.23rem .35rem; vertical-align:baseline }
+.import-review .import-character { font-size:1.2rem }
+.import-review-actions { flex-wrap:wrap }
+.import-review table { font-size:.9rem }
+.import-word-list { list-style:none; padding:0; margin:.4rem 0 }
+.import-word-list li { padding:.35rem 0; border-bottom:1px solid var(--line) }
+.import-word-list small { display:block; margin-inline-start:0 }

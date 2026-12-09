@@ -30,12 +30,15 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
     ALTER TABLE accounts DROP COLUMN email, ALTER COLUMN password_hash SET NOT NULL;
     ALTER TABLE reader_preferences DROP COLUMN appearance, DROP COLUMN placement, DROP COLUMN placement_milestone;
     ALTER TABLE story_art DROP COLUMN dark_image, DROP COLUMN dark_job, DROP COLUMN dark_error, DROP COLUMN light_job;
-    ALTER TABLE story_completions DROP COLUMN quiz_result;
+    ALTER TABLE story_completions DROP COLUMN quiz_result, DROP COLUMN current_reading CASCADE, DROP COLUMN reset_at;
+    ALTER TABLE chapter_completions DROP COLUMN current_reading CASCADE;
+    ALTER TABLE word_actions DROP COLUMN current_reading;
     DROP TRIGGER chapter_progress_changed ON chapter_completions;
     DROP TRIGGER answer_recorded ON quiz_attempts;
     DROP TRIGGER answer_removed ON quiz_attempts;
     CREATE TRIGGER opened_changed AFTER INSERT OR DELETE ON opened_stories FOR EACH ROW EXECUTE FUNCTION learner_fit_changed();
     CREATE TRIGGER position_created AFTER INSERT OR DELETE ON positions FOR EACH ROW EXECUTE FUNCTION learner_fit_changed();
+    ALTER TABLE reading_strength DROP COLUMN estimated;
     DELETE FROM dudian_schema_versions WHERE version>=10;
     CREATE TABLE password_setup(conflict integer)`);
   const sessions=()=>pool.query('SELECT token_hash,expires_at FROM sessions ORDER BY token_hash').then(r=>r.rows);
@@ -54,8 +57,24 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   assert.deepEqual((await pool.query('SELECT DISTINCT appearance FROM reader_preferences')).rows,[{appearance:'light'}]);
   const legacy=await post('/api/login',{username:'Alice',password:'example-password'});
   assert.equal(legacy.status,200);
-  await pool.query('INSERT INTO dudian_schema_versions VALUES(26)');
-  await assert.rejects(initializeDatabase(pool),/26 exceeds supported version 25/);
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(28)');
+  await assert.rejects(initializeDatabase(pool),/28 exceeds supported version 27/);
+});
+
+test('the backend limits a client before account, page and admin checks',async t=>{
+  const pool=await testPool();
+  const backend=await createBackend(pool);
+  t.after(()=>backend.close());
+  for(let n=0;n<1200;n++){
+    assert.equal((await backend.inject('/unknown')).statusCode,404);
+  }
+  for(const path of ['/api/account','/login','/internal/admin/account']){
+    const denied=await backend.inject(path);
+    assert.equal(denied.statusCode,429);
+    assert.ok(Number(denied.headers['retry-after'])>0);
+  }
+  const other=await backend.inject({url:'/api/account',headers:{'x-reader-client-ip':'192.0.2.2'}});
+  assert.equal(other.statusCode,401);
 });
 
 test('all signed-out operations have independent per-IP windows and logout clears an expired cookie',async t=>{

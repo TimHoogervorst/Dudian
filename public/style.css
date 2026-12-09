@@ -74,7 +74,15 @@
 [data-appearance=dark] .masthead{background:#301317}
 [data-appearance=dark] :is(.brand img,.login-logo,.beta-logo){content:url('/dudian-logo-dark.png')}
 [data-appearance=dark] .skip:focus{background:var(--surface)}
-.appearance-pref{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1.2rem}
+.settings-card .appearance-switch { display:flex; align-items:center; gap:.65rem; min-height:2.75rem; margin-bottom:1.2rem; padding:.25rem 0; border:0; background:transparent }
+.switch-track { display:flex; align-items:center; width:2.75rem; height:1.5rem; padding:2px; border:1px solid var(--muted); border-radius:2rem; background:var(--soft) }
+.switch-track::after { content:''; width:1.125rem; height:1.125rem; border-radius:50%; background:var(--ink) }
+.appearance-switch[aria-checked=true] .switch-track { background:var(--red); border-color:var(--red) }
+.appearance-switch[aria-checked=true] .switch-track::after { transform:translateX(1.25rem); background:var(--paper) }
+@media(prefers-reduced-motion:no-preference){
+  .switch-track::after { transition:transform .18s ease,background-color .18s ease }
+  .switch-track { transition:background-color .18s ease,border-color .18s ease }
+}
 body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 90% 0%,#f5e5cf66,transparent 45%),linear-gradient(105deg,#fffaf132,transparent),var(--paper)}
 a{color:var(--red);text-decoration:none}
 a:hover{text-decoration:underline;text-underline-offset:4px}
@@ -186,11 +194,35 @@ main:has(.reader-grid){padding-top:clamp(14px,1.4vw,22px)}
 @media(max-width:640px){.mast-inner{justify-content:space-between}}
 
 .page-settings { width:min(100%,64rem); margin:auto }
-.page-settings>h1 { margin:0 0 .6em }
 .settings-group { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2.4fr); gap:1rem 2rem; align-items:start; padding:1.5rem 0; border-top:1px solid var(--line) }
 .settings-group>h2 { margin:.45rem 0; font-size:clamp(1.35rem,2.1vw,1.8rem) }
-.settings-card { grid-column:2; padding:clamp(1rem,2.5vw,1.6rem); background:var(--surface,#fff9ef); border:1px solid var(--line); border-radius:.8rem; font:1rem/1.5 var(--sans); min-width:0; overflow-wrap:anywhere }
+.settings-card { grid-column:2; font:1rem/1.5 var(--sans); min-width:0; overflow-wrap:anywhere }
 .settings-card:empty { display:none }
+.account-settings { border-top:0 }
+.account-form,.account-fields,.account-fields label { display:grid; gap:.4rem }
+.account-fields { grid-template-columns:minmax(0,1fr); gap:1rem; max-width:27rem }
+.account-fields input { box-sizing:border-box; width:100%; min-width:0; padding:.6rem .8rem; border:1px solid var(--line); border-radius:.6rem; color:var(--ink); background:var(--surface,#fffbf2) }
+.account-actions { display:flex; flex-wrap:wrap; gap:.75rem; margin-top:.75rem }
+.account-actions button { display:inline-flex; align-items:center; gap:.65rem }
+.reset-settings { display:grid; gap:1rem }
+.reset-settings fieldset { margin:0; padding:0; border:0; min-width:0 }
+.reset-settings legend { padding:0; font-weight:600 }
+.reset-settings .account-actions { margin-top:.4rem }
+.reset-dialog { width:min(32rem,calc(100% - 1.5rem)); padding:1.35rem }
+.reset-dialog h2 { margin:0 1.8rem .75rem 0; font-size:clamp(1.25rem,4vw,1.55rem); line-height:1.2 }
+.reset-dialog .reset-close { position:absolute; top:.35rem; right:.35rem; width:2.75rem; height:2.75rem; padding:0; border:0; border-radius:50%; background:transparent; color:var(--muted); font:1.55rem/1 var(--sans) }
+.reset-dialog .reset-close:hover { background:var(--soft); color:var(--ink) }
+.reset-dialog .reset-estimate { width:100%; padding:0; margin-bottom:.85rem }
+.reset-dialog .reset-estimate p { font-size:1rem; color:var(--ink) }
+.reset-estimate strong { margin-inline-start:.25rem; white-space:nowrap; font-variant-numeric:tabular-nums }
+.reset-estimate .hsk-progress-track { height:.55rem }
+.hsk-progress-track .hsk-loss { background:repeating-linear-gradient(120deg,transparent 0 2px,var(--muted) 2px 4px) }
+@media(prefers-reduced-motion:no-preference){
+  .reset-dialog[open] .hsk-loss::after { content:''; display:block; height:100%; background:var(--red); transform-origin:left; animation:reset-decrease .8s ease-out both }
+  @keyframes reset-decrease { from { transform:scaleX(1) } to { transform:scaleX(0) } }
+}
+.reset-dialog p + p { margin-top:.6rem }
+.reset-dialog .account-actions { justify-content:center; margin-top:1rem }
 .page-settings .settings-card .story-settings { display:grid; gap:.85rem; max-width:none; margin:0; padding:0; background:none; border:0 }
 .settings-card h3 { margin:0; font-size:1.45rem; color:var(--ink) }
 .settings-card section,.settings-card form { display:grid; gap:.85rem }
@@ -201,6 +233,7 @@ main:has(.reader-grid){padding-top:clamp(14px,1.4vw,22px)}
 .page-settings .settings-card input[type=checkbox] { width:1.1rem; height:1.1rem; accent-color:var(--red); flex:none }
 .page-settings .settings-card label:has(input[type=checkbox]) { display:flex; align-items:center; justify-content:flex-start; gap:.65rem }
 .page-settings .settings-card input[type=password] { width:min(100%,16rem) }
+.page-settings .account-fields input[type=password] { width:100% }
 .settings-card .connect { text-decoration:underline; text-underline-offset:.2em }
 .page-settings .settings-card [hidden] { display:none !important }
 @media(max-width:720px){

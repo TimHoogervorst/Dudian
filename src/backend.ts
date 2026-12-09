@@ -2,6 +2,7 @@ import {recordVisit} from './visits.ts';
 import {serveGuest} from './guest.ts';
 import {submitFeedback,storyActivity} from './feedback.ts';
 import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
 import {reportFailure,startMonitoring} from './monitoring/node.ts';
 import { readerOrigin } from './reader-origin.ts';
 import { body } from './http-body.ts';
@@ -14,7 +15,7 @@ import { ReadingStore,HttpError } from './store.ts';
 import { database } from './postgres/database.ts';
 import {catalogReadiness} from './catalog-readiness.ts';
 import { LearnerDatabase } from './postgres/learner-database.ts';
-import { authenticate,sessionAccount,setupAccount,manageAccount } from './postgres/session.ts';
+import { authenticate,sessionAccount,setupAccount,manageAccount,updateAccount } from './postgres/session.ts';
 import type { Pool } from 'pg';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
@@ -38,6 +39,11 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
     if (typeof feature.default === 'function') features.push(feature.default);
   }
   const app=Fastify({exposeHeadRoutes:false});
+  await app.register(rateLimit,{
+    global:false,max:1200,timeWindow:60_000,
+    keyGenerator:request=>String(request.headers['x-reader-client-ip']??request.ip)
+  });
+  app.addHook('onRequest',app.rateLimit());
   // Feature handlers consume JSON and binary streams themselves.
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('*',(_request,stream,done)=>done(null,stream));
@@ -74,7 +80,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
     }
     let account;
     try{account=await sessionAccount(pool,req);}
-    catch(error){reportFailure(error,'session','reader',req.url);return reply.code(503).send({error:'Reader temporarily unavailable'});}
+    catch(error){reportFailure(error,'session','reader',req.url,req.headers['x-dudian-transfer']);return reply.code(503).send({error:'Reader temporarily unavailable'});}
     if(!account)return reply.code(401).send({error:'Sign in to open your reader.'});
     request.learnerId=account.id;
   });
@@ -120,6 +126,8 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
         const preferences=await db.prepare('SELECT avatar,appearance FROM reader_preferences WHERE id=1').get();
         return json(200,{username:account.username,avatar:preferences?.avatar??'baobao',appearance:preferences?.appearance??'dark'});
       }
+      if(operation==='GET /api/account')return json(200,(await pool.query('SELECT username,email FROM accounts WHERE id=$1',[request.learnerId])).rows[0]);
+      if(operation==='POST /api/account')return json(200,await updateAccount(pool,req,request.learnerId!,await body(req)));
       if (path==='/api/reader-count' && req.method==='GET') {
         const result = await pool.query('SELECT count(*) AS total FROM accounts');
         return json(200,{count:Number(result.rows[0].total)});
@@ -161,7 +169,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
       return json(404,{error:'Unknown endpoint.'});
     } catch (e) {
       if(((e as HttpError)?.status??500)>=500)
-        reportFailure(e,'request',req.url?.startsWith('/internal/admin/')?'admin':'reader',req.url);
+        reportFailure(e,'request',req.url?.startsWith('/internal/admin/')?'admin':'reader',req.url,req.headers['x-dudian-transfer']);
       if (res.headersSent) { console.error('Reader request:',(e as Error).message); return; }
       const error = e as Error & { status?:number };
       if (!error.status) console.error('Reader request:', error.message);

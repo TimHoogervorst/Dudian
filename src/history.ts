@@ -10,7 +10,7 @@ export async function openStory(store:ReadingStore,id:string,at=Date.now()) {
 }
 
 // Use exact-band shares, so HSK 1 vocabulary never contributes to a higher tag.
-function storyTags(counts:number[]){
+export function storyTags(counts:number[]){
   const total=counts.reduce((sum,count)=>sum+count,0);
   return counts.flatMap((count,index)=>count>0 && count*10>=total?[index+1]:[]);
 }
@@ -32,7 +32,7 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
     UNION ALL SELECT story_id,at FROM word_actions UNION ALL SELECT story_id,"end" FROM reading_intervals
     UNION ALL SELECT story_id,at FROM chapter_completions
   ) SELECT story_id FROM activity JOIN stories ON stories.id=story_id
-    WHERE NOT EXISTS (SELECT FROM story_completions c WHERE c.story_id=activity.story_id)
+    WHERE NOT EXISTS (SELECT FROM story_completions c WHERE c.story_id=activity.story_id AND c.current_reading)
     AND story_id IN (SELECT story_id FROM started)
     AND coalesce((content->>'storyLevel')::numeric,0)<$1
     ORDER BY at DESC,story_id LIMIT 1`).get(band===6?7:band);
@@ -46,7 +46,7 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
     FROM stories s
     LEFT JOIN story_levels l ON l.id=s.id
     LEFT JOIN positions p ON p.story_id=s.id
-    LEFT JOIN story_completions c ON c.story_id=s.id
+    LEFT JOIN story_completions c ON c.story_id=s.id AND c.current_reading
     LEFT JOIN story_art a ON a.id=s.id
     ${home?'WHERE s.id=ANY($1::text[])':''}
   `).all(...(home?[[...picks,...(recent?[recent.story_id]:[])]]:[]));

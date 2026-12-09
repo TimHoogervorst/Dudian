@@ -2,7 +2,7 @@ import type { LearnerDatabase } from './postgres/learner-database.ts';
 import type { Story,ChapterQuestion } from './store.ts';
 import { entryKind } from './catalog.ts';
 import { perfectScore,displayedQuestionWords } from './encounters.ts';
-import { adjustStrength,encounterPoints,strengthFor,type Evidence } from './strength.ts';
+import { adjustStrength,encounterPoints,scoreEncounter,strengthFor,type Evidence } from './strength.ts';
 import { storyDifficulty } from './story-difficulty.ts';
 
 export function focusItems(story:Story){
@@ -43,6 +43,7 @@ export async function recordStoryPoints(db:LearnerDatabase,id:string,chapter:num
 }
 
 export async function recordAnswer(db:LearnerDatabase,story:Story,chapter:number,index:number,correct:boolean,english:boolean,now:number){
+  const rereading=await db.prepare('SELECT 1 FROM story_completions WHERE story_id=$1 AND NOT current_reading').get(story.id);
   const questions=story.chapters[chapter].questions!;
   const q=questions[index];
   const tier=storyFocus(story,chapter);
@@ -60,7 +61,8 @@ export async function recordAnswer(db:LearnerDatabase,story:Story,chapter:number
     const focus=tier(text);
     const gain=focus==='strong'?full:focus==='medium'?full/2:0.5;
     const delta=correct?(english || priorCorrect.has(text)?0:gain):focus==='soft'?0:-1;
-    await recordStoryPoints(db,story.id,chapter,text,delta,now,evidence);
+    if(rereading)await scoreEncounter(db,entryKind('word',text),text,delta,now,evidence);
+    else await recordStoryPoints(db,story.id,chapter,text,delta,now,evidence);
   }
 }
 

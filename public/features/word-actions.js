@@ -8,7 +8,6 @@ const actionId=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.to
 export function setup(ui) {
   ui.on('settings-reading',async ({root})=>{
     const {pinyin}=ui.guest?{pinyin:localStorage.getItem('dudian.guest.pinyin')==='true'}:await api('/api/reader-preferences');
-    const panel=el('section',null,'reader-pref');
     const label=el('label');
     const input=el('input');input.type='checkbox';input.checked=pinyin;
     input.onchange=async ()=>{
@@ -18,7 +17,7 @@ export function setup(ui) {
       catch(error){input.checked=!input.checked;ui.notice(error.message);}
       finally{input.disabled=false;}
     };
-    label.append(input,' Show pinyin above words');panel.append(el('h3','Reading'),label);root.append(panel);
+    label.append(input,' Show pinyin above words');root.append(label);
   });
   async function bindWords(context){
     const {story,position,article,aside,definition}=context;

@@ -148,6 +148,14 @@ Dudian’s recurring steamed-bun protagonist, recognizable by a cream-colored pl
 **Reading strength**  
 An estimate of how reliably the learner recognizes and understands an item while reading.
 
+**Progress reset**
+
+A learner’s choice to start again at a selected HSK level or across all levels. In Reset progress, Library returns finished and in-progress stories to unread, Dictionary returns characters and words to Unseen, and Both applies the two resets together.
+
+**Character knowledge export**
+
+A learner’s snapshot of the characters for which they have a reading strength, including characters assessed through placement. Each character carries its exact score, Library status, and available curriculum level information.
+
 **Background vocabulary**  
 Words available to build a story around its learning goals. The learner starts with the HSK 1 word pool available for this purpose.
 
@@ -221,6 +229,18 @@ A Library practice exercise in which the learner pairs Chinese entries with thei
 **Reading placement**
 
 A new learner's assessment that uses catalog chapters to estimate a starting level for reading in Dudian.
+
+**Imported reading strength**
+
+A learner’s direct reading score for a character or word, converted from an export to Dudian’s reading-strength scale. A word’s score applies to the whole word.
+
+**Unscored imported word**
+
+A word explicitly present in an export without usable reading strength. It receives no estimate from that import.
+
+**Estimated word strength**
+
+A reading score Dudian proposes for a word missing from an import, using the learner’s directly supported HSK level and character knowledge.
 
 **Recommended starting level**
 

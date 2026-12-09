@@ -5,10 +5,16 @@ import {stat} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {browserMonitoringScript,reportFailure,startMonitoring} from './monitoring/node.ts';
+import {transferRequest} from './monitoring/transfer.ts';
 import {readReleaseHistory} from './release-history.ts';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const assets=resolve(root,'public');
+const ankiAssets=new Map([
+  ['/anki/dom.js','linkedom/worker.js'],
+  ['/anki/zip.js','fflate/umd/index.js'], ['/anki/zstd.js','fzstd/umd/index.js'],
+  ['/anki/sql.js','@sqlite.org/sqlite-wasm/dist/index.mjs'], ['/anki/sqlite3.wasm','@sqlite.org/sqlite-wasm/dist/sqlite3.wasm']
+]);
 const mime:Record<string,string>={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'};
 const protectedPages=new Set(['/','/index.html','/login','/login.html']);
 export function createWeb(upstream:string){
@@ -42,6 +48,13 @@ export function createWeb(upstream:string){
         res.writeHead(404);res.end();return;
       }
       const asset=async(waiting=false)=>{
+        const dependency=ankiAssets.get(path);
+        if(dependency){
+          res.setHeader('Content-Type',path.endsWith('.wasm')?'application/wasm':'text/javascript');
+          if(req.method==='HEAD')res.end();
+          else createReadStream(resolve(root,'node_modules',dependency)).on('error',()=>res.destroy()).pipe(res);
+          return;
+        }
         const artwork=path==='/art/tea-shop.png'?'Street Talk reading week dashboard-2.png':path==='/art/dudian-logo.png'?'dudian-logo.png':null;
         const page=waiting?'/catalog-setup.html':path==='/'?'/index.html':path==='/login'?'/login.html':path==='/setup'?'/setup.html':path;
         const file=artwork?resolve(root,'docs',artwork):resolve(assets,'.'+page);
@@ -65,6 +78,8 @@ export function createWeb(upstream:string){
       for(const name of ['content-type','content-length','cookie','origin','accept','user-agent']){
         const value=req.headers[name];if(typeof value==='string')headers[name]=value;
       }
+      const transfer=transferRequest(path,req.headers['x-dudian-transfer']);
+      if(transfer)headers['x-dudian-transfer']=JSON.stringify(transfer);
       const proxy=forward(backend,{method:req.method,path:url.pathname+url.search,headers},up=>{
         if(protectedPages.has(path)&&up.headers['x-catalog-setup']==='required'){
           up.resume();res.setHeader('Cache-Control','no-store');void asset(true).catch(unavailable);return;
@@ -77,7 +92,7 @@ export function createWeb(upstream:string){
       });
       if(protectedPages.has(path))proxy.setTimeout(10000,()=>proxy.destroy(new Error('Session check timed out')));
       proxy.on('error',error=>{
-        if(!res.destroyed)reportFailure(error,'proxy','reader',req.url);
+        if(!res.destroyed)reportFailure(error,'proxy','reader',req.url,req.headers['x-dudian-transfer']);
         unavailable();
       });
       res.on('close',()=>{if(!res.writableEnded)proxy.destroy();});

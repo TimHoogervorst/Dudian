@@ -1,4 +1,4 @@
-GRANT SELECT,INSERT,UPDATE(password_hash) ON accounts TO dudian_reader;
+GRANT SELECT,INSERT,UPDATE(username,email,password_hash) ON accounts TO dudian_reader;
 GRANT SELECT,INSERT,DELETE ON sessions TO dudian_reader;
 GRANT SELECT,INSERT,UPDATE,DELETE ON password_setup TO dudian_reader;
 GRANT SELECT,UPDATE(enabled) ON reader_registration TO dudian_reader;

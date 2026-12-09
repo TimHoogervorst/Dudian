@@ -47,7 +47,7 @@ export function compareFit(a:Ranked,b:Ranked){
 
 // Both Home's ranking and its status labels use recorded progress for this learner.
 export const startedStoryIds=`SELECT story_id FROM quiz_attempts WHERE choice IS NOT NULL
-  UNION SELECT story_id FROM chapter_completions`;
+  UNION SELECT story_id FROM chapter_completions WHERE current_reading`;
 
 const shortlists=new WeakMap<LearnerDatabase,{key:string,step:number,ids:string[]}>();
 export const homeShelfSize=8;
@@ -63,7 +63,7 @@ export async function homePicks(db:LearnerDatabase){
       s.id IN (${startedStoryIds}) AS started
       FROM stories s
       WHERE (content->>'storyLevel')::numeric BETWEEN $1 AND $2 AND focus_characters && $3::text[]
-      AND NOT EXISTS (SELECT FROM story_completions WHERE story_id=s.id)`).all(min/10,max/10,characters);
+      AND NOT EXISTS (SELECT FROM story_completions WHERE story_id=s.id AND current_reading)`).all(min/10,max/10,characters);
     return rows.map(row=>({id:String(row.id),started:Boolean(row.started),fit:storyFit(profile,row.level,row.focus_characters)}));
   }
   const ceiling=bandAt(profile.step)===6?60:bandAt(profile.step)*10-1;
@@ -80,7 +80,7 @@ export async function homePicks(db:LearnerDatabase){
     // reader still needs a first story even when no focus character needs review.
     const first=await db.prepare(`SELECT s.id FROM stories s
       WHERE EXISTS (SELECT FROM reader_preferences WHERE placement->>'phase'='done' AND placement ? 'revision')
-      AND NOT EXISTS (SELECT FROM opened_stories) AND NOT EXISTS (SELECT FROM story_completions)
+      AND NOT EXISTS (SELECT FROM opened_stories) AND NOT EXISTS (SELECT FROM story_completions WHERE current_reading)
       AND (s.content->>'storyLevel')::numeric BETWEEN 0 AND $1
       ORDER BY abs((s.content->>'storyLevel')::numeric-$2),s.id LIMIT 1`).get(ceiling/10,profile.step/10);
     if(first)ids.push(first.id);

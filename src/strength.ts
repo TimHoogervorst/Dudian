@@ -11,7 +11,7 @@ function strengthStatements(db: LearnerDatabase) {
     log: db.prepare('INSERT INTO score_changes(kind,text,before_score,after_score,at,manual) VALUES($1,$2,$3,$4,$5,$6)'),
     read: db.prepare('SELECT score FROM reading_strength WHERE kind=$1 AND text=$2'),
     adjust: db.prepare(`INSERT INTO reading_strength(kind,text,score) VALUES($1,$2,least(${perfectScore},greatest(-6,$3::numeric)))
-      ON CONFLICT(account_id,kind,text) DO UPDATE SET score=least(${perfectScore},greatest(-6,round(reading_strength.score+$4,3)))
+      ON CONFLICT(account_id,kind,text) DO UPDATE SET estimated=false,score=least(${perfectScore},greatest(-6,round(reading_strength.score+$4,3)))
       RETURNING score`),
   };
   statements.set(db, prepared);
@@ -28,7 +28,8 @@ async function changeStrength(db:LearnerDatabase,kind:ItemKind,text:string,manua
   return await db.transaction(async () => {
     const before=(await strengthFor(db,kind,text)).score;
     const after=await write(before);
-    if((before??0)!==(after??0))await strengthStatements(db).log.run(kind,text,before??0,after??0,now,Number(manual));
+    if((before??0)!==(after??0) || (manual && kind==='word' && after===null))
+      await strengthStatements(db).log.run(kind,text,before??0,after??0,now,Number(manual));
 
     return strength(after);
   });
@@ -36,13 +37,16 @@ async function changeStrength(db:LearnerDatabase,kind:ItemKind,text:string,manua
 export async function setStrength(db:LearnerDatabase,kind:ItemKind,text:string,color:keyof typeof statusScores){
   kind=entryKind(kind,text);
   return await changeStrength(db,kind,text,true,Date.now(),async before=>{
-    if(strength(before).color===color)return before;
+    if(strength(before).color===color){
+      if(kind==='word')await confirmWordScore(db,text);
+      return before;
+    }
     const score=statusScores[color];
     if(score===null){
       await db.prepare('DELETE FROM reading_strength WHERE kind=$1 AND text=$2').run(kind,text);
       await db.prepare('DELETE FROM item_encounters WHERE text=$1').run(text);
     }
-    else await db.prepare('INSERT INTO reading_strength(kind,text,score) VALUES($1,$2,$3) ON CONFLICT(account_id,kind,text) DO UPDATE SET score=excluded.score').run(kind,text,score);
+    else await db.prepare('INSERT INTO reading_strength(kind,text,score) VALUES($1,$2,$3) ON CONFLICT(account_id,kind,text) DO UPDATE SET score=excluded.score,estimated=false').run(kind,text,score);
     if(score!==null)await seeItem(db,text,Date.now(),true,false);
     return score;
   });
@@ -57,8 +61,12 @@ export async function adjustStrength(db: LearnerDatabase, kind: ItemKind, text: 
 }
 
 export type Evidence='appearance'|'correct'|'incorrect'|'assisted';
+function confirmWordScore(db:LearnerDatabase,text:string){
+  return db.prepare("UPDATE reading_strength SET estimated=false WHERE kind='word' AND text=$1 AND estimated").run(text);
+}
 // Call inside the transaction recording the attempt so retries cannot settle it twice.
 export async function encounterPoints(db:LearnerDatabase,text:string,delta:number,now:number,evidence:Evidence){
+  if(evidence!=='appearance' && entryKind('word',text)==='word')await confirmWordScore(db,text);
   const {dueAt}=await encounterFor(db,text);
   const overdue=dueAt!==null && dueAt<=now;
   await seeItem(db,text,now,evidence==='correct'||evidence==='incorrect');

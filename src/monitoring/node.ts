@@ -1,6 +1,7 @@
 import {readFile,readdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dataCollection,diagnosticEvent,diagnosticRoute} from './privacy.ts';
+import {transferRequest} from './transfer.ts';
 
 type Service = 'reader'|'backend'|'admin';
 let sdk:typeof import('@sentry/node')|undefined;
@@ -37,8 +38,9 @@ export async function startMonitoring(service:Service, workflow='process') {
   } catch { console.warn('Error reporting could not be initialized.'); }
 }
 
-export function reportFailure(error:unknown, workflow:string, impact?:'reader'|'admin', url?:string) {
-  sdk?.captureException(error,{tags:{workflow,impact,route:diagnosticRoute(url)}});
+export function reportFailure(error:unknown, workflow:string, impact?:'reader'|'admin', url?:string,header?:unknown) {
+  const transfer=transferRequest(url,header);
+  sdk?.captureException(error,{tags:{...transfer,workflow:transfer?'knowledge_transfer':workflow,impact,route:diagnosticRoute(url)}});
 }
 
 let bundle:Promise<string>|undefined;
