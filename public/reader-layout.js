@@ -30,6 +30,23 @@ export function readerFrame(root,{title,back,dictionary,lookupHint='Select a wor
     const unit=baby?'Page':content.speakers?'Message':'Paragraph';
     if(baby)article.classList.add('baby-pages');
     formatParagraphs(article,content);
+    if(content.situation)center.append(el('p',content.situation,'scenario-situation'));
+    if(content.paper){
+      decoratePaper(article,content.paper,center);
+      const aids=el('details',null,'scenario-aids');
+      aids.append(el('summary',audio && translation?'Listen and translate':translation?'Translations':'Listen to the document'));
+      paragraphs.forEach((para,index)=>{
+        const row=el('div',null,'scenario-aid-row');
+        if(audio)addSpeaker(row,'Listen to line '+(index+1),[{text:para.textContent}],signal);
+        if(translation)row.append(translation(index));
+        if(row.childElementCount){
+          row.prepend(el('span',String(index+1),'scenario-line-number'));
+          aids.append(row);
+        }
+      });
+      if(aids.childElementCount>1)center.append(aids);
+      return {article,paragraphs,unit};
+    }
     paragraphs.forEach((para,index)=>{
       if(audio)addSpeaker(para,'Listen to '+unit.toLowerCase()+' '+(index+1),[{text:content.paragraphs[index].map(t=>t.text).join('')}],signal);
       if(translation)para.after(translation(index));
@@ -104,6 +121,33 @@ export function readingWord(word,pinyin,characterClasses,readingCharacters){
   return ruby;
 }
 
+function decoratePaper(article,paper,center){
+  const toolbar=el('div',null,'scenario-toolbar');
+  const toggle=el('button','Clean view');
+  toggle.type='button';
+  toggle.setAttribute('aria-pressed','false');
+  toolbar.append(toggle);
+  article.classList.add('scenario-paper');
+  article.classList.toggle('handwritten',Boolean(paper.font));
+  article.dataset.layout=paper.layout??(paper.font?'note':'notice');
+  if(article.dataset.layout==='notice' && !paper.font){
+    const mount=el('div',null,'mounted-notice');
+    mount.append(article);
+    center.append(mount);
+  }else{
+    center.append(article);
+  }
+  center.append(toolbar);
+  article.dataset.mark=paper.mark;
+  if(paper.font)article.style.setProperty('--document-font',JSON.stringify(paper.font));
+  for(const [key,value] of Object.entries({x:paper.x+'%',y:paper.y+'%',size:paper.scale+'%',angle:paper.rotation+'deg',opacity:paper.intensity/100})){
+    article.style.setProperty('--mark-'+key,String(value));
+  }
+  toggle.onclick=()=>{
+    toggle.setAttribute('aria-pressed',String(article.classList.toggle('clean-paper')));
+  };
+}
+
 function formatParagraphs(article,chapter){
   if(chapter.speakers)article.classList.add('message-thread');
   let step=0;
@@ -116,8 +160,11 @@ function formatParagraphs(article,chapter){
     const role=chapter.sections?.[index];
     if(role){
       para.classList.add('document-'+role);
-      if(role==='step')para.prepend(el('small','Step '+(++step),'document-label'));
-      if(role==='ingredients'&&index===0)para.prepend(el('small','Ingredients','document-label'));
+      if(role==='step')para.dataset.step=String(++step);
+      if(role==='ingredients'){
+        const quantity=Array.from(para.children).find((word,i)=>i>0 && /^[一二两三四五六七八九十半\d]/u.test(word.textContent));
+        if(quantity)quantity.classList.add('ingredient-quantity');
+      }
     }
   });
 }

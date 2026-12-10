@@ -28,6 +28,24 @@ Use the reader’s logo, masthead, icons, typography, and paper-and-red color pa
 
 Use existing learner records to calculate aggregate insights. The user directory needs no duplicate learning profile. Label each metric with its population so an all-learner character average and a 30-day recommendation count can be interpreted together.
 
+## Story editor (agreed design, pending implementation)
+
+Open a catalog story in the Reader layout with editable Chinese text. Hide the dictionary and support native Chinese input and paste. Keep edits across Introduction, chapter, and Activity navigation. Cancel or leaving the story discards unsaved edits.
+
+Allow edits to the story title, teaser, chapter titles, Chinese text, and paragraph translations within the existing structure. Preserve Dialogue messages and Scenario documents as editing surfaces. The first version keeps the existing chapter, paragraph, and message order and membership.
+
+Highlight reported passages in yellow. Selecting a highlight opens its comment. Preserve the original quotation in Activity if an edit removes the selected occurrence. Resolving feedback is an explicit admin action.
+
+Place Activity after the last chapter in admin navigation. Show reading statistics, ratings, and all story feedback there. Link comments to their passage when it can still be located. Stage resolutions made in the editor until Save succeeds, including when a resolution is the only edit.
+
+Request changes for a selected sentence or passage using admin instructions or the reader’s feedback. Launch a generation job with the surrounding chapter and story constraints. Show its current step beside the passage and allow editing elsewhere. On completion, compare the proposal against the current wording. Accept adds the Chinese replacement and the affected paragraph translations to the draft. A job that finishes after the admin leaves cannot publish its proposal.
+
+Place the existing Regenerate artwork action on the Introduction. Show job progress beside the cover. The artwork job publishes the replacement light and dark pair when ready, independently of text edits.
+
+Save shows progress and publishes the edits together after validation. Refresh English for paragraphs whose Chinese changed after their last translation. Preserve an accepted translation or an English correction made after the last Chinese edit. Verify affected dictionary lookups and chapter focus evidence. Show failures at their location, keep the draft, and leave corrections to the admin. A focus-only edit can use existing eligible chapter-word evidence. For chapters with changed Chinese, show the questions and answers for the admin to keep or revise before publication.
+
+When an edit changes a sentence used in word practice, show the affected item with the revised sentence for the admin to keep or revise before publication.
+
 ## Story reading statistics (agreed design)
 
 For each story, report guest and signed-in activity separately. Count each signed-in learner once per milestone for that story. Count guest milestones as described in [ADR 0018](adr/0018-count-guest-story-milestones-by-ip.md).

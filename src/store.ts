@@ -4,6 +4,7 @@ import {assignStoryLevel,prepareCover,vocabularyCounts} from './catalog-metadata
 import type { Difficulty } from './story-plan.ts';
 import {bandAt,learnerStep} from './story-fit.ts';
 import {hskReadingProgress} from './strength.ts';
+import {prepareScenarioPaper,type ScenarioScene} from './scenarios.ts';
 
 export interface Token { text: string; pinyin?: string; meaning?: string; entry?: string; sense?: string | number; sentence?: number; generalMeaning?:boolean; personId?:string; cast?:'baobao'|'person' }
 export interface QuizText { zh:string; words?:string[]; en:string }
@@ -16,7 +17,8 @@ export interface ChapterQuestion {
 export interface PreviewItem {generalMeaning?:boolean;text:string;pinyin?:string;meaning?:string;example?:string}
 export interface Story {
   questionVersion?:string; reviewVersion?:string; reviewTeachingCharacters?:string[];
- storyLevel?:number; targetBand?:number; format?:import('./reading-types.ts').ReadingFormat; id: string; title: string; difficulty?:Difficulty; preview?:{wordReview?:PreviewItem[];characters:PreviewItem[];reviewCharacters?:string[]; words?:PreviewItem[];review:PreviewItem[];compound?:PreviewItem}; cover?:{reference?:boolean;teaser:string;prompt:string;tokens?:Token[]}; chapters: { focus?:string[]; speakers?:number[];names?:string[];sections?:string[]; title: string; paragraphs: Token[][]; translations?:(string|null)[]; questions?:ChapterQuestion[] }[] }
+ storyLevel?:number; targetBand?:number; format?:import('./reading-types.ts').ReadingFormat; id: string; title: string; difficulty?:Difficulty; preview?:{wordReview?:PreviewItem[];characters:PreviewItem[];reviewCharacters?:string[]; words?:PreviewItem[];review:PreviewItem[];compound?:PreviewItem}; cover?:{reference?:boolean;teaser:string;prompt:string;tokens?:Token[]}; scenarioOutline?:import('./scenarios.ts').ScenarioOutline;
+ chapters: { situation?:string; paper?:(import('./scenarios.ts').ScenarioPaper & {layout?:ScenarioScene['layout'];font?:string;writer:string;purpose:string}); focus?:string[]; speakers?:number[];names?:string[];sections?:string[]; title: string; paragraphs: Token[][]; translations?:(string|null)[]; questions?:ChapterQuestion[] }[] }
 export interface Position { chapter: number; paragraph: number }
 export class HttpError extends Error {
   status: number;
@@ -39,6 +41,7 @@ export class ReadingStore {
     const row = await this.db.prepare('SELECT content FROM stories WHERE id=$1').get(id);
     if (!row) throw new HttpError(404, 'Story not found.');
     const story:Story=JSON.parse(String(row.content));
+    prepareScenarioPaper(story);
     const band=bandAt(Math.round((story.storyLevel??0)*10));
     if(!this.db.catalogWriter && band>1 && band>bandAt(learnerStep(await hskReadingProgress(this.db))))
       throw new HttpError(403,'This story is locked at your current HSK level.');

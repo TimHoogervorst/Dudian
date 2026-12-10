@@ -2,6 +2,7 @@ import {untranslated} from '../paragraph-translation.ts';
 import {focusBudget} from '../story-difficulty.ts';
 import {storyLevels,sublevels} from '../story-levels.ts';
 import type { Pool,PoolClient } from 'pg';
+import {scenarioSubjects} from '../scenarios.ts';
 import {storySubjects} from '../practice-subjects.ts';
 import {catalogBackground} from './jobs.ts';
 import { transaction } from '../postgres/database.ts';
@@ -120,7 +121,7 @@ export async function insights(pool:Pool,now=Date.now()){
     }
     for(const group of [all,active])if(group.count)group.progress/=group.count;
     const focusBudgets=Object.fromEntries(difficulties.map(d=>[d,Array.from({length:6},(_,i)=>focusBudget(d,i+1))]));
-    return {all,active,stories,storyLevels:storyLevels.map(profile=>({...profile,examples:focusExamples(profile.level)})),focusBudgets,subjects:storySubjects,background:catalogBackground,characters:dictionary.map(item=>{
+    return {all,active,stories,storyLevels:storyLevels.map(profile=>({...profile,examples:focusExamples(profile.level)})),focusBudgets,subjects:storySubjects,scenarioSubjects,background:catalogBackground,characters:dictionary.map(item=>{
       const avg=averages.get(item.text);
       return {...item,average:avg?avg.sum/avg.count:null,scored:avg?.count??0,stories:storyIndex.get(item.text)?.length??0};
     }),suggestions:[...suggestions.values()].sort((a,b)=>b.total-a.total||b.review-a.review||a.band-b.band||a.character.localeCompare(b.character)||a.difficulty.localeCompare(b.difficulty))};

@@ -24,7 +24,8 @@ function plainPinyin(text){
     .replace(/[\u0300\u0301\u0304\u030c]/g,'').replace(/[1-5\s'’\-]/g,'').normalize('NFC');
 }
 
-export function matchesStory(story,{q,status,level,difficulty}){
+export function matchesStory(story,{q,status,level,difficulty,type}){
+  if(type && (story.readingType??'book')!==type)return false;
   if(status && storyStatus(story)!==status)return false;
   if(level && String(story.hskLevel)!==level)return false;
   if(difficulty && story.difficulty!==difficulty)return false;
@@ -56,6 +57,7 @@ export function storySearch(root,parts,onChange,showStatus=true){
     return input;
   }
   const level=select('level','HSK levels',Array.from({length:6},(_,i)=>[String(i+1),'HSK '+(i+1)]));
+  const type=select('type','reading types',[['book','Books'],['scenario','Scenarios'],['dialogue','Dialogues']]);
   const difficulty=select('difficulty','difficulties',[['easy','Easy'],['medium','Medium'],['hard','Hard']]);
   const summary=el('div',null,'lib-summary');
   const count=el('p');
@@ -74,7 +76,7 @@ export function storySearch(root,parts,onChange,showStatus=true){
     };
     chips.append(chip);
   }
-  const filters=()=>({q:search.value,status,level:level.value,difficulty:difficulty.value});
+  const filters=()=>({q:search.value,status,type:type.value,level:level.value,difficulty:difficulty.value});
   function change(){
     onChange();
   }

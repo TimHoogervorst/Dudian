@@ -9,19 +9,22 @@ import { dictionaryTokens } from './cover-text.ts';
 import type { QuizText,Token,Story } from './store.ts';
 
 import {questionLanguages} from './question-language.ts';
+import {prepareScenarioPaper} from './scenarios.ts';
 
 type Word=Pick<Token,'text'|'pinyin'>;
 type Line=Word & {tokens?:Word[];lang?:'en-US'};
 type Question={prompt:Line;choices:Line[];correct:number};
 type Section={title:string;kind:string;lines:Line[];questions:Question[];exercises:Exercise[];
-  names?:string[];speakers?:number[];sections?:string[]};
+  situation?:string;paper?:Story['chapters'][number]['paper'];names?:string[];speakers?:number[];sections?:string[]};
 type Submitted={section:number;task:number;answers:number[]};
 
 function readingLine(tokens:Word[]):Line{
   return {text:tokens.map(t=>t.text).join(''),tokens:tokens.map(({text,pinyin})=>({text,pinyin}))};
 }
 
-const passageKinds=['book','dialogue','article','book','dialogue'] as const;
+function passageKinds(level:number){
+  return ['book','dialogue',level===1?'book':level===2?'dialogue':'scenario','book','dialogue'];
+}
 
 type Candidate={kind:string;chapter:number;content?:string};
 
@@ -34,17 +37,17 @@ async function eligibleChapters(db:LearnerDatabase,level:number,selectPassages=f
       row_number() OVER (PARTITION BY s.content#>>'{format,type}' ORDER BY ${order}) AS rank
     FROM stories s CROSS JOIN LATERAL jsonb_array_elements(content->'chapters') WITH ORDINALITY c(value,n)
     WHERE content->'storyLevel' IN (to_jsonb($1::numeric),to_jsonb($2::numeric))
-      AND content#>>'{format,type}' IN ('book','article','dialogue')
+      AND content#>>'{format,type}' IN ('book','scenario','dialogue')
       AND jsonb_array_length(c.value->'paragraphs')>0
       AND (SELECT count(*) FROM jsonb_array_elements(c.value->'questions') q
            WHERE q->>'reviewRound' IS NULL)>=2)
     SELECT kind,chapter${selectPassages?',s.content':''} FROM candidates
     ${selectPassages?'JOIN stories s USING(id)':''}
-    WHERE rank<=CASE WHEN kind='article' THEN 1 ELSE 2 END ORDER BY kind,rank`).all((level*10-2)/10,(level*10-1)/10) as Promise<Candidate[]>;
+    WHERE rank<=CASE kind WHEN 'book' THEN $3::int WHEN 'dialogue' THEN $4::int ELSE $5::int END ORDER BY kind,rank`).all((level*10-2)/10,(level*10-1)/10,...['book','dialogue','scenario'].map(kind=>passageKinds(level).filter(k=>k===kind).length)) as Promise<Candidate[]>;
 }
 
-function covered(chapters:Candidate[]){
-  return chapters.length===passageKinds.length;
+function covered(chapters:Candidate[],level:number){
+  return chapters.length===passageKinds(level).length;
 }
 
 function draw<T>(items:T[]):T{
@@ -82,17 +85,18 @@ export function generateTest(db:LearnerDatabase,level:number){
     const current=await active(db,level);
     if(current)return String(current.id);
     const candidates=await eligibleChapters(db,level,true);
-    if(!covered(candidates))throw new HttpError(409,'Waiting for more milestone reading material.');
+    if(!covered(candidates,level))throw new HttpError(409,'Waiting for more milestone reading material.');
     const sections:Section[]=[];
     const practice=planMilestoneWordPractice(level);
-    for(const kind of passageKinds){
+    for(const kind of passageKinds(level)){
       const [selected]=candidates.splice(candidates.findIndex(c=>c.kind===kind),1);
       const story:Story=JSON.parse(selected.content!);
+      prepareScenarioPaper(story);
       const chapter=story.chapters[selected.chapter];
       const questions=chapter.questions!.filter(q=>!q.reviewRound);
       const display=(part:QuizText,lang:'zh'|'en'):Line=>lang==='en'?{text:part.en,lang:'en-US'}:readingLine(dictionaryTokens(story,part.zh,part.words));
       sections.push({title:chapter.title,kind:kind[0].toUpperCase()+kind.slice(1),lines:chapter.paragraphs.map(readingLine),
-        names:chapter.names,speakers:chapter.speakers,sections:chapter.sections,
+        situation:chapter.situation,paper:chapter.paper,names:chapter.names,speakers:chapter.speakers,sections:chapter.sections,
         questions:[draw(questions),draw(questions)].map(q=>{
           const languages=questionLanguages(story.storyLevel,q);
           return {prompt:display(q.prompt,languages.prompt),choices:q.choices.map(c=>display(c,languages.choices)),correct:q.correct};
@@ -106,7 +110,7 @@ export function generateTest(db:LearnerDatabase,level:number){
 }
 export async function preparation(db:LearnerDatabase,level:number){
   const attempt=await active(db,level);
-  return {attempt,available:!!attempt||covered(await eligibleChapters(db,level))};
+  return {attempt,available:!!attempt||covered(await eligibleChapters(db,level),level)};
 }
 async function load(db:LearnerDatabase,id:string){
   const row=await db.prepare('SELECT * FROM milestone_tests WHERE id=$1').get(id);
@@ -140,7 +144,7 @@ export async function testView(db:LearnerDatabase,id:string){
   const a=await load(db,id);
   const view={id,level:a.level,status:a.status,position:a.position,answers:a.answers,
     practiceRetake:a.status==='active'&&!!await db.prepare('SELECT 1 FROM milestone_passes WHERE level=$1').get(a.level),
-    sections:await Promise.all(a.sections.map(async s=>({kind:s.kind,title:s.title,lines:s.lines.map(displayLine),names:s.names,speakers:s.speakers,sections:s.sections,
+    sections:await Promise.all(a.sections.map(async s=>({kind:s.kind,title:s.title,lines:s.lines.map(displayLine),situation:s.situation,paper:s.paper,names:s.names,speakers:s.speakers,sections:s.sections,
       tasks:[...s.questions.map(q=>({prompt:displayLine(q.prompt),targets:[],options:q.choices.map(displayLine)})),
         ...await Promise.all(s.exercises.map(async e=>({prompt:null,...await exerciseView(db,e,a.level)})))]})))};
   if(a.status==='failed'||a.status==='passed')return {...view,...grade(a)};

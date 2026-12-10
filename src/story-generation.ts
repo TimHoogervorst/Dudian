@@ -1,7 +1,8 @@
 import { coverTemplate } from './cover-template.ts';
 import {assignStoryLevel} from './catalog-metadata.ts';
-import { articleSectionsValid,bookWithCast,formatRules } from './reading-format.ts';
+import { bookWithCast,formatRules } from './reading-format.ts';
 import { lengthBudget,storyDifficulty } from './story-difficulty.ts';
+import {planScenario,usesHandwriting,validDocumentSections} from './scenarios.ts';
 import { messages } from './reading-types.ts';
 import { catalogWordReviews,planWordReviews,wordReviewCards } from './word-review.ts';
 import { randomUUID } from 'node:crypto';
@@ -56,7 +57,7 @@ function promptFor(plan:StoryPlan,dictionary:Lexicon) {
   return [
     'Write simplified Mandarin for a learner. Titles are short and in English.',formatRules(plan),
     ...(plan.subject?['Selected subject: '+plan.subject.en+' ('+plan.subject.zh+'). Express it within the vocabulary budget; a beginner greeting may be just one sentence.']:[]),
-    ...(plan.hskLimit?['Use only Chinese characters through HSK '+plan.hskLimit+' everywhere, including speaker names. Choose names using characters in the approved glossary.']:[]),
+    ...(plan.hskLimit && plan.format?.type!=='scenario'?['Use only Chinese characters through HSK '+plan.hskLimit+' everywhere, including speaker names. Choose names using characters in the approved glossary.']:[]),
     plan.storyLevel===undefined?'This learner has strong reading knowledge of '+(plan.strongCharacters??0)+' distinct Chinese characters.':
       'Write a shared catalog story at level '+plan.storyLevel.toFixed(1)+'. Match sentence complexity and grammar to that level.',
     'Include a teaser property: one or two short spoiler-free Chinese sentences, encoded as a flat array using the same word and punctuation tokens as the chapter.',
@@ -75,7 +76,9 @@ function promptFor(plan:StoryPlan,dictionary:Lexicon) {
     ]:['Use only listed forms'+(bookWithCast(plan)?' and the cast name 包包:1':'')+'. Segment at natural word boundaries.']),
     ...(plan.chapterPlan?[
       'Chapter focus assignments in order: '+JSON.stringify(plan.chapterPlan.focus)+'. Each chapter must use every assigned character in chapter text. Only familiar, previously assigned or currently assigned characters are allowed. Compound examples: '+JSON.stringify(plan.chapterPlan.examples),
-      'Assigned ordinary names: '+JSON.stringify(plan.chapterPlan.names)+'. Encode personal names in chapter and teaser tokens as NAME@name. Dialogue names must match the assignments in order.'
+      plan.chapterPlan.names.length
+        ?'Use only these exact personal-name tokens in chapters and teaser: '+plan.chapterPlan.names.map(name=>name+'@name').join(', ')+'. Dialogue speaker names in order: '+JSON.stringify(plan.chapterPlan.names)+'.'
+        :'No personal names are assigned. Use an eligible role or relationship word, or omit the name, including in signatures and the teaser.'
     ]:[]),
     ...(plan.catalogTargets?.length===0?['Write a reinforcement story using familiar characters only.']:plan.catalogTargets?['Practice the selected characters in the chapter text: '+plan.catalogTargets.join('、')+'. Reuse them naturally where the reading length allows.']:[]),
     'Write exactly '+plan.chapterCount+' chapter(s).',
@@ -92,10 +95,14 @@ function title(value: unknown) {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= 180;
 }
 function tokenFor(raw:unknown,dictionary:Lexicon,sentence:number,chapter:number,plan:StoryPlan): Token {
-  if(plan.chapterPlan && typeof raw==='string' && raw.endsWith('@name')){
-    const text=raw.slice(0,-5);
+  if(plan.chapterPlan && typeof raw==='string' && (raw.endsWith('@name') || raw.startsWith('NAME@'))){
+    const text=raw.startsWith('NAME@')?raw.slice(5):raw.slice(0,-5);
     const person=roster.find(p=>p.text===text && plan.chapterPlan!.names.includes(text));
     if(person)return {text:person.text,pinyin:person.pinyin,personId:person.id,meaning:'Character in this story',cast:'person',sentence};
+    const names=plan.chapterPlan.names;
+    throw new CandidateError('Unassigned personal name '+text+'. '+(names.length
+      ?'Use one of these exact tokens: '+names.map(name=>name+'@name').join(', ')+'.'
+      :'Rewrite using an eligible role or relationship word, or omit the name.'),chapter);
   }
   if(plan.chapterPlan && raw && typeof raw==='object' && 'generalForm' in raw && typeof raw.generalForm==='string'){
     const text=raw.generalForm;
@@ -208,10 +215,15 @@ function validate(candidate:any, plan:StoryPlan, dictionary:Lexicon) {
       if(!plan.chapterPlan&&plan.hskLimit&&names.some((name:string)=>!catalog.usesCharactersThrough(name,plan.hskLimit!)))
         throw new CandidateError('Use speaker names made from characters in the approved glossary.',i);
       chapter.names=names;chapter.speakers=speakers;
-    }else if(format?.type==='article'){
-      if(!articleSectionsValid(format.documents[i],raw.sections,chapter.paragraphs.length,plan.difficulty))
-        throw new CandidateError('Use the required section roles for '+format.documents[i]+', one per paragraph in document order. For a letter match the planned section sequence exactly.',i);
+    }else if(format?.type==='scenario'){
+      const scene=plan.scenarioOutline!.scenes[i];
+      if(!validDocumentSections(scene.layout,raw.sections,chapter.paragraphs.length))
+        throw new CandidateError('Supply one role per paragraph in reading order for the planned '+scene.layout+'. Recipes need ingredients then steps; letters need greeting, body and signature.',i);
       chapter.sections=raw.sections;
+      chapter.situation=scene.situation;
+      const writers=[...new Set(plan.scenarioOutline!.scenes.filter(usesHandwriting).map(s=>s.writer))];
+      chapter.paper={...format.papers[i],layout:scene.layout,writer:scene.writer,purpose:scene.purpose,
+        ...(usesHandwriting(scene)?{font:format.fonts[writers.indexOf(scene.writer)%format.fonts.length]}:{})};
     }else if(format?.stage==='Baby book'){
       const minimum=plan.characters?.beginner?1:4;
       if(chapter.paragraphs.length<minimum||chapter.paragraphs.length>8||chapter.paragraphs.some(p=>p.some(t=>t.sentence!==0)||p.filter(t=>t.entry||t.cast).length>12))
@@ -246,7 +258,7 @@ function validate(candidate:any, plan:StoryPlan, dictionary:Lexicon) {
   for (const word of plan.reviewWords) {
     if ((sentencesByWord.get(word)?.size ?? 0)<2) throw new CandidateError('Use '+word+' in two separate sentences.',0);
   }
-  const backgroundCharacters = new Set(plan.characters?.available??plan.background.join(''));
+  const backgroundCharacters = new Set((plan.characters?.available??plan.background.join(''))+(plan.format?.type==='scenario'?plan.format.subject.characters:''));
   const novel = new Set((plan.catalogTargets?[]:plan.newCharacters).filter(c=>!plan.characters||!backgroundCharacters.has(c)));
   for(const [i,chapter] of chapters.entries())for(const [p,paragraph] of chapter.paragraphs.entries())for(const token of paragraph){
     if(!token.entry)continue;
@@ -361,6 +373,7 @@ export async function generateStory(store:ReadingStore,plan:StoryPlan,write:Cand
 // Exam readings use the same writer and validation without creating a Library story.
 export interface DraftCheckpoint {
   candidate?:any;
+  savePlan?:(plan:StoryPlan)=>Promise<void>;
   chapterQuestions?:(index:number,chapter:Chapter,generate:()=>Promise<NonNullable<Chapter['questions']>>)=>Promise<NonNullable<Chapter['questions']>>;
   save:(candidate:any,fallbacks:{form:string;location:string}[])=>Promise<void>;
 }
@@ -379,8 +392,15 @@ function fallbackLocations(candidate:any){
 }
 export async function generateReading(plan:StoryPlan,write:CandidateWriter,plannedRounds?:Awaited<ReturnType<typeof planWordReviews>>,
   report:(stage:GenerationStage,detail?:string)=>void=()=>{},examTargets?:string[],checkpoint?:DraftCheckpoint){
+  if(plan.format?.type==='scenario' && (plan.storyLevel===undefined || plan.storyLevel<Math.max(2.5,plan.format.subject.level)))
+    throw new CandidateError('This Scenario subject is unavailable at the requested story level.');
+  if(plan.format?.type==='scenario' && !plan.scenarioOutline){
+    report('planning','Planning the practical goal and documents');
+    plan={...plan,scenarioOutline:await planScenario(plan.format,write)};
+    if(checkpoint?.savePlan)await checkpoint.savePlan(plan);
+  }
   if(plan.characters){
-    const available=[...new Set(plan.characters.available+plan.reviewWords.join(''))].join('');
+    const available=[...new Set(plan.characters.available+plan.reviewWords.join('')+(plan.format?.type==='scenario'?plan.format.subject.characters:''))].join('');
     plan={...plan,characters:{...plan.characters,available}};
   }
   const dictionary = lexicon(plan);
@@ -438,7 +458,7 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
         return {text,pinyin,meaning};
       });
       const targetBand=plan.storyLevel===undefined?plan.hskLimit:storyLevels[plan.storyLevel*10].hskLabel;
-      const story={id:randomUUID(),...(plan.catalogTargets?{targetBand,storyLevel:plan.storyLevel}:{}),difficulty:plan.difficulty,format:plan.format,...accepted,
+      const story={id:randomUUID(),...(plan.catalogTargets || plan.format?.type==='scenario'?{targetBand,storyLevel:plan.storyLevel}:{}),difficulty:plan.difficulty,format:plan.format,...(plan.scenarioOutline?{scenarioOutline:plan.scenarioOutline}:{}),...accepted,
         preview:{...previewFor(finalPlan,accepted.chapters),wordReview}};
       assignStoryLevel(story);
       const questionPlan={...finalPlan,storyLevel:story.storyLevel};
@@ -449,6 +469,24 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
           ...section.paragraphs.flat().filter(t=>t.cast).map(t=>t.text),...section.names??[]]);
         const generate=()=>generateQuestions(section,questionPlan,[...allowedWords],write,examTargets);
         section.questions=checkpoint?.chapterQuestions?await checkpoint.chapterQuestions(index,section,generate):await generate();
+      }
+      if(plan.scenarioOutline){
+        const chapters=story.chapters.map(chapter=>({situation:chapter.situation,
+          document:chapter.paragraphs.map(tokens=>tokens.map(t=>t.text).join('')),
+          questions:chapter.questions!.map(q=>({question:q.prompt,answer:q.choices[q.correct],choices:q.choices,
+            citedSentence:chapter.paragraphs[q.paragraph].filter(t=>t.sentence===chapter.paragraphs[q.paragraph][q.token].sentence).map(t=>t.text).join('')}))}));
+        report('checking','Checking decisions and evidence across documents');
+        const result=await write('Verify this Scenario against its planned errand. Check cross-chapter times, quantities, names and locations, '+
+          'standalone answerability from each situation and its document, and that each question needs the Chinese text. '+
+          'Check the cited evidence and that exactly one answer is supported. Return JSON {"valid":true} or '+
+          '{"valid":false,"chapter":0,"problem":"specific fix for this chapter"}, with zero-based chapter. '+
+          JSON.stringify({plan:plan.scenarioOutline,chapters}));
+        let review;
+        try{review=JSON.parse(result);}catch{throw Error('Scenario verification returned invalid JSON.');}
+        if(review?.valid!==true){
+          if(!Number.isInteger(review?.chapter)||!chapters[review.chapter]||typeof review.problem!=='string')throw Error('Invalid Scenario verification result.');
+          throw new CandidateError(review.problem,review.chapter);
+        }
       }
       rounds.forEach(({chapter,words},i)=>{
         report('word practice','Chapter '+(chapter+1)+' of '+story.chapters.length);

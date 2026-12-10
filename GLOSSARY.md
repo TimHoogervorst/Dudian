@@ -38,7 +38,7 @@ An achievement that counts the distinct Dialogues a learner finishes.
 
 **Page Explorer**
 
-An achievement that counts the distinct Articles a learner finishes.
+An achievement that counts the distinct Scenarios a learner finishes.
 
 **Practice Makes Progress**
 
@@ -121,7 +121,11 @@ The highest story focus tier, covering the words and characters selected for del
 
 **Reading type**
 
-The form of reading the learner chooses for a practice session. Book uses narrative prose, Article presents material such as notices, letters, recipes, and reports, and Dialogue presents a conversation as messages.
+The form of reading the learner chooses for a practice session. Book uses narrative prose, Scenario presents everyday documents, and Dialogue presents a conversation as messages.
+
+**Scenario**
+
+A reading session in which the learner uses Chinese documents to decide what to do in an everyday situation. A recipe can send the learner shopping, where a gate notice changes their route.
 
 **Reading subtype**
 
@@ -203,6 +207,10 @@ The number of distinct guest IP addresses that reached a particular milestone in
 
 Reader feedback about a selected span of Chinese text in a story, from a single character to a longer passage. The selection identifies the occurrence the reader is commenting on.
 
+**Passage revision**
+
+A proposed replacement for a selected passage of Chinese story text, generated in response to an admin’s instructions or reader feedback. Accepting the revision adds it to the admin’s unsaved story edits.
+
 **Comprehension check**
 
 A short set of multiple-choice questions the learner answers at the end of a chapter. Each question tests vocabulary through the chapter’s events, messages, or information.
@@ -260,7 +268,7 @@ An assessment of a whole HSK level that combines chapters from the story catalog
 
 **Test section**
 
-One part of a milestone test. A reading section contains a Book passage, Article, or Dialogue with a comprehension check. A word-practice section contains vocabulary exercises.
+One part of a milestone test. A reading section contains a Book passage, Scenario, or Dialogue with a comprehension check. A word-practice section contains vocabulary exercises.
 
 **Practice retake**
 

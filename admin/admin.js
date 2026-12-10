@@ -266,7 +266,7 @@ async function storyList(version){
         }).catch(()=>{ /* Keep the book icon when artwork is unavailable. */ });
     }
     const details=el('div',undefined,'story-meta');
-    const format=s.format?.stage??(s.format?.type==='article'?[...new Set(s.format.documents)].join(', '):
+    const format=s.format?.stage??(s.format?.type==='scenario'?'Scenario · '+s.format.subject.en:
       s.format?.type==='dialogue'?'Dialogue':'Book');
     details.append(link(s.title,'story/'+id),el('small',[s.band&&s.band<=6?'HSK '+s.band:'Unclassified',
       s.storyLevel==null?'':'Level '+s.storyLevel.toFixed(1),format].filter(Boolean).join(' · ')));
@@ -352,8 +352,11 @@ async function generateStories(version){
   let desiredCount;
   const profile=()=>data.storyLevels[Math.round(Number(slider.value)*10)];
   const types=storyChoices('Reading type','type',[
-    ['book','Book','book'],['article','Article','newspaper'],['dialogue','Dialogue','conversation']
+    ['book','Book','book'],['scenario','Scenario','newspaper'],['dialogue','Dialogue','conversation']
   ],'book');
+  const scenarioOption=types.querySelector('[value="scenario"]');
+  const scenarioFloor=el('small','Available from story level 2.5','scenario-floor');
+  scenarioOption.parentElement.append(scenarioFloor);
   const difficultyGroup=storyChoices('Difficulty','difficulty',[
     ['easy','Easy','easy'],['medium','Medium','medium'],['hard','Hard','hard']
   ],top?.difficulty??'easy');
@@ -380,10 +383,14 @@ async function generateStories(version){
 
   function updateSubjects(){
     const band=profile().band;
-    if(previousBand===band)return;
-    previousBand=band;
+    scenarioOption.disabled=Number(slider.value)<2.5;
+    scenarioFloor.hidden=!scenarioOption.disabled;
+    if(scenarioOption.disabled && scenarioOption.checked)types.querySelector('[value="book"]').checked=true;
+    const key=scenarioOption.checked?'scenario/'+slider.value:'other/'+band;
+    if(previousBand===key)return;
+    previousBand=key;
     const previous=form.elements.namedItem('subject')?.value??'';
-    const available=data.subjects.filter(s=>s.level<=band).sort((a,b)=>b.level-a.level).slice(0,5);
+    const available=scenarioOption.checked?data.scenarioSubjects.filter(s=>s.level<=Number(slider.value)):data.subjects.filter(s=>s.level<=band).sort((a,b)=>b.level-a.level).slice(0,5);
     const options=[['','Any subject'],...available.map(s=>[s.zh,s.zh+' · '+s.en])];
     const group=storyChoices('Subject','subject',options,available.some(s=>s.zh===previous)?previous:'');
     group.lastChild.className='topic-options';
@@ -421,10 +428,13 @@ async function generateStories(version){
     }
     generate.textContent='Generate story';
     const examples=profile().examples;
+    const subject=form.elements.namedItem('subject').value;
+    const readingType=form.elements.namedItem('type').value;
+    const topicCharacters=readingType==='scenario'?data.scenarioSubjects.find(s=>s.zh===subject)?.characters:'';
     function plannedCharacters(selected){
       const planned=new Set(selected);
       for(const c of selected)for(const companion of examples[c]??''){
-        if(entryByText.get(companion)?.sublevel>level)planned.add(companion);
+        if(entryByText.get(companion)?.sublevel>level && !topicCharacters?.includes(companion))planned.add(companion);
       }
       return planned;
     }
@@ -450,8 +460,6 @@ async function generateStories(version){
     if(previousFocus)focusOptions.querySelector('[data-focus-control="'+previousFocus+'"]')?.focus({preventScroll:true});
     const selected=deck.selected(),planned=plannedCharacters(selected);
     generate.disabled=(!selected.length&&limit>0)||planned.size>limit||selected.some(c=>!examples[c]);
-    const subject=form.elements.namedItem('subject').value;
-    const readingType=form.elements.namedItem('type').value;
     plan.replaceChildren(el('h3','Story preview'),el('p',[readingType,difficulty(),levelValue.value,lengthValue.value,subject].filter(Boolean).join(' · '),'plan-format'));
     plan.append(el('h4','Requested focus · '+planned.size+' of '+limit));
     const targets=el('div',undefined,'background-cards');
@@ -466,6 +474,7 @@ async function generateStories(version){
     const glyphs=el('p',available.map(c=>c.text).join(' '));glyphs.lang='zh-Hans';
     background.append(el('summary',available.length+' familiar characters'),glyphs);
     plan.append(background);
+    if(topicCharacters)plan.append(el('p','Subject characters · '+topicCharacters));
   }
   function choose(s){
     const options=data.storyLevels.filter(p=>p.examples[s.character]);
@@ -588,7 +597,7 @@ async function showJobs(version,part){
     const details=disclosure(row.id,label,[badge(state,statusLabel)],step);
     details.append(el('small',new Date(row.created_at).toLocaleString()));
     if(!r.action){
-      details.append(el('p',[r.type,r.difficulty,r.chapterCount+' chapters',r.subject,r.startup?'Startup catalog':''].filter(Boolean).join(' · ')),
+      details.append(el('p',[r.type,r.difficulty,r.chapterCount+' chapters',r.subject??r.resolvedSubject,r.startup?'Startup catalog':''].filter(Boolean).join(' · ')),
         el('p',focus.length+(r.focusCount!=null?' of '+r.focusCount:'')+' focus characters'+(focus.length?' · '+focus.join(' '):'')));
     }
     if(row.focus && !r.action)details.append(el('p','Verified focus · '+(row.focus.map(c=>c.text).join(' ')||'Reinforcement only')));

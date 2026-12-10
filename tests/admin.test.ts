@@ -310,6 +310,20 @@ test('batch submissions keep exact level selections, share settings and deduplic
   assert.equal((await jobHistory(pool,1)).length,12);
 });
 
+test('a Scenario batch draws unused subjects eligible at each tenth and persists the draw',async()=>{
+  const {db:{pool}}=await testStore();
+  const request={id:randomUUID(),start:2.5,end:2.9,difficulty:'medium',type:'scenario',chapterCount:3,focusCount:0};
+  await assert.rejects(enqueueBatch(pool,{...request,start:2.4}),/2.5/);
+  const saved=async()=>(await pool.query('SELECT request,checkpoint FROM catalog_jobs WHERE batch_id=$1 ORDER BY request->>\'storyLevel\'',[request.id])).rows;
+  assert.equal((await saved()).length,0);
+  await enqueueBatch(pool,request);
+  const rows=await saved();
+  assert.deepEqual(rows.map(r=>r.checkpoint.plan.format.subject.level),[2.5,2.5,2.5,2.5,2.9]);
+  assert.equal(new Set(rows.map(r=>r.request.subject)).size,5);
+  await enqueueBatch(pool,request);
+  assert.deepEqual(await saved(),rows);
+});
+
 test('retrying failed artwork keeps the visible pair and reuses the saved light cover',async t=>{
   const store=await testStore(),pool=store.db.pool;
   const jpeg=(n:number)=>Buffer.from([255,216,255,n]);

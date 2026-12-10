@@ -39,7 +39,7 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
     ORDER BY at DESC,story_id LIMIT 1`).get(band===6?7:band);
 
   const rows=await store.db.prepare(`
-    SELECT s.id,s.title,s.created_at,l.counts,s.focus_characters,(s.content->>'storyLevel')::numeric AS level,s.content->>'targetBand' target_band,s.content->>'difficulty' difficulty,(s.content->'cover') IS NOT NULL AS has_cover,coalesce(p.chapter,0) chapter,coalesce(p.paragraph,0) paragraph,
+    SELECT s.id,s.title,s.created_at,l.counts,s.focus_characters,(s.content->>'storyLevel')::numeric AS level,s.content->>'targetBand' target_band,s.content#>>'{format,type}' reading_type,s.content->>'difficulty' difficulty,(s.content->'cover') IS NOT NULL AS has_cover,coalesce(p.chapter,0) chapter,coalesce(p.paragraph,0) paragraph,
       s.content->'chapters'->coalesce(p.chapter,0)->>'title' chapter_title,
       ${includeFocus?"s.content->'preview' preview,":''}
       jsonb_array_length(s.content->'chapters') chapter_count,
@@ -59,7 +59,7 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
       fit:locked?'Locked':fit?.label??(picks.includes(row.id)?'Recommended':undefined),
       ...(includeFocus?{focus:storyFocusEntries(row.preview?JSON.parse(row.preview):undefined)}:{}),
       id:String(row.id),createdAt:Number(row.created_at),title:String(row.title),hskTags,
-      hskLevel:hskTags.at(-1)??null,difficulty:row.difficulty,hasCover:Boolean(row.has_cover),
+      hskLevel:hskTags.at(-1)??null,readingType:row.reading_type??'book',difficulty:row.difficulty,hasCover:Boolean(row.has_cover),
       artStatus:row.art_status,drawingDark:row.drawing_dark,chapter:Number(row.chapter),chapterTitle:String(row.chapter_title),
       paragraph:Number(row.paragraph),chapterCount:Number(row.chapter_count),finished:Boolean(row.finished),started:Boolean(row.started)
     };

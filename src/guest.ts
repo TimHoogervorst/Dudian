@@ -9,6 +9,7 @@ import {dictionary} from './features/library.ts';
 import {imageType} from './cover-image.ts';
 import {catalogReadiness} from './catalog-readiness.ts';
 import {prepareCover} from './catalog-metadata.ts';
+import {prepareScenarioPaper} from './scenarios.ts';
 import {bandAt} from './story-fit.ts';
 
 export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'json'>){
@@ -26,7 +27,7 @@ export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'j
   }
   if(await dictionary(ctx))return;
   if(url.pathname==='/api/guest/catalog'){
-    const {rows}=await pool.query(`SELECT id,title,content->'preview' preview,content->>'difficulty' difficulty,
+    const {rows}=await pool.query(`SELECT id,title,coalesce(content#>>'{format,type}','book') AS "readingType",content->'preview' preview,content->>'difficulty' difficulty,
       content->>'targetBand' band,content->>'storyLevel' level,content->'cover' IS NOT NULL AS "hasCover"
       FROM stories ORDER BY id`);
     return json(200,{stories:rows.map(({preview,band,level,...item})=>({...item,
@@ -44,6 +45,7 @@ export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'j
   const story:Story=result.rows[0]?.content;
   if(!story)throw new HttpError(404,'Story not found.');
   prepareCover(story);
+  prepareScenarioPaper(story);
   const {title,chapters,format,cover}=story;
   return json(200,{story:{id,title,format,chapters:chapters.map(({questions,...chapter})=>({...chapter,
     questions:questions?.flatMap((q,index)=>{

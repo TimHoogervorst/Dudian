@@ -4,6 +4,7 @@ import {transaction} from '../postgres/database.ts';
 import {HttpError} from '../store.ts';
 import {focusExamples,planChapters} from '../catalog-chapters.ts';
 import {storyVocabulary} from '../story-levels.ts';
+import {scenarioSubjects} from '../scenarios.ts';
 import {insights} from './insights.ts';
 import {enqueue} from './jobs.ts';
 import {difficulties,validLength} from '../story-plan.ts';
@@ -14,9 +15,10 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export async function enqueueBatch(pool:Pool,input:any){
   const {id,start,end,focusCount,difficulty,chapterCount,type}=input??{};
   if(!uuid.test(id)||typeof start!=='number'||typeof end!=='number'||!storyVocabulary(start)||!storyVocabulary(end)||start>=end||
-    !difficulties.includes(difficulty)||!validLength(chapterCount)||!['book','dialogue','article'].includes(type)||
+    !difficulties.includes(difficulty)||!validLength(chapterCount)||!['book','dialogue','scenario'].includes(type)||
     !Number.isInteger(focusCount)||focusCount<0||focusCount>focusBudget(difficulty,chapterCount))
     throw new HttpError(400,'Choose a valid level range, reading type, length, difficulty and focus count.');
+  if(type==='scenario' && start<2.5)throw new HttpError(400,'Scenarios are available from story level 2.5.');
   const data=await insights(pool);
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[id]);
@@ -31,10 +33,11 @@ export async function enqueueBatch(pool:Pool,input:any){
     const used=new Set<string>(),missing:number[]=[];
     for(let tenth=Math.round(start*10);tenth<=Math.round(end*10);tenth++){
       const storyLevel=tenth/10,band=storyVocabulary(storyLevel)!.band;
-      const subjects=data.subjects.filter(s=>s.level<=band);
+      const subjects=type==='scenario'?scenarioSubjects.filter(s=>s.level<=storyLevel):data.subjects.filter(s=>s.level<=band);
       const unused=subjects.filter(s=>!used.has(s.zh));
       const options=unused.length?unused:subjects;
       const subject=options[randomInt(options.length)].zh;
+      const topicCharacters=type==='scenario'?scenarioSubjects.find(s=>s.zh===subject)!.characters:undefined;
       used.add(subject);
       const demand=new Map(data.suggestions.filter(s=>s.band===band&&s.difficulty===difficulty).map(s=>[s.character,s.total]));
       const candidates=Object.keys(focusExamples(storyLevel)).map(text=>{
@@ -44,7 +47,7 @@ export async function enqueueBatch(pool:Pool,input:any){
       const characters:string[]=[];
       for(const {text} of candidates){
         if(!focusCount)break;
-        const size=planChapters(storyLevel,[...characters,text],chapterCount,0).focus.flat().length;
+        const size=planChapters(storyLevel,[...characters,text],chapterCount,0,topicCharacters).focus.flat().length;
         if(size<=focusCount)characters.push(text);
         if(size===focusCount)break;
       }

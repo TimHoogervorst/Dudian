@@ -31,7 +31,7 @@ export default readerFeature(store=>({
     if(row?.image instanceof Uint8Array)image(Buffer.from(row.image));
     else if(story.reference!=='false')image(await operations.portrait());
     else{
-      const symbols={book:'本',article:'文',dialogue:'言'};
+      const symbols={book:'本',scenario:'文',dialogue:'言'};
       const symbol=symbols[story.format as keyof typeof symbols]??symbols.book;
       res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'no-store'});
       res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#f3e8d7"/><circle cx="320" cy="180" r="85" fill="#ecdbca"/><text x="320" y="214" text-anchor="middle" font-size="96" fill="#875342">'+symbol+'</text></svg>');

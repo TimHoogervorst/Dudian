@@ -10,6 +10,7 @@ export function validLength(value:unknown): value is number {
 }
 export interface Preferences {difficulty:Difficulty; ceilings:Record<Difficulty,number>}
 export interface StoryPlan {
+  scenarioOutline?:import('./scenarios.ts').ScenarioOutline;
   storyLevel?:number;
   chapterPlan?:import('./catalog-chapters.ts').ChapterPlan;
   catalogTargets?:string[];

@@ -153,3 +153,6 @@ main > label { width:max-content; max-width:100% }
 .visit-history-scroll {max-width:100%;overflow-x:auto;margin-bottom:1rem;}
 .visit-history-scroll table {width:100%;border-collapse:collapse;font: .9rem/1.45 var(--sans);}
 .visit-history-scroll :is(th,td) {text-align:left;padding:.6rem .75rem;border-bottom:1px solid var(--line);white-space:nowrap;}
+
+.choice-card:has(input:disabled){opacity:.5;cursor:not-allowed}
+.choice-card .scenario-floor{grid-column:1/-1;font-size:.75rem}

@@ -12,10 +12,11 @@ import { HttpError,type ReadingStore,type Story } from '../store.ts';
 import { transaction } from '../postgres/database.ts';
 import { difficulties,readingSize,validLength,type StoryPlan } from '../story-plan.ts';
 import { focusBudget,lengthBudget } from '../story-difficulty.ts';
-import { articleDocuments,readingOptions } from '../reading-types.ts';
+import { readingOptions } from '../reading-types.ts';
 import {artworkPairRenderer,imageType} from '../cover-art.ts';
 import {regeneratePractice,regenerateQuestions} from './stories.ts';
 import {planChapters,focusExamples} from '../catalog-chapters.ts';
+import {scenarioFormat} from '../scenarios.ts';
 import { storyVocabulary } from '../story-levels.ts';
 import {assignStoryLevel} from '../catalog-metadata.ts';
 
@@ -28,29 +29,30 @@ export function catalogPlan(input:any):StoryPlan {
   const band=vocabulary?.band??input?.band;
   const targets=input?.characters??[character];
   if(!Number.isInteger(band)||band<1||band>6 || !difficulties.includes(difficulty) ||
-      !validLength(chapterCount)||!['book','article','dialogue'].includes(type))
+      !validLength(chapterCount)||!['book','scenario','dialogue'].includes(type))
     throw new HttpError(400,'Choose a curriculum character, compatible HSK band, difficulty, reading type and 1–6 chapters.');
   if(!Array.isArray(targets)||(!targets.length && (!vocabulary || input.focusCount!==0))||targets.length>focusBudget(difficulty as StoryPlan['difficulty'],chapterCount)||
     new Set(targets).size!==targets.length||targets.some(c=>typeof c!=='string'||(catalog.characterLevel(c)??Infinity)>band))
     throw new HttpError(400,'Choose distinct curriculum characters within the audience and focus budget.');
   if(vocabulary && targets.some((c:string)=>!vocabulary.focusPool.includes(c)))
     throw new HttpError(400,'Choose focus characters eligible at the selected story level.');
-  const subject=input.subject?storySubjects.find(topic=>topic.zh===input.subject && topic.level<=band):undefined;
+  const scenario=type==='scenario'?scenarioFormat(storyLevel??-1,chapterCount,input.subject):undefined;
+  const subject=scenario?.subject??(input.subject?storySubjects.find(topic=>topic.zh===input.subject && topic.level<=band):undefined);
   if(input.subject && !subject)throw new HttpError(400,'Choose a subject available at this HSK level.');
   const available=vocabulary?.available??catalog.list('character').filter(c=>c.level<band).map(c=>c.text).join('')+catalogBackground.join('');
   const level=storyLevel??band-1;
-  const format=type==='article'?{type:'article' as const,documents:articleDocuments(level,chapterCount)}:
-    type==='dialogue'?{type:'dialogue' as const,people:vocabulary?readingOptions(level).people:2}:{type:'book' as const,stage:readingOptions(level).stage};
+  const format=scenario??(
+    type==='dialogue'?{type:'dialogue' as const,people:vocabulary?readingOptions(level).people:2}:{type:'book' as const,stage:readingOptions(level).stage});
   const cap=input.focusCount??focusBudget(difficulty,chapterCount);
   if(!Number.isInteger(cap)||cap<0||cap>focusBudget(difficulty,chapterCount))throw new HttpError(400,'Choose a valid focus count.');
   if(vocabulary && targets.some((c:string)=>!focusExamples(storyLevel)[c]))throw new HttpError(400,'Choose a focus character with an eligible example word.');
-  const chapterPlan=vocabulary?planChapters(storyLevel,targets,chapterCount,format.type==='dialogue'?format.people:type==='book'&&storyLevel>0?2:0):undefined;
+  const chapterPlan=vocabulary?planChapters(storyLevel,targets,chapterCount,format.type==='dialogue'?format.people:type==='book'&&storyLevel>0?2:0,scenario?.subject.characters):undefined;
   const planned=chapterPlan?.focus.flat()??targets;
   if(planned.length>cap)throw new HttpError(400,'Companion characters exceed the focus budget. Remove or replace a focus card.');
   return {chapterPlan,...readingSize(difficulty,chapterCount),storyLevel,catalogTargets:planned,hskLimit:band,format,subject,
     ceiling:vocabulary?planned.length:lengthBudget(({easy:2,medium:3,hard:5})[difficulty as 'easy'|'medium'|'hard'],chapterCount),
     background:[...catalogBackground],newCharacters:planned,newWords:planned,reviewWords:[],
-    characters:{available,extra:vocabulary?.extra,passed:level===6?6:band-1,beginner:storyLevel===0,familiar:''}};
+    characters:{available:available+(scenario?.subject.characters??''),extra:vocabulary?.extra,passed:level===6?6:band-1,beginner:storyLevel===0,familiar:''}};
 }
 
 export async function enqueue(pool:Pool|PoolClient,input:any,startup=false,batchId?:string){
@@ -58,9 +60,9 @@ export async function enqueue(pool:Pool|PoolClient,input:any,startup=false,batch
   if(typeof input.id!=='string'||!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(input.id))
     throw new HttpError(400,'A generation request ID is required.');
   const {character,band,difficulty,type,chapterCount}=input;
-  const request=JSON.stringify({...(input.focusCount===undefined?{}:{focusCount:input.focusCount}),...(startup?{startup:true}:{}),...(plan.chapterPlan?{plannedCharacters:plan.catalogTargets}:{}),...(input.characters?{characters:input.characters}:{character}),...(plan.storyLevel===undefined?{band}:{storyLevel:plan.storyLevel}),difficulty,type,chapterCount,...(input.subject?{subject:input.subject}:{})});
+  const request=JSON.stringify({...(input.focusCount===undefined?{}:{focusCount:input.focusCount}),...(startup?{startup:true}:{}),...(plan.chapterPlan?{plannedCharacters:plan.catalogTargets}:{}),...(input.characters?{characters:input.characters}:{character}),...(plan.storyLevel===undefined?{band}:{storyLevel:plan.storyLevel}),difficulty,type,chapterCount,...(input.subject?{subject:input.subject}:plan.format?.type==='scenario'?{resolvedSubject:plan.subject!.zh}:{})});
   const result=await pool.query(`INSERT INTO catalog_jobs(id,request,checkpoint,batch_id) VALUES($1,$2,$3,$4)
-    ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request WHERE (catalog_jobs.request-'plannedCharacters')=(excluded.request-'plannedCharacters') RETURNING id`,[input.id,request,plan.chapterPlan?JSON.stringify({plan}):null,batchId??null]);
+    ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request WHERE (catalog_jobs.request-'plannedCharacters'-'resolvedSubject')=(excluded.request-'plannedCharacters'-'resolvedSubject') RETURNING id`,[input.id,request,plan.chapterPlan?JSON.stringify({plan}):null,batchId??null]);
   if(!result.rowCount)throw new HttpError(409,'This request ID belongs to another story.');
   return {id:input.id};
 }
@@ -152,13 +154,16 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
         else await regenerateArtwork(pool,store,job.id,job.story_id,Boolean(job.request.action));
         return;
       }
-      const plan:StoryPlan=job.checkpoint?.plan??catalogPlan(job.request);
+      let plan:StoryPlan=job.checkpoint?.plan??catalogPlan(job.request);
       if(plan.chapterPlan && !job.checkpoint)await pool.query('UPDATE catalog_jobs SET checkpoint=$1 WHERE id=$2',[JSON.stringify({plan}),job.id]);
       const questions=job.checkpoint?.questions??[];
       const story=await generateReading(plan,write,undefined,(stage,detail)=>{
         progress=progress.then(async()=>{await pool.query('UPDATE catalog_jobs SET stage=$1,detail=$3 WHERE id=$2',[stage,job.id,detail??null]);});
         void progress.catch(()=>{});
-      },undefined,plan.chapterPlan?{candidate:job.checkpoint?.candidate,chapterQuestions:async(index,chapter,generate)=>{
+      },undefined,plan.chapterPlan?{candidate:job.checkpoint?.candidate,savePlan:async updated=>{
+        plan=updated;
+        await pool.query("UPDATE catalog_jobs SET checkpoint=jsonb_set(checkpoint,'{plan}',$2) WHERE id=$1",[job.id,JSON.stringify(plan)]);
+      },chapterQuestions:async(index,chapter,generate)=>{
         const source=createHash('sha256').update(JSON.stringify(chapter)).digest('hex');
         if(questions[index]?.source!==source){
           questions[index]={source,cards:await generate()};
