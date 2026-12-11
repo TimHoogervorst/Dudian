@@ -77,7 +77,7 @@ function promptFor(plan:StoryPlan,dictionary:Lexicon) {
     ...(plan.chapterPlan?[
       'Chapter focus assignments in order: '+JSON.stringify(plan.chapterPlan.focus)+'. Each chapter must use every assigned character in chapter text. Only familiar, previously assigned or currently assigned characters are allowed. Compound examples: '+JSON.stringify(plan.chapterPlan.examples),
       plan.chapterPlan.names.length
-        ?'Use only these exact personal-name tokens in chapters and teaser: '+plan.chapterPlan.names.map(name=>name+'@name').join(', ')+'. Dialogue speaker names in order: '+JSON.stringify(plan.chapterPlan.names)+'.'
+        ?'Use only these exact personal-name tokens in chapters and teaser: '+plan.chapterPlan.names.map(name=>name+'@name').join(', ')+'.'+(plan.format?.type==='dialogue'?' Dialogue speaker names in order: '+JSON.stringify(plan.chapterPlan.names)+'.':'')
         :'No personal names are assigned. Use an eligible role or relationship word, or omit the name, including in signatures and the teaser.'
     ]:[]),
     ...(plan.catalogTargets?.length===0?['Write a reinforcement story using familiar characters only.']:plan.catalogTargets?['Practice the selected characters in the chapter text: '+plan.catalogTargets.join('、')+'. Reuse them naturally where the reading length allows.']:[]),
@@ -394,9 +394,13 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
   report:(stage:GenerationStage,detail?:string)=>void=()=>{},examTargets?:string[],checkpoint?:DraftCheckpoint){
   if(plan.format?.type==='scenario' && (plan.storyLevel===undefined || plan.storyLevel<Math.max(2.5,plan.format.subject.level)))
     throw new CandidateError('This Scenario subject is unavailable at the requested story level.');
+  if(plan.format?.type==='scenario' && plan.chapterPlan?.names.length===0){
+    plan={...plan,chapterPlan:{...plan.chapterPlan,names:roster.map(person=>person.text)}};
+    await checkpoint?.savePlan?.(plan);
+  }
   if(plan.format?.type==='scenario' && !plan.scenarioOutline){
     report('planning','Planning the practical goal and documents');
-    plan={...plan,scenarioOutline:await planScenario(plan.format,write)};
+    plan={...plan,scenarioOutline:await planScenario(plan.format,write,plan.chapterPlan?.names)};
     if(checkpoint?.savePlan)await checkpoint.savePlan(plan);
   }
   if(plan.characters){

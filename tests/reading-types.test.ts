@@ -15,10 +15,11 @@ test('batch planner preserves lists of facts and explains the field to correct o
   let calls=0;
   const plan=await planScenario(format,async prompt=>{
     ++calls;
+    assert.ok(prompt.includes('小白, 小月'));
     if(calls===2)assert.match(prompt,/scenes\[0\]\.facts/);
     return JSON.stringify({goal:'Buy breakfast',scenes:Array.from({length:4},(_,i)=>
       calls===1 && i===0?{...scene,facts:[{}]}:scene)});
-  });
+  },['小白','小月']);
   assert.equal(calls,2);
   assert.equal(plan.scenes.length,4);
   assert.equal(plan.scenes[0].facts,'Four people\nTwo eggs per person');
@@ -35,6 +36,8 @@ test('milestones, book stages and document pools agree at inclusive boundaries',
     const plan=catalogPlan({...input,subject:subject.zh,storyLevel:subject.level});
     assert.equal(plan.subject?.zh,subject.zh);
     assert.deepEqual(plan.catalogTargets,[]);
+    assert.ok(plan.chapterPlan!.names.includes('小月'));
+    assert.equal(plan.ceiling,0);
     assert([...subject.characters].every(char=>plan.characters!.available.includes(char)));
   }
 });

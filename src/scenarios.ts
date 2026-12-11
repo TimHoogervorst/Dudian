@@ -160,7 +160,7 @@ function parseOutline(raw:string,count:number):ScenarioOutline{
   }
   return value;
 }
-export async function planScenario(format:ReturnType<typeof scenarioFormat>,write:(prompt:string)=>Promise<string>):Promise<ScenarioOutline>{
+export async function planScenario(format:ReturnType<typeof scenarioFormat>,write:(prompt:string)=>Promise<string>,names:string[]=[]):Promise<ScenarioOutline>{
   const count=format.papers.length;
   const prompt='Plan one coherent everyday Mandarin reading errand. Subject: '+format.subject.en+
     '. Minimum level for this subject: '+format.subject.level+'. Selected story level: '+format.level+'. Choose facts expressible using simple everyday words at this level. Example: '+format.subject.outline+'. Adapt it to exactly '+count+' document(s). '+
@@ -168,7 +168,8 @@ export async function planScenario(format:ReturnType<typeof scenarioFormat>,writ
     'Write situation as a short scene in second-person English, about 2–4 sentences. Place the learner in a specific moment: what you are doing, why it matters and how this paper comes into your hands. Carry the last action forward when appropriate. Keep the answer in the Chinese document. '+
     'For example: You are halfway to the library when you remember the other book in your bag. With just a few minutes before closing, you unfold the reminder to see which book needs to go back today. '+
     'Put concrete times, quantities and shared facts in facts as a string or list of short strings (1000 characters total). Notes, personal letters and recipe cards use handwriting; official printed announcements and forms use notice or slip. '+
-    'Identify people by role or relationship instead of inventing personal names. Reuse a writer identifier when the same person writes again. Each document should change what the reader does next.';
+    (names.length?'When the errand needs a personal name, choose only from '+names.join(', ')+'. Use the same name for that person in every scene and fact. Otherwise use a role or relationship. ':'Identify people by role or relationship. ')+
+    'Reuse a writer identifier when the same person writes again. Each document should change what the reader does next.';
   let correction='';
   for(let attempt=0;attempt<3;attempt++){
     const raw=await write(correction?prompt+'\nCorrection needed: '+correction:prompt);

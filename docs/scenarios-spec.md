@@ -40,6 +40,8 @@ The floor applies to generating a story. A learner at 2.0 can select the Scenari
 
 ## Vocabulary and verification
 
+When an errand needs to identify someone by name, the planner chooses from the shared catalog roster and uses that name throughout the documents. The reader treats it as a person and its characters consume zero focus slots.
+
 Each topic permits characters needed for its everyday documents. Include those characters in the vocabulary available to the writer and verifier alongside the ordinary chapter vocabulary. Apply character eligibility inside natural dictionary words, including compounds formed with otherwise eligible characters. A permitted character can recur across chapters. Each word occurrence still goes through the shared dictionary and sense checks. Topic permission consumes zero focus slots and supplies no substitute for a missing assigned focus character. [Chapter verification](catalog-chapter-verification.md)
 
 Maintain a small editable character list per subject. Its contents define the extra allowance for the entire Scenario. Reuse across chapters is unrestricted. A compound passes the character check when each character is eligible for that chapter, including any permitted by the subject. Reading or marking a topic word receives the usual learning credit under the existing rules.

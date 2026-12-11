@@ -14,7 +14,7 @@ export function formatRules(plan:StoryPlan){
   }
   if(format?.type==='scenario')return [
     'Write a practical Chinese paper document for each scene of this planned errand: '+JSON.stringify(plan.scenarioOutline),
-    'Keep times, people, locations and quantities consistent with the plan. Refer to people by role or relationship even if the outline uses a personal name. Write only what the actual writer would put on the paper. Keep directions to the learner and narration outside the Chinese document. Each document supplies the evidence for its decision.',
+    'Keep times, people, locations and quantities consistent with the plan. Use the same assigned name wherever the document needs to identify that person. Use a role or relationship for unnamed people. Write only what the actual writer would put on the paper. Keep directions to the learner and narration outside the Chinese document. Each document supplies the evidence for its decision.',
     'Use a sections array with one layout role per paragraph. Roles: heading, greeting, body, signature, ingredients, step, field, issuer, date, notice. Give recipes ingredient rows and ordered steps; letters a greeting, body and signature; slips and signs the fields a reader would scan.',
     'Scenario topic characters permitted throughout, including in natural dictionary compounds outside the normal band: '+format.subject.characters+'. They do not consume focus slots.'
   ].join('\n');

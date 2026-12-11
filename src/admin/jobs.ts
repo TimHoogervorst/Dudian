@@ -15,7 +15,7 @@ import { focusBudget,lengthBudget } from '../story-difficulty.ts';
 import { readingOptions } from '../reading-types.ts';
 import {artworkPairRenderer,imageType} from '../cover-art.ts';
 import {regeneratePractice,regenerateQuestions} from './stories.ts';
-import {planChapters,focusExamples} from '../catalog-chapters.ts';
+import {planChapters,focusExamples,roster} from '../catalog-chapters.ts';
 import {scenarioFormat} from '../scenarios.ts';
 import { storyVocabulary } from '../story-levels.ts';
 import {assignStoryLevel} from '../catalog-metadata.ts';
@@ -46,7 +46,8 @@ export function catalogPlan(input:any):StoryPlan {
   const cap=input.focusCount??focusBudget(difficulty,chapterCount);
   if(!Number.isInteger(cap)||cap<0||cap>focusBudget(difficulty,chapterCount))throw new HttpError(400,'Choose a valid focus count.');
   if(vocabulary && targets.some((c:string)=>!focusExamples(storyLevel)[c]))throw new HttpError(400,'Choose a focus character with an eligible example word.');
-  const chapterPlan=vocabulary?planChapters(storyLevel,targets,chapterCount,format.type==='dialogue'?format.people:type==='book'&&storyLevel>0?2:0,scenario?.subject.characters):undefined;
+  const people=format.type==='dialogue'?format.people:scenario?roster.length:storyLevel>0?2:0;
+  const chapterPlan=vocabulary?planChapters(storyLevel,targets,chapterCount,people,scenario?.subject.characters):undefined;
   const planned=chapterPlan?.focus.flat()??targets;
   if(planned.length>cap)throw new HttpError(400,'Companion characters exceed the focus budget. Remove or replace a focus card.');
   return {chapterPlan,...readingSize(difficulty,chapterCount),storyLevel,catalogTargets:planned,hskLimit:band,format,subject,
