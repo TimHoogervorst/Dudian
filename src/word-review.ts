@@ -96,10 +96,11 @@ function shuffled<T>(items:T[]){
   return copy;
 }
 
-export function wordReviewCards(chapters:Story['chapters'],end:number,words:string[],round:number):ChapterQuestion[]{
+export function wordReviewCards(chapters:Story['chapters'],end:number,words:string[],round:number,source?:{chapter:number;paragraph:number}):ChapterQuestion[]{
   const occurrences=chapters.slice(0,end+1).flatMap((c,sourceChapter)=>c.paragraphs.flatMap((tokens,paragraph)=>
     tokens.map((item,token)=>({item,sourceChapter,paragraph,token}))));
-  const entries=words.map(word=>occurrences.find(({item})=>item.entry===word && !item.generalMeaning && item.meaning)!);
+  const entries=words.map(word=>occurrences.find(({item,sourceChapter,paragraph})=>item.entry===word && !item.generalMeaning && item.meaning &&
+    (!source || sourceChapter===source.chapter && paragraph===source.paragraph))!);
   return shuffled(entries).map(({item,sourceChapter,paragraph,token})=>{
     const accepted=new Set(catalog.get('word',item.text)!.senses.map(s=>s.meaning.toLowerCase()));
     const alternatives=shuffled(entries.filter(other=>other.item!==item)).map(other=>other.item.meaning!);

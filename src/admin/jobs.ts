@@ -1,4 +1,5 @@
 import {reportFailure} from '../monitoring/node.ts';
+import {runEditorJob} from './story-editor.ts';
 import {untranslated} from '../paragraph-translation.ts';
 import type { Pool,PoolClient } from 'pg';
 import {randomUUID,randomInt,createHash} from 'node:crypto';
@@ -150,7 +151,8 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
     let progress=Promise.resolve();
     try{
       if(job.story_id){
-        if(job.request.action==='regenerate-questions')await regenerateQuestions(pool,job.story_id,write,job.id);
+        if(job.request.action==='check-edits'||job.request.action==='revise-passage')await runEditorJob(pool,job.id,job.story_id,job.request.action,write);
+        else if(job.request.action==='regenerate-questions')await regenerateQuestions(pool,job.story_id,write,job.id);
         else if(job.request.action==='regenerate-practice')await regeneratePractice(pool,job.story_id,job.id);
         else await regenerateArtwork(pool,store,job.id,job.story_id,Boolean(job.request.action));
         return;

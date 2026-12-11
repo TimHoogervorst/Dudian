@@ -12,6 +12,7 @@ import {questionLanguages} from '../question-language.ts';
 import {body} from '../http-body.ts';
 import {generationWorker} from '../generation-job.ts';
 import {provider} from './provider.ts';
+import {commitEditor,edition,editorStory,focusWords,queueEditorJob} from './story-editor.ts';
 import {backupStatus,saveBackupSettings,requestBackup,requestRestore} from './backups.ts';
 import {inbox,storyStatistics} from './reader-feedback.ts';
 import {fork} from 'node:child_process';
@@ -23,6 +24,7 @@ import {catalogWorker,enqueue,fillCatalog,startupStatus} from './jobs.ts';
 import type {CandidateWriter} from '../story-generation.ts';
 
 const assets=new Map([
+  ['/story-editor.js','admin/story-editor.js'],
   ['/focus-deck.js','admin/focus-deck.js'],
   ['/builder.css','public/features/generation.css'],
   ['/','admin/index.html'],['/admin.js','admin/admin.js'],['/admin.css','admin/style.css'],
@@ -165,6 +167,23 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       }
       if(req.method==='GET' && url.pathname==='/api/jobs'){
         json(200,await jobHistory(pool,Number(url.searchParams.get('page')??1),url.searchParams.get('group')??undefined));return;
+      }
+      const editor=/^\/api\/stories\/([^/]+)\/editor(?:\/(check-edits|revise-passage|commit|jobs\/([a-f0-9-]{36})))?$/.exec(url.pathname);
+      if(editor){
+        const id=decodeURIComponent(editor[1]);
+        if(!editor[2] && req.method==='GET'){
+          const story=await editorStory(pool,id);
+          const feedback=await pool.query("SELECT id,message,context,resolved FROM reader_feedback WHERE story_id=$1 AND kind='story' ORDER BY created_at DESC",[id]);
+          const cover=await pool.query("SELECT id FROM catalog_jobs WHERE story_id=$1 AND request->>'action'='regenerate-artwork' AND stage NOT IN ('completed','published','deleted','failed') ORDER BY created_at DESC LIMIT 1",[id]);
+          json(200,{story,edition:edition(story),words:focusWords(story),feedback:feedback.rows,coverJobId:cover.rows[0]?.id});return;
+        }
+        if(editor[3] && req.method==='GET'){
+          const job=(await pool.query("SELECT stage,detail,error,checkpoint->'result' AS result FROM catalog_jobs WHERE story_id=$1 AND id=$2",[id,editor[3]])).rows[0];
+          if(!job)throw new HttpError(404,'Job unavailable.');
+          json(200,job);return;
+        }
+        if(req.method==='POST' && editor[2]==='commit'){json(200,await commitEditor(pool,id,(await body(req))?.job));return;}
+        if(req.method==='POST' && ['check-edits','revise-passage'].includes(editor[2])){json(202,await queueEditorJob(pool,id,editor[2],await body(req)));return;}
       }
       const manage=/^\/api\/stories\/([^/]+)\/(delete|regenerate-practice|regenerate-questions|regenerate-artwork|fill-translations)$/.exec(url.pathname);
       if(req.method==='POST' && manage){

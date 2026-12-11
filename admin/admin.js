@@ -1,3 +1,4 @@
+import {storyEditor} from './story-editor.js';
 import {focusDeck} from './focus-deck.js';
 import {icon} from '/icons.js';
 const main=document.querySelector('main'), nav=document.querySelector('nav'), logout=document.querySelector('#logout'), notice=document.querySelector('#notice');
@@ -566,7 +567,7 @@ async function showJobs(version,part){
   const open=new Set(group?[group]:[]);
   let previous;
   const terminal=new Set(['published','completed','failed','deleted']);
-  const names={'regenerate-questions':'Regenerate questions','regenerate-practice':'Regenerate word practice','regenerate-artwork':'Regenerate artwork'};
+  const names={'revise-passage':'Revise passage','check-edits':'Check story edits','regenerate-questions':'Regenerate questions','regenerate-practice':'Regenerate word practice','regenerate-artwork':'Regenerate artwork'};
   const states={
     failed:['Failed','alert'],running:['Running','activity'],queued:['Queued','short'],
     completed:['Completed','check'],deleted:['Deleted','minus']
@@ -741,7 +742,7 @@ async function showInbox(version,storyId){
   state.onchange=kind.onchange=draw;await refresh();
 }
 
-async function render(){
+async function render(editorPage){
   const version=++revision;clearTimeout(timer);notice.textContent='';
   const signed=!!sessionStorage.getItem(tokenKey);nav.hidden=account.hidden=!signed;account.open=false;
   if(!signed){signIn();return;}
@@ -802,47 +803,7 @@ async function render(){
       },list);
       search.oninput=draw;draw();
     }else if(page==='story'){
-      const s=await api('story?id='+encodeURIComponent(part));if(version!==revision)return;
-      main.replaceChildren(link('← Stories','stories'),el('h1',s.title));
-      const stats=await api('story-statistics');if(version!==revision)return;
-      main.append(el('h2','Reading activity since '+new Date(stats.since).toLocaleDateString()));
-      for(const [key,label] of [['guest','Guests (distinct IPs)'],['account','Signed-in learners']]){
-        const group=stats.stories[s.id]?.[key]??{};
-        main.append(el('h3',label),el('p',[
-          (group.opened??0)+' opened',(group.started??0)+' started',(group.answered??0)+' answered a question',
-          ((group.started??0)-(group.finished??0))+' started, unfinished',finishRate(group),
-          'Lifetime votes: 👍 '+(group.up??0)+' · 👎 '+(group.down??0)].join(' · ')));
-      }
-      main.append(link((stats.stories[s.id]?.total??0)+' story feedback','inbox/'+encodeURIComponent(s.id)));
-      if(!s.cover)main.append(button('Regenerate artwork',async()=>submittedJob(await api('stories/'+encodeURIComponent(s.id)+'/regenerate-artwork',{}))));
-      if(s.cover){
-        const art='stories/'+encodeURIComponent(s.id)+'/art';
-        const tools=el('details'),prompt=el('textarea');prompt.readOnly=true;prompt.value=s.cover.prompt;
-        const state=await api(art+'/status');if(version!==revision)return;
-        tools.append(el('summary','Cover artwork'),field('Illustration prompt',prompt),el('p',state.error??state.status),
-          upload('Import cover',art+'/image'),button('Regenerate artwork',async()=>submittedJob(await api('stories/'+encodeURIComponent(s.id)+'/regenerate-artwork',{}))));
-        if(s.cover.reference!==false)tools.append(button('Download reference portrait',async()=>{
-          const r=await fetch('/api/cast/baobao/portrait',{headers:{Authorization:'Bearer '+sessionStorage.getItem(tokenKey)}});
-          if(!r.ok)throw Error('Portrait unavailable.');
-          const url=URL.createObjectURL(await r.blob()),a=el('a');a.href=url;a.download='baobao';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-        }));
-        if(state.drawingDark)tools.append(el('p','Drawing dark cover…'));
-        if(state.darkError)tools.append(el('p',state.darkError),button('Retry dark cover',()=>api(art+'/retry-dark',{})));
-        main.append(tools);
-      }
-      for(const c of s.chapters){
-        main.append(el('h2',c.title));
-        for(const p of c.paragraphs)main.append(el('p',p.map(t=>t.text).join('')));
-        if(c.checks?.length){
-          const checks=el('details');checks.append(el('summary','Comprehension questions'));
-          for(const q of c.checks){
-            const choices=el('ul');
-            q.choices.forEach((text,i)=>choices.append(el('li',text+(i===q.correct?' ✓':''))));
-            checks.append(el('p',q.prompt),choices);
-          }
-          main.append(checks);
-        }
-      }
+      await storyEditor(decodeURIComponent(part),{main,api,el,button,field,link,upload,finishRate,tokenKey,active:()=>version===revision,refresh:page=>{data=null;return render(page);}},editorPage);
     }else if(page==='settings'){
       const backups=await api('backups');if(version!==revision)return;
       backupPanel(backups,version);

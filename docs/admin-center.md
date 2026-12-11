@@ -28,7 +28,7 @@ Use the reader’s logo, masthead, icons, typography, and paper-and-red color pa
 
 Use existing learner records to calculate aggregate insights. The user directory needs no duplicate learning profile. Label each metric with its population so an all-learner character average and a 30-day recommendation count can be interpreted together.
 
-## Story editor (agreed design, pending implementation)
+## Story editor
 
 Open a catalog story in the Reader layout with editable Chinese text. Hide the dictionary and support native Chinese input and paste. Keep edits across Introduction, chapter, and Activity navigation. Cancel or leaving the story discards unsaved edits.
 

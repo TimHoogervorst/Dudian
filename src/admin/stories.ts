@@ -40,7 +40,7 @@ export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
   const request=(await pool.query("SELECT request FROM catalog_jobs WHERE story_id=$1 AND NOT (request ? 'action') LIMIT 1",[id])).rows[0]?.request;
   const savedFocus=[...new Set([...(story.preview?.characters??[]).map(c=>c.text),
     ...story.chapters.flatMap(c=>c.focus??[]).filter(c=>[...c].length===1)])];
-  const teaching:string[]=request?.plannedCharacters??story.reviewTeachingCharacters??
+  const teaching:string[]=story.reviewTeachingCharacters??request?.plannedCharacters??
     (savedFocus.length?savedFocus:request?.characters??(request?.character?[request.character]:[]));
   const tokens=story.chapters.flatMap(c=>c.paragraphs.flat());
   // The bundled reading predates inline dictionary IDs.
@@ -67,7 +67,7 @@ export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
     if(section.questions||questions.length)section.questions=questions;
   }
   // A supporting review word does not expand the catalog's planned teaching budget.
-  const focus=new Set(teaching.length||request?.focusCount===0?teaching:
+  const focus=new Set(story.reviewTeachingCharacters!==undefined||teaching.length||request?.focusCount===0?teaching:
     [...practiced.keys()].flatMap(w=>[...w].filter(c=>catalog.characterLevel(c)===band)));
   const evidence=new Map<string,Token>();
   for(const c of story.chapters){

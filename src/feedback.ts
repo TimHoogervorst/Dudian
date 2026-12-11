@@ -17,7 +17,7 @@ export async function submitFeedback(pool:Pool,input:any){
   const storyId=field(source.storyId,256)||null;
   if(kind==='story'&&!storyId)throw new HttpError(400,'Choose a story.');
   const context:Record<string,string|number>={};
-  for(const name of ['paragraph','quoteOffset']){
+  for(const name of ['paragraph','quoteOffset','paragraphOffset']){
     if(Number.isSafeInteger(source[name])&&source[name]>=0)context[name]=source[name];
   }
   for(const name of ['page','title','chapter','quote','sentence','pinyin']){

@@ -176,16 +176,19 @@ function passageSelection(article,menu,context,signal){
       lines.set(p,(lines.get(p)??'')+g.textContent);
       const word=g.closest('[data-word]');if(word)tokens.add(word);
     }
-    let quoteOffset=0;
+    let quoteOffset=0,paragraphOffset=0;
     const sentence=Array.from(lines.keys(),(p,lineIndex)=>{
       const chars=[...p.querySelectorAll('[data-glyph]')],first=chars.indexOf(selected.find(g=>p.contains(g))),last=chars.indexOf(selected.findLast(g=>p.contains(g)));
       let start=first,end=last;
       while(start>0&&!/[。！？!?]/u.test(chars[start-1].textContent))start--;
       while(end+1<chars.length&&!/[。！？!?]/u.test(chars[end].textContent))end++;
-      if(!lineIndex)quoteOffset=chars.slice(start,first).map(g=>g.textContent).join('').length;
+      if(!lineIndex){
+        quoteOffset=chars.slice(start,first).map(g=>g.textContent).join('').length;
+        paragraphOffset=chars.slice(0,first).map(g=>g.textContent).join('').length;
+      }
       return chars.slice(start,end+1).map(g=>g.textContent).join('');
     }).join('\n');
-    return {quote:[...lines.values()].join('\n'),sentence,quoteOffset,paragraph:Number(selected[0]?.closest('p').dataset.paragraph),
+    return {quote:[...lines.values()].join('\n'),sentence,quoteOffset,paragraphOffset,paragraph:Number(selected[0]?.closest('p').dataset.paragraph),
       pinyin:[...tokens].flatMap(w=>Array.from(w.querySelectorAll('rt'),rt=>rt.textContent)).filter(Boolean).join(' ')};
   }
   function show(items){
