@@ -7,7 +7,8 @@ import {catalog} from '../src/catalog.ts';
 import {edition,editorStory,queueEditorJob,runEditorJob} from '../src/admin/story-editor.ts';
 
 const selection={chapter:0,first:0,last:0,start:0,end:5};
-const findings=['看 means to visit','给 introduces the person','的 links an attribute'].map(problem=>({
+const findings=['看 means to visit','给 introduces the person','的 links an attribute'].map((problem,i)=>({
+  findingId:'issue-'+i,
   label:'Language',chapter:0,paragraph:0,problem,evidence:'给他看的'
 }));
 
@@ -30,7 +31,7 @@ test('Request changes sends the paragraph findings together and stages the accep
   let request:any,saved:any;
   const api=async(path:string,input:any)=>{
     if(path.endsWith('/editor'))return {story:{title:'Tea',chapters:[{title:'One',paragraphs:[[{text}]],translations:['He visits.']}]},
-      version:1,draft:1,editing:true,versions:[],feedback:[],words:[],checks:[{label:'Language',status:'Failed',findings}]};
+      version:1,draft:1,editing:true,versions:[],feedback:[],words:[],checks:[{key:'language-0',label:'Language',status:'Failed',findings,attempts:[]}]};
     if(path.endsWith('/revise-passage')){request=input;return {id:'revision'};}
     if(path.endsWith('/jobs/revision'))return {stage:'completed',result:{replacements:[text],translations:['He visits.'],
       senses:[{paragraph:0,token:0,word:'看',sense:'visit',before:'watch',meaning:'visit'}]}};
@@ -48,7 +49,16 @@ test('Request changes sends the paragraph findings together and stages the accep
   assert.match(main.textContent!,/watch → visit/);
   await click('Accept');
   assert.equal(saved,undefined);
+  assert.equal(main.querySelectorAll('.editor-comment').length,0);
+  assert.doesNotMatch(main.textContent!,/Fix paragraph|Fix all critical/);
+  await click('Request changes');
+  assert.doesNotMatch(main.textContent!,/comments included/);
+  await click('Checks');
+  await click('Resolved');
+  assert.equal(main.querySelectorAll('.editor-comment').length,3);
+  assert.match(main.textContent!,/Awaiting verification/);
   await click('Save');
+  assert.deepEqual(saved.acceptedFindings,['issue-0','issue-1','issue-2']);
   assert.deepEqual(saved.chapters[0].paragraphs[0].senses,{0:'visit'});
 });
 
@@ -114,10 +124,12 @@ test('editor separates practice from questions and sends one story-wide ignore d
   const button=(label:string,action:()=>void)=>{const b=el('button',label);b.onclick=action;return b;};
   const q={prompt:{en:'Drink?'},choices:[{en:'Tea'},{en:'Milk'},{en:'Water'}],correct:0,paragraph:0,token:0};
   const requests:any[]=[];
+  let warningsOnly=false;
   const api=async(path:string,input:any)=>{
     if(path.endsWith('/editor'))return {story:{title:'Tea',chapters:[{title:'One',paragraphs:[[{text:'茶',entry:'茶'}]],
       questions:[q,{...q,word:'茶',reviewRound:1}]}]},practiceOptions:[['茶','水']],
-      version:1,draft:1,editing:true,revision:'snapshot',versions:[],feedback:[],words:[],checks:[
+      version:1,draft:1,editing:true,revision:'snapshot',versions:[],feedback:[],words:[],checks:warningsOnly?
+        [{key:'language-0',label:'Language',attempts:[],status:'Passed',findings:[{...findings[0],severity:'warning'}]}]:[
         {label:'Language',status:'Failed',findings:[{...findings[0],rule:{key:'word'}}]},
         {label:'Round',status:'Failed',findings:[{round:1,chapter:0,question:1,problem:'Ambiguous card'}]}]};
     if(path.endsWith('/jobs/task'))return {stage:'completed'};
@@ -143,4 +155,12 @@ test('editor separates practice from questions and sends one story-wide ignore d
     ['stories/test/fix',{version:1,chapter:0,paragraph:0}],
     ['stories/test/regenerate-practice',{version:1,round:1,question:1}]
   ]);
+  warningsOnly=true;
+  await storyEditor('test',{main,api,el,button,field:(_:string,n:HTMLElement)=>n,link:()=>el('a'),active:()=>true,refresh:()=>{}},0);
+  assert.match(main.textContent!,/Publish/);
+  assert.doesNotMatch(main.textContent!,/Fix chapter|Fix paragraph|Fix all critical/);
+  const warning=main.querySelector('[data-severity="warning"]')!;
+  assert.ok(warning.closest('details:not([open])'));
+  await click('Improve writing');
+  assert.deepEqual(requests.at(-1),['stories/test/improve',{version:1,chapter:0}]);
 });

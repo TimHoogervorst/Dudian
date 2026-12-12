@@ -70,7 +70,8 @@ export async function enqueueAction(pool:Pool,storyId:string,action:string,id:st
     }
     if([options.chapter,options.paragraph,options.question,options.round].some(n=>n!==undefined&&(!Number.isSafeInteger(n)||n<0))||
       options.paragraph!==undefined&&options.chapter===undefined||options.round===0||
-      action==='fix'&&(options.only!==undefined||options.round!==undefined)||
+      action==='improve'&&(options.chapter===undefined||options.paragraph!==undefined)||
+      (action==='fix'||action==='improve')&&(options.only!==undefined||options.round!==undefined)||
       options.only!==undefined&&typeof options.only!=='string')throw new HttpError(400,'Invalid review target.');
     await ensureDraft(db,storyId,options.version,options.replace===true);
     const result=await db.query(`INSERT INTO catalog_jobs (id,story_id,request)

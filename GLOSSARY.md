@@ -96,9 +96,21 @@ An evaluation of the current draft using all applicable story checks. A successf
 
 A specific problem identified by one or more story checks, together with the affected material, supporting evidence and any suggested correction.
 
+**Critical finding**
+
+An issue that blocks publication because it breaks a required check or could mislead a learner, obstruct comprehension or prevent a fair answer.
+
+**Warning**
+
+An optional improvement that leaves the story eligible for publication when all required checks pass.
+
+**Editorial review**
+
+A second assessment of specialist reports that combines duplicate evidence, dismisses false positives and determines which issues block publication.
+
 **Correction pass**
 
-One coordinated attempt to address the open findings for a passage, chapter or story, followed by verification of the affected material.
+One coordinated attempt to address the critical findings for a passage, chapter or story, followed by verification of the affected material.
 
 **Chapter review**
 

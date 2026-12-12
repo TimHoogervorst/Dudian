@@ -50,21 +50,25 @@ Keep Save separate from a single primary action in the editor header. Show a com
 
 | Draft state | Primary action | Result |
 | --- | --- | --- |
-| Checks outstanding or outdated | Review | Save pending edits first, then run outstanding checks together, reusing current passes |
+| Checks outstanding or outdated | Review | Save pending edits first, then run changed or incomplete checks, reusing current results |
 | Review in progress | Reviewing… | Show progress and prevent duplicate runs |
-| Content problems remain | View findings (3) | Open the unresolved findings and link to each affected location |
+| Critical problems remain | 3 critical | Open the critical findings and link to each affected location |
 | Reviewer unavailable | Retry review | Retry incomplete checks |
-| All applicable checks passed on the saved draft | Publish | Release this version only after an explicit click |
+| All checks current and passed, with optional warnings | Publish | Release this version only after an explicit click |
 
 Saving runs inexpensive checks. Editing, saving and accepting suggestions never start a full AI review. After several edits, one Review action covers the changes. A successful review changes the action to Publish and stops there.
+
+**Review** and **Verify chapter** reuse completed AI checks when their inputs and instructions are unchanged. This includes passes with warnings and unresolved failures. Unchanged failures still block publication. Run checks with changed inputs, missing results or unavailable reviewers. When two checks reported the same critical issue, recheck both if the issue was affected. Show the finding once and label the other check with its source.
+
+An English translation edit normally affects just the chapter language check. A Chinese passage edit can also affect answers, continuity and practice cards that cite the passage. Show how many AI checks ran and how many were reused. Use **Run again** on an individual check for a fresh opinion even when nothing changed.
 
 If Save fails, preserve the edits and stop before starting review. Once an editor changes the material behind a finding, offer Review again and keep the finding visible until verified.
 
 Allow direct edits to question text, answer options, the answer key and supporting evidence. Support regenerating a single question. Regenerating questions, word practice or artwork from a published version first opens or creates a draft. Apply replacements there and invalidate affected checks.
 
-Show all independent findings together in Checks and inline at the narrowest applicable location, including questions and passages. Include the reason, evidence and suggested replacement where possible. Let the administrator accept a suggestion, request another or edit directly. A correction awaits verification until the relevant check passes. Allow a single check to be rerun from Checks.
+Show critical findings together in Checks and inline at the narrowest applicable location, including questions and passages. Include the reason, evidence and suggested replacement where possible. Let the administrator accept a suggestion, request another or edit directly. A correction awaits verification until the relevant check passes. Allow a single check to be rerun from Checks.
 
-**Request changes** groups current findings and unresolved reader comments for the selected paragraphs. Expand the comment count to see what the reviewer will receive. When comments are present, extra instructions are optional. The reviewer reconciles overlapping feedback in one proposal and limits changes to the selection. For a wrong dictionary meaning, it can propose a different sense for that occurrence while preserving the Chinese. Accept stages the proposal for Save.
+**Request changes** groups current findings and unresolved reader comments for the selected paragraphs. Expand the comment count to see what the reviewer will receive. When comments are present, extra instructions are optional. The reviewer reconciles overlapping feedback in one proposal and limits changes to the selection. For a wrong dictionary meaning, it can propose a different sense for that occurrence while preserving the Chinese. Accept stages the proposal for Save. Included AI findings on changed paragraphs immediately move to **Resolved** with **Awaiting verification**, even for a dictionary correction that leaves the Chinese intact. Save persists these decisions alongside the edit. Review must confirm the fix before publication and reopens any remaining issue. Reader feedback still requires an explicit resolution.
 
 Expose the editable plan in a Plan tab. Plan changes invalidate affected checks without rewriting the story. A sentence edit can affect its vocabulary, paragraph translation, chapter questions, focus coverage, linked exercises and whole-story coherence. Keep unrelated passes. Ignore late results for changed inputs and prevent publication of unreviewed changes.
 
@@ -76,22 +80,32 @@ Show word practice rounds as separate entries between chapters in Contents. Give
 
 ### Findings and exceptions
 
-Group reports about the same underlying problem into one finding before displaying counts or requesting corrections. Preserve each reviewer's evidence in an expandable list. Group clear matches locally without an additional AI call.
+Specialists assess publication readiness. An editorial reviewer receives the reports together with relevant story context, merges duplicate evidence, dismisses false positives and classifies the remaining findings. Skip this call when there are no reports to assess. An incomplete decision leaves the review unavailable and blocks publication. Local structural checks keep their own authority.
+
+| Severity | Standard | Effect |
+| --- | --- | --- |
+| Critical | Demonstrable learner harm, serious comprehension problems or an unfair exercise. Examples include teaching a wrong meaning or offering two correct answers. | Blocks publication and goes to Fix. The editor shows the impact and smallest correction. |
+| Warning | A valid but less precise meaning, awkward wording or a slight level mismatch. Use this level when uncertain. | Collapsed by default. Publication can proceed. |
+
+Omit pure style preferences during verification. **Improve writing** requests one optional editing pass for the chapter, including relevant warnings, and rechecks the affected material. It can run on a clean chapter. **Undo fix** also covers this action.
+
+Existing drafts use the new policy on their next review. Published versions and story exceptions remain intact.
 
 **Ignore** immediately records one story-wide editorial exception without a scope picker. Apply it to matching findings in all chapters and future versions until revoked. Include applicable exceptions in reviewer and correction instructions. For example, allowing 船 above the intended vocabulary level still permits a finding about its meaning. Other stories remain unaffected.
 
-Show open findings by default. During a fix, show progress through Fixing and Rechecking. Resolve a finding only when successful verification confirms the problem is gone. Reopen recurring issues with their correction history intact. The Open, Resolved and Ignored filters in Checks reveal finding history and let an administrator revoke an exception.
+Show critical findings by default. During a fix, show progress through Fixing and Rechecking. Resolve a finding only when successful verification confirms the problem is gone. Reopen recurring issues with their correction history intact. The Critical, Warnings, Resolved and Ignored filters in Checks reveal finding history and let an administrator revoke an exception.
 
 ### Coordinated corrections
 
 **Verify** checks the saved material without rewriting it. **Fix** authorizes changes directly to the draft with **Undo fix** for the most recent correction while the text and plan remain unchanged. **Request changes** remains available for a proposal the administrator can inspect before accepting.
 
 1. Finish all applicable chapter checks against the same draft before correcting anything. Refresh outdated results first. If a required reviewer is unavailable, preserve the draft and retry verification before attempting a fix.
-2. Send one editor the combined open findings, evidence, current chapter, story plan, relevant surrounding context, vocabulary constraints and exceptions. Coordinate changes to the Chinese, translations, meanings and comprehension questions in one pass. For **Fix paragraph**, restrict changes to that paragraph.
-3. Recheck affected material and compare the result with the best verified candidate using the same checks. Restore the better candidate if a change introduces structural failures or increases comparable open findings. Include regression details in the next attempt.
-4. During generation, allow up to three coordinated correction passes per chapter. Stop when clear or when repeated attempts make no meaningful progress. After generation, the administrator decides when to run another pass.
+2. Send one editor the combined critical findings, evidence, current chapter, story plan, relevant surrounding context, vocabulary constraints and exceptions. Coordinate changes to the Chinese, translations, meanings and comprehension questions in one pass. For **Fix paragraph**, restrict changes to that paragraph.
+3. Give each previous finding an identifier. Collect the editor's change summary and ask the reviewer to explicitly identify resolved issues while checking for new problems. A missing response leaves the old issue open.
+4. Keep the previous verified content if a correction introduces a new critical issue. Extra warnings never count as a regression.
+5. During generation and each manual Fix, allow up to three coordinated passes per chapter. Stop when clear, when the critical count stops falling or when a regression occurs.
 
-**Fix all** addresses story-wide coherence first. Use the updated story for chapter corrections, refresh affected practice material and finish with a full review. Publication remains an explicit administrator action.
+**Fix all critical** addresses story-wide coherence first. Use the updated story for chapter corrections, refresh affected practice material and finish with a full review. Publication remains an explicit administrator action.
 
 ## Publication
 

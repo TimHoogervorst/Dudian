@@ -83,7 +83,7 @@ test('private manual generation waits for publication and preserves reader isola
   let failWriting=false;
   const admin=await createAdmin(pool,'operator','test-password',async prompt=>{
     if(prompt.startsWith('Plan the requested')&&!failWriting)return JSON.stringify({plan:'People'});
-    if(prompt.includes('Report ALL'))return JSON.stringify({findings:[]});
+    if(prompt.includes('Assess publication readiness'))return JSON.stringify({findings:[]});
     if(failWriting)throw Error('Writer unavailable');
     return JSON.stringify(prompt.startsWith('Write a chapter comprehension')?{questions:[question]}:draft);
   });
@@ -259,7 +259,7 @@ test('missing questions leave an editable draft and can be regenerated independe
   const bilingual=(zh:string,en:string)=>({zh:[zh],en});
   const admin=await createAdmin(pool,'operator','test-password',async prompt=>{
     if(prompt.startsWith('Plan the requested'))return JSON.stringify({plan:'Hello'});
-    if(prompt.includes('Report ALL'))return JSON.stringify({findings:[]});
+    if(prompt.includes('Assess publication readiness'))return JSON.stringify({findings:[]});
     if(prompt.startsWith('Write a chapter comprehension')){
       if(failQuestions)throw Error('Provider interruption');
       return JSON.stringify({questions:[{prompt:bilingual('我','Who?'),choices:[

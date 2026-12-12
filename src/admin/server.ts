@@ -190,7 +190,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
         if(req.method==='POST' && editor[2]==='commit'){json(200,await commitEditor(pool,id,(await body(req))?.job));return;}
         if(req.method==='POST' && ['check-edits','revise-passage'].includes(editor[2])){json(202,await queueEditorJob(pool,id,editor[2],await body(req)));return;}
       }
-      const manage=/^\/api\/stories\/([^/]+)\/(draft|fix|ignore|revoke|undo|publish|archive|restore|discard|review|delete|regenerate-practice|regenerate-questions|regenerate-artwork|fill-translations)$/.exec(url.pathname);
+      const manage=/^\/api\/stories\/([^/]+)\/(draft|fix|improve|ignore|revoke|undo|publish|archive|restore|discard|review|delete|regenerate-practice|regenerate-questions|regenerate-artwork|fill-translations)$/.exec(url.pathname);
       if(req.method==='POST' && manage){
         const id=decodeURIComponent(manage[1]);
         if(['draft','ignore','revoke','undo','publish','discard','archive','restore'].includes(manage[2]))json(200,await versionAction(pool,id,manage[2],await body(req)));

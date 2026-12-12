@@ -5,8 +5,8 @@ export function passageComments(selection,findings,feedback,anchors,resolutions)
   const {chapter,first,last}=selection;
   const comments=[];
   for(const f of findings){
-    if(f.round||f.stale||f.chapter!==chapter||!Number.isInteger(f.paragraph)||f.paragraph<first||f.paragraph>last)continue;
-    comments.push({source:f.label,paragraph:f.paragraph,problem:f.problem,evidence:f.reports?.length>1?f.reports.join('\n'):f.evidence,suggestion:f.replacement});
+    if(f.round||f.question!=null||f.stale||f.chapter!==chapter||!Number.isInteger(f.paragraph)||f.paragraph<first||f.paragraph>last)continue;
+    comments.push({findingId:f.findingId,fix:f.fix,source:f.label,paragraph:f.paragraph,problem:f.problem,evidence:f.reports?.length>1?f.reports.join('\n'):f.evidence,suggestion:f.replacement});
   }
   for(const r of feedback){
     const a=anchors.get(r.id);
@@ -42,10 +42,11 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   const path='stories/'+encodeURIComponent(id),editor=path+'/editor';
   const [meta,stats]=await Promise.all([api(editor+(initialPage?.version?'?version='+initialPage.version:'')),api('story-statistics')]);
   const {story,words,edition,feedback}=meta;
+  const outcome=initialPage?.outcome;
   initialPage=initialPage?.page??initialPage;
   if(!active())return;
   const chapters=story.chapters.map(c=>({title:c.title,paragraphs:c.paragraphs.map((p,j)=>({text:joined(p),english:c.translations?.[j]??'',translate:false}))}));
-  const draft={edition,plan:meta.plan,questions:{},revision:meta.revision,title:story.title,teaser:story.cover?.teaser??'',chapters,review:{},resolutions:{},
+  const draft={edition,plan:meta.plan,questions:{},acceptedFindings:[],revision:meta.revision,title:story.title,teaser:story.cover?.teaser??'',chapters,review:{},resolutions:{},
     focus:[...new Set([...(story.preview?.characters??[]).map(c=>c.text),...story.chapters.flatMap(c=>c.focus??[]).filter(f=>[...f].length===1)])]};
   const anchors=new Map(feedback.map(r=>{
     const context={...r.context};
@@ -56,6 +57,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   let page=Number.isInteger(initialPage)?initialPage:-1,epoch=0,selection,openReport,saveJob,revisionJob;
   const proposals=[],status=el('span'),save=button('Save',submit),cancel=button('Cancel',()=>{epoch++;return refresh(page);});
   status.setAttribute('role','status');
+  if(outcome)status.textContent=outcome;
   const actions=el('div',undefined,'editor-actions'),header=el('header',undefined,'editor-bar');
   const versionPicker=el('select');versionPicker.setAttribute('aria-label','Story version');
   for(const n of [meta.draft,...meta.versions].filter(Boolean)){
@@ -72,14 +74,31 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   const checkPage=chapters.length+2;
   const rounds=story.chapters.flatMap((c,chapter)=>[...new Set((c.questions??[]).map(q=>q.reviewRound).filter(Boolean))]
     .map(round=>({round,chapter,index:checkPage+round})));
-  let filter='Open';
-  const findings=meta.checks.flatMap(c=>c.findings.map(f=>({...f,label:c.label,stale:['Outdated','Unavailable'].includes(c.status)})));
+  let filter='Critical';
+  let allFindings,findings,warnings;
+  function collectFindings(){
+    allFindings=meta.checks.flatMap(c=>c.findings.map(f=>({...f,label:c.label,stale:['Outdated','Unavailable'].includes(c.status)})));
+    findings=allFindings.filter(f=>f.severity!=='warning');
+    warnings=allFindings.filter(f=>f.severity==='warning');
+  }
+  collectFindings();
+  function counts(items){
+    const n=items.filter(f=>f.severity==='warning').length;
+    return (items.length-n)+' critical · '+n+' warning'+(n===1?'':'s');
+  }
+  function warningList(items){
+    if(!items.length)return;
+    const details=el('details');
+    details.append(el('summary',items.length+' optional warning'+(items.length===1?'':'s')));
+    for(const f of items)details.append(finding(f));
+    article.append(details);
+  }
   const passed=meta.checks.length&&meta.checks.every(c=>c.status==='Passed');
   const outdated=meta.checks.some(c=>['Waiting','Outdated'].includes(c.status));
   const unavailable=meta.checks.some(c=>c.status==='Unavailable');
   const primary=button('',async()=>{
     if(busy)return;
-    if(!dirty()&&meta.editing&&findings.length&&!outdated&&!unavailable){navigate(checkPage);return;}
+    if(!dirty()&&meta.editing&&findings.length&&!outdated&&!unavailable){filter='Critical';navigate(checkPage);return;}
     if(!dirty()&&((!meta.editing&&meta.version!==meta.live)||passed)){
       await api(path+'/publish',{version:meta.version,revision:meta.revision});return refresh({version:meta.version,page});
     }
@@ -101,21 +120,30 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     const editing=dirty();
     const base=editing?{}:source();if(!base)return;
     busy=true;controls();article.inert=true;
-    let submitted=false;
+    let submitted=false,result;
     try{
       if(editing&&!await persist())return;
       submitted=true;
       const data=await api(path+'/'+action,{...base,...options});
-      await poll(data.id,msg=>{primary.textContent=action==='review'?'Reviewing…':'Working…';progress(status,msg);});
+      result=await poll(data.id,msg=>{primary.textContent=action==='review'?'Reviewing…':'Working…';progress(status,msg);});
     }finally{
-      busy=false;progress(status,'');article.inert=false;controls();if(active()&&submitted)await refresh(page);
+      busy=false;progress(status,'');article.inert=false;controls();if(active()&&submitted)
+        await refresh(result?.detail?{page,outcome:result.detail}:page);
     }
   }
-  const summary=el('div',undefined,'checks-summary');
-  for(const c of meta.checks){
-    const row=el('div',c.label,c.status.toLowerCase());
-    row.append(el('strong',c.status+(c.findings.length?' ('+c.findings.length+')':'')));summary.append(row);
+  function checkSummary(c){
+    return (c.staged?'Awaiting verification':c.status)+(c.findings.length?' · '+counts(c.findings):'')+
+      (c.shared?.length?' · Shared with '+c.shared.join(', '):'');
   }
+  const summary=el('div',undefined,'checks-summary');
+  function showSummary(){
+    summary.replaceChildren();
+    for(const c of meta.checks){
+      const row=el('div',c.label,c.staged?'outdated':c.status.toLowerCase());
+      row.append(el('strong',checkSummary(c)));summary.append(row);
+    }
+  }
+  showSummary();
   const wrap=el('div',undefined,'review-action');
   wrap.append(primary);if(meta.editing)wrap.append(summary);
   actions.append(versionPicker,status,cancel,save,wrap);
@@ -123,10 +151,19 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   if(meta.editing&&meta.live)actions.append(button('Discard draft',async()=>{
     if(confirm('Discard this draft and all its edits?')){await api(path+'/discard',{version:meta.version});await refresh(-1);}
   }));
-  if(meta.editing){
-    actions.append(button('Fix all',()=>run('fix')));
-    if(meta.canUndo)actions.append(button('Undo fix',()=>decision('undo')));
+  const fixAll=button('Fix all critical',()=>run('fix'));
+  const showWarnings=button('',()=>{filter='Warnings';navigate(checkPage);});
+  function findingActions(){
+    fixAll.remove();showWarnings.remove();
+    if(!meta.editing)return;
+    if(findings.length)actions.append(fixAll);
+    if(warnings.length){
+      showWarnings.textContent=warnings.length+' warning'+(warnings.length===1?'':'s');
+      actions.append(showWarnings);
+    }
   }
+  findingActions();
+  if(meta.editing&&meta.canUndo)actions.append(button('Undo fix',()=>decision('undo')));
   async function decision(action,key){
     if(busy||saveJob)return;
     if(dirty()){status.textContent='Save edits before changing review decisions.';return;}
@@ -138,7 +175,10 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   }
   function finding(f){
     const card=el('section',undefined,'editor-comment');
-    card.append(el('strong',f.label+(f.stale?' · Awaiting verification':'')),el('p',f.problem));
+    card.dataset.severity=f.severity??'critical';
+    card.append(el('strong',(f.severity==='warning'?'Warning':'Critical')+' · '+f.label+(f.stale?' · Awaiting verification':'')),el('p',f.problem));
+    if(f.impact)card.append(el('p',f.impact));
+    if(f.fix)card.append(el('p',f.fix));
     if(f.reports?.length>1){
       const reports=el('details');reports.append(el('summary',f.reports.length+' reports'));
       for(const report of f.reports)reports.append(el('blockquote',report));
@@ -179,11 +219,17 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     article.append(el('h1','Checks'));
     if(meta.editing){
       const tabs=el('div',undefined,'editor-paragraph-tools');
-      for(const name of ['Open','Resolved','Ignored']){
-        const b=button(name,()=>{filter=name;draw();});
+      for(const name of ['Critical','Warnings','Resolved','Ignored']){
+        const label=name==='Critical'?name+' ('+findings.length+')':name==='Warnings'?name+' ('+warnings.length+')':name;
+        const b=button(label,()=>{filter=name;draw();});
         b.setAttribute('aria-pressed',String(filter===name));b.disabled=filter===name;tabs.append(b);
       }
       article.append(tabs);
+      if(filter==='Warnings'){
+        article.append(el('p',warnings.length?'Warnings are optional and do not prevent publication.':'No warnings.'));
+        for(const f of warnings)article.append(finding(f));
+        return;
+      }
       if(filter==='Ignored'){
         for(const rule of meta.exceptions??[]){
           const card=el('section',undefined,'editor-comment');
@@ -197,7 +243,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
         const history=meta.checks.flatMap(c=>(c.resolved??[]).map(f=>({...f,label:c.label})));
         for(const item of history){
           const card=el('section',undefined,'editor-comment');
-          card.append(el('strong',item.label),el('p',item.problem));
+          card.append(el('strong',item.label+(item.pending?' · Awaiting verification':'')),el('p',item.problem));
           for(const event of item.history??[])card.append(el('small',event));
           article.append(card);
         }
@@ -209,8 +255,8 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     if(dirty())article.append(el('p','Results apply to the saved draft. Review to include your edits.'));
     for(const c of meta.checks){
       const section=el('section',undefined,'review-check'),details=el('details');
-      section.dataset.state=c.status;
-      section.append(el('h3',(c.status==='Passed'?'✓ ':c.status==='Failed'?'✕ ':'○ ')+c.label+' · '+c.status));
+      section.dataset.state=c.staged?'Outdated':c.status;
+      section.append(el('h3',(c.staged?'○ ':c.status==='Passed'?'✓ ':c.status==='Failed'?'✕ ':'○ ')+c.label+' · '+checkSummary(c)));
       details.append(el('summary','Instructions and attempts'),el('p',c.instruction));
       c.attempts.forEach((v,i)=>details.append(el('p','Attempt '+(i+1)+' · '+v)));
       section.append(details);
@@ -220,7 +266,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
         for(const chapter of new Set(c.findings.map(f=>f.chapter)))section.append(button('Regenerate chapter '+(chapter+1)+' questions',()=>run('regenerate-questions',{chapter})));
       }
       if(c.key.startsWith('cards-'))section.append(button('Open round',()=>navigate(checkPage+Number(c.key.slice(6)))));
-      if(c.key==='translations'&&c.findings.length)section.append(button('Fix all',()=>run('fix')));
+      if(c.key==='translations'&&c.findings.length)section.append(button('Fix all critical',()=>run('fix')));
       if(c.key==='art')section.append(button('Generate covers',()=>run('regenerate-artwork')));
       for(const f of findings.filter(f=>f.label===c.label))section.append(finding(f));
       article.append(section);
@@ -258,7 +304,8 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   function controls(){
     const dirty=JSON.stringify(draft)!==baseline;
     primary.disabled=busy||!!saveJob;
-    primary.textContent=busy?'Working…':dirty?'Review':!meta.editing?(meta.version===meta.live?'Review as draft':'Publish'):passed?'Publish':unavailable?'Retry review':outdated?'Review':findings.length+' findings';
+    primary.title=meta.editing&&(dirty||outdated||unavailable)?'Review changed or incomplete checks and reuse current results.':'';
+    primary.textContent=busy?'Working…':dirty?'Review':!meta.editing?(meta.version===meta.live?'Review as draft':'Publish'):passed?'Publish':unavailable?'Retry review':outdated?'Review':findings.length+' critical';
     versionPicker.disabled=busy||!!saveJob;
     save.disabled=!dirty||busy||!!saveJob;cancel.disabled=!dirty&&!revisionJob&&!proposals.length&&!saveJob;
   }
@@ -431,7 +478,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   }
   function revisionPanel(s){
     const panel=el('section',undefined,'revision-panel'),instructions=el('textarea',undefined,'revision-instructions');
-    const comments=passageComments(s,findings,feedback,anchors,draft.resolutions);
+    const comments=passageComments(s,allFindings,feedback,anchors,draft.resolutions);
     if(comments.length){
       const details=el('details'),list=el('ul');
       details.append(el('summary',comments.length+(comments.length===1?' comment included':' comments included')));
@@ -451,7 +498,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
         const state=await poll(job,msg=>{
           revisionJob.message=msg;const node=article.querySelector('.revision-progress');if(node)progress(node,msg);
         });
-        if(state)proposals.push({s,live,source,...state.result});
+        if(state)proposals.push({...state.result,s,live,source,comments});
       }finally{
         revisionJob=null;
         if(active()){
@@ -467,6 +514,22 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     instructions.oninput();
     panel.append(el('blockquote',chapters[s.chapter].paragraphs.slice(s.first,s.last+1).map((p,i)=>p.text.slice(i===0?s.start:0,i===s.last-s.first?s.end:undefined)).join('\n')),instructions,send,button('Dismiss',()=>{selection=null;draw();}));return panel;
   }
+  function stageResolutions(comments,changed){
+    const ids=new Set(comments.filter(c=>c.findingId&&changed.has(c.paragraph)).map(c=>c.findingId));
+    if(!ids.size)return;
+    for(const c of meta.checks){
+      const accepted=c.findings.filter(f=>ids.has(f.findingId));
+      if(!accepted.length)continue;
+      c.findings=c.findings.filter(f=>!ids.has(f.findingId));
+      c.staged=true;
+      for(const f of accepted){
+        draft.acceptedFindings.push(f.findingId);
+        (c.resolved??=[]).push({...f,pending:true,history:[...f.history??[],'Accepted passage revision.']});
+      }
+    }
+    collectFindings();showSummary();findingActions();
+    status.textContent='Resolved · Awaiting verification';
+  }
   function proposalCard(item){
     const {s,live,source,replacements,translations}=item;
     const box=el('section',undefined,'revision-panel');
@@ -480,14 +543,22 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     box.append(el('h3','Passage revision'),el('small','Current wording'),current,el('small','Proposed paragraphs'),proposed,el('p',translations.join('\n')));
     for(const change of item.senses??[])box.append(el('p',change.word+' · '+change.before+' → '+change.meaning));
     function remove(){proposals.splice(proposals.indexOf(item),1);draw();}
-    box.append(button('Accept',()=>{merged().forEach((value,i)=>{
-      updateText(s.chapter,s.first+i,value);
-      const p=chapters[s.chapter].paragraphs[s.first+i];
-      Object.assign(p,{english:translations[i],translate:value!==expected[i]});
-      if(value===expected[i])for(const change of item.senses??[]){
-        if(change.paragraph===s.first+i)(p.senses??={})[change.token]=change.sense;
-      }
-    });remove();}),button('Dismiss',remove));return box;
+    box.append(button('Accept',()=>{
+      const changed=new Set();
+      merged().forEach((value,i)=>{
+        const j=s.first+i,p=chapters[s.chapter].paragraphs[j];
+        const before=JSON.stringify([p.text,p.english,p.senses]);
+        updateText(s.chapter,j,value);
+        Object.assign(p,{english:translations[i],translate:value!==expected[i]});
+        if(value!==expected[i])return;
+        for(const change of item.senses??[]){
+          if(change.paragraph===j)(p.senses??={})[change.token]=change.sense;
+        }
+        if(before!==JSON.stringify([p.text,p.english,p.senses]))changed.add(j);
+      });
+      stageResolutions(item.comments,changed);
+      remove();
+    }),button('Dismiss',remove));return box;
   }
   function practice({chapter,round}){
     article.append(el('h1','Word practice '+round),
@@ -512,12 +583,18 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       for(const f of findings.filter(f=>f.round===round&&f.question===question))box.append(finding(f));
       article.append(box);
     });
+    warningList(warnings.filter(f=>f.round===round));
     for(const f of findings.filter(f=>f.round===round&&f.question==null))article.append(finding(f));
   }
   function chapter(){
     const c=chapters[page],source=story.chapters[page],pane=el('div',undefined,'editor-passages');
     article.append(el('small','Chapter '+(page+1)),editable('Chapter title',c.title,v=>{c.title=v;navigation();}));
-    article.append(button('Verify chapter',()=>run('review',{chapter:page})),button('Fix chapter',()=>run('fix',{chapter:page})));
+    const local=allFindings.filter(f=>!f.round&&f.chapter===page);
+    if(meta.editing)article.append(el('p',counts(local)));
+    article.append(button('Verify chapter',()=>run('review',{chapter:page})));
+    if(local.some(f=>f.severity!=='warning'))article.append(button('Fix chapter',()=>run('fix',{chapter:page})));
+    if(meta.editing)article.append(button('Improve writing',()=>run('improve',{chapter:page})));
+    warningList(local.filter(f=>f.severity==='warning'));
     if(source.situation)article.append(el('p',source.situation));
     if(source.paper){pane.classList.add('chapter-text','scenario-paper');pane.dataset.layout=source.paper.layout??'note';}
     if(source.speakers)pane.classList.add('editor-dialogue');

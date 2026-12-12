@@ -18,14 +18,22 @@ async function fixture(){
   const story:Story={id,title:'Tea',storyLevel:0.5,chapters:[{title:'Tea',paragraphs:[[{text:'茶',entry:'茶',sense:1}]],
     translations:['Tea'],questions:[{word:'茶',sense:1,characters:[],prompt:{en:'What drink?',zh:''},choices:['Tea','Water','Juice'].map(en=>({en,zh:''})),correct:0,paragraph:0,token:0}]}]};
   await store.saveStory(story);
-  const review=async(write:(prompt:string)=>Promise<string>)=>{
+  const review=async(write:(prompt:string)=>Promise<string>,only?:string)=>{
     const job=await enqueueAction(pool,id,'review');
-    await runReview(pool,id,job.id,write);
+    await runReview(pool,id,job.id,write,only);
     return loadVersion(pool,id);
   };
   return {store,pool,id,review};
 }
-const pass=async(prompt:string)=>JSON.stringify(prompt.startsWith('Reconstruct')?{plan:'Tea in one chapter.'}:{findings:[]});
+const payload=(prompt:string)=>JSON.parse(prompt.split('\n').at(-1)!);
+const resolvedIds=(prompt:string)=>payload(prompt).previous?.map((f:any)=>f.id)??[];
+const pass=async(prompt:string)=>{
+  if(prompt.startsWith('Reconstruct'))return JSON.stringify({plan:'Tea in one chapter.'});
+  if(prompt.startsWith('Adjudicate'))return JSON.stringify({decisions:payload(prompt).reports.map((r:any)=>({
+    ids:[r.id],severity:r.severity,impact:'Misleads the reader',fix:'Correct the passage'
+  }))});
+  return JSON.stringify({findings:[],resolvedIds:resolvedIds(prompt)});
+};
 
 test('legacy review is lazy, publication is explicit and rollback preserves a draft and pinned sessions',async()=>{
   const {store,pool,id,review}=await fixture();
@@ -57,10 +65,10 @@ test('legacy review is lazy, publication is explicit and rollback preserves a dr
 });
 test('failed reviewers and stale responses cannot authorize publication',async()=>{
   const {pool,id,review}=await fixture();
-  const failed=await review(async prompt=>prompt.includes('continuity')?JSON.stringify({findings:[{problem:'Wrong day'},{problem:'Wrong name'}]}):pass(prompt));
+  const failed=await review(async prompt=>prompt.startsWith('Check subject')?JSON.stringify({findings:[{problem:'Wrong day'},{problem:'Wrong name'}]}):pass(prompt));
   assert.equal(failed.checks.find(c=>c.key==='coherence')?.findings.length,2);
   await assert.rejects(versionAction(pool,id,'publish',failed),/Review/);
-  await assert.rejects(review(async()=>'{bad json'),/unavailable/);
+  await assert.rejects(review(async()=>'{bad json','coherence'),/unavailable/);
   await assert.rejects(review(async prompt=>{
     await pool.query("UPDATE story_drafts SET plan=to_jsonb('new plan'::text) WHERE id=$1",[id]);
     return pass(prompt);
@@ -98,7 +106,7 @@ test('initial repair stops when no progress is made and leaves the unresolved fi
   let reviews=0;
   await runReview(pool,id,job,async prompt=>{
     if(prompt.startsWith('Correct the chapter'))return JSON.stringify({paragraphs:[{paragraph:0,text:'茶！',english:'Tea!'}]});
-    if(prompt.includes('continuity')){
+    if(prompt.startsWith('Check subject')){
       reviews++;
       return JSON.stringify({findings:[{chapter:0,paragraph:0,problem:'Continuity',replacement:reviews%2?'茶！':'茶。'}]});
     }
@@ -125,8 +133,8 @@ test('one story exception groups duplicate evidence, survives publication and ca
   assert.deepEqual(ignored.checks.flatMap(c=>c.findings.map(f=>f.problem)),['Wrong sense']);
   const verified=await review(async p=>{
     assert.match(p,/Too advanced/);
-    return JSON.stringify({findings:[level]});
-  });
+    return JSON.stringify({findings:[level],resolvedIds:resolvedIds(p)});
+  },'language-0');
   assert.ok(ready(verified.checks));
   await versionAction(pool,id,'publish',verified);
   const next=await review(async p=>p.startsWith('Check HSK')?JSON.stringify({findings:[level]}):pass(p));
@@ -153,7 +161,7 @@ test('one chapter fix waits for both reviewers, resolves on recheck and supports
     if(p.startsWith('Check HSK')&&!p.includes('A cup of tea.'))return JSON.stringify({findings:[{problem:'A'},{problem:'B'}]});
     return pass(p);
   },undefined,0,undefined,{action:'fix',chapter:0});
-  assert.deepEqual(calls,['Reconstruct','Check','Verify','Correct','Check']);
+  assert.deepEqual(calls,['Reconstruct','Check','Verify','Adjudicate','Correct','Check']);
   const fixed=await loadVersion(pool,id);
   assert.equal(fixed.checks.find(c=>c.key==='language-0')!.resolved?.length,2);
   assert.equal(fixed.checks.find(c=>c.key==='coherence')!.status,'Waiting');
@@ -171,7 +179,7 @@ test('regression and failed recheck both keep the last verified text and open fi
   const fix=async(reply:string)=>{
     const job=await enqueueAction(pool,id,'fix');
     await runReview(pool,id,job.id,async p=>p.startsWith('Correct the chapter')?
-      JSON.stringify({paragraphs:[{paragraph:0,english:'Worse'}]}):reply,undefined,0,undefined,{action:'fix',chapter:0,paragraph:0});
+      JSON.stringify({paragraphs:[{paragraph:0,english:'Worse'}]}):p.startsWith('Adjudicate')?pass(p):reply,undefined,0,undefined,{action:'fix',chapter:0,paragraph:0});
   };
   await fix(JSON.stringify({findings:[{problem:'New issue'},{problem:'Another'}]}));
   await assert.rejects(fix('bad response'),/unavailable/);
@@ -217,4 +225,193 @@ test('a passage fix includes coherence findings there and never rewrites another
   assert.equal(draft.story.chapters[0].translations![0],'Tea!');
   assert.ok(ready(draft.checks));
   assert.equal(draft.checks.find(c=>c.key==='coherence')!.resolved?.[0].history?.length,1);
+});
+
+test('editorial decisions consolidate evidence and allow publication with warnings only',async()=>{
+  const {pool,id,review}=await fixture();
+  let calls=0;
+  const draft=await review(async p=>{
+    if(p.startsWith('Check HSK'))return JSON.stringify({findings:[
+      {paragraph:0,problem:'Difficult word'},{paragraph:0,problem:'Above target level'},{paragraph:0,problem:'Prefer a synonym'}
+    ]});
+    if(!p.startsWith('Adjudicate'))return pass(p);
+    calls++;
+    assert.equal(payload(p).reports.length,3);
+    return JSON.stringify({decisions:[{ids:[0,1],severity:'warning'},{ids:[2],severity:'dismiss'}]});
+  });
+  assert.equal(calls,1);
+  const items=draft.checks.flatMap(c=>c.findings);
+  assert.equal(items.length,1);
+  assert.equal(items[0].reports?.length,2);
+  assert.equal(items[0].severity,'warning');
+  assert.ok(ready(draft.checks));
+  const job=await enqueueAction(pool,id,'fix');
+  await runReview(pool,id,job.id,async()=>{throw Error('Warnings must not trigger repairs.');},undefined,0,undefined,{action:'fix'});
+  await versionAction(pool,id,'publish',draft);
+  assert.equal((await loadVersion(pool,id)).live,2);
+});
+
+test('missing editorial decisions fail closed and structural checks stay critical',async()=>{
+  const {pool,id,review}=await fixture();
+  await assert.rejects(review(async p=>p.startsWith('Check HSK')?JSON.stringify({findings:[{problem:'Wrong translation'}]}):
+    p.startsWith('Adjudicate')?'{"decisions":[]}':pass(p)),/unavailable/);
+  const draft=await loadVersion(pool,id);
+  assert.equal(draft.checks.find(c=>c.key==='language-0')?.status,'Unavailable');
+  await assert.rejects(versionAction(pool,id,'publish',draft),/Review/);
+  await pool.query("UPDATE story_drafts SET content=jsonb_set(content,'{chapters,0,translations,0}','null') WHERE id=$1",[id]);
+  const checked=await review(pass);
+  const translation=checked.checks.find(c=>c.key==='translations')!.findings[0];
+  assert.equal(translation.severity,'critical');
+  assert.equal(translation.rule,undefined);
+  assert.ok(!ready(checked.checks));
+});
+
+test('fix targets critical issues and accepts a verified correction with more warnings',async()=>{
+  const {pool,id,review}=await fixture();
+  const warnings=[{problem:'Long sentence',severity:'warning'},{problem:'Advanced word',severity:'warning'}];
+  await review(async p=>p.startsWith('Check HSK')?JSON.stringify({findings:[{problem:'Wrong meaning'},warnings[0]]}):pass(p));
+  const job=await enqueueAction(pool,id,'fix');
+  let fixes=0;
+  await runReview(pool,id,job.id,async p=>{
+    if(p.startsWith('Correct the chapter')){
+      fixes++;
+      const {issues}=payload(p).feedback;
+      assert.deepEqual(issues.map((f:any)=>f.problem),['Wrong meaning']);
+      return JSON.stringify({changes:[{id:issues[0].id,summary:'Updated the English meaning.'}],paragraphs:[{paragraph:0,english:'Tea!'}]});
+    }
+    if(p.startsWith('Check HSK'))return JSON.stringify({resolvedIds:resolvedIds(p),findings:[...warnings,{problem:'Awkward wording',severity:'warning'}]});
+    return pass(p);
+  },undefined,0,undefined,{action:'fix',chapter:0});
+  const result=await loadVersion(pool,id);
+  assert.equal(fixes,1);
+  assert.ok(ready(result.checks));
+  const language=result.checks.find(c=>c.key==='language-0')!;
+  assert.equal(language.findings.length,3);
+  assert.equal(language.resolved?.[0].history?.[0],'Updated the English meaning.');
+  assert.equal(result.story.chapters[0].translations![0],'Tea!');
+});
+
+test('manual fixes stop after three improving passes and retain the remaining blocker',async()=>{
+  const {pool,id,review}=await fixture();
+  await review(async p=>p.startsWith('Check HSK')?JSON.stringify({findings:['A','B','C','D'].map(problem=>({problem}))}):pass(p));
+  const job=await enqueueAction(pool,id,'fix');
+  let count=0;
+  await runReview(pool,id,job.id,async p=>{
+    if(p.startsWith('Correct the chapter'))return JSON.stringify({paragraphs:[{paragraph:0,english:'Tea version '+(++count)}]});
+    if(p.startsWith('Check HSK'))return JSON.stringify({resolvedIds:resolvedIds(p).slice(0,1),findings:[]});
+    return pass(p);
+  },undefined,0,undefined,{action:'fix',chapter:0});
+  const draft=await loadVersion(pool,id);
+  assert.equal(count,3);
+  assert.match((await pool.query('SELECT detail FROM catalog_jobs WHERE id=$1',[job.id])).rows[0].detail,/3 of 4 critical issues cleared/);
+  assert.deepEqual(draft.checks.flatMap(c=>c.findings.map(f=>f.problem)),['D']);
+  assert.ok(!ready(draft.checks));
+});
+
+test('Improve writing runs separately on clean text, rechecks and supports undo',async()=>{
+  const {pool,id,review}=await fixture();
+  await review(pass);
+  const job=await enqueueAction(pool,id,'improve',undefined,{chapter:0});
+  const calls:string[]=[];
+  await runReview(pool,id,job.id,async p=>{
+    calls.push(p.split(' ')[0]);
+    if(p.startsWith('Improve the writing'))return JSON.stringify({paragraphs:[{paragraph:0,english:'A cup of tea.'}]});
+    return pass(p);
+  },undefined,0,undefined,{action:'improve',chapter:0});
+  const draft=await loadVersion(pool,id);
+  assert.deepEqual(calls,['Improve','Check']);
+  assert.equal(draft.story.chapters[0].translations![0],'A cup of tea.');
+  await versionAction(pool,id,'undo',draft);
+  assert.equal((await loadVersion(pool,id)).story.chapters[0].translations![0],'Tea');
+});
+
+test('full and chapter reviews reuse unchanged blockers, warnings and passes across chapters',async()=>{
+  const {pool,id,review}=await fixture();
+  await versionAction(pool,id,'draft',{version:1});
+  await pool.query(`UPDATE story_drafts SET content=jsonb_set(content,'{chapters}',
+    (content->'chapters') || (content->'chapters')) WHERE id=$1`,[id]);
+  const draft=await review(async p=>{
+    if(p.startsWith('Check HSK'))return JSON.stringify({findings:payload(p).chapter===0?
+      [{problem:'Incorrect translation',paragraph:0}]:[{problem:'Awkward wording',severity:'warning',paragraph:0}]});
+    return pass(p);
+  });
+  const calls:string[]=[];
+  const track=async(p:string)=>{calls.push(p);return pass(p);};
+  const unchanged=await review(track);
+  assert.equal(ready(unchanged.checks),false);
+  assert.deepEqual(unchanged.checks,draft.checks);
+  const chapter=await enqueueAction(pool,id,'review',undefined,{chapter:0});
+  await runReview(pool,id,chapter.id,track,undefined,0,undefined,{chapter:0});
+  assert.equal(calls.length,0);
+  assert.match((await pool.query('SELECT detail FROM catalog_jobs WHERE id=$1',[chapter.id])).rows[0].detail,/No AI calls/);
+  await queueEditorJob(pool,id,'check-edits',{version:2,edition:edition(draft.story),revision:draft.revision,
+    title:'Tea',teaser:'',focus:[],plan:draft.plan,chapters:['A cup of tea.','Tea'].map(english=>({
+      title:'Tea',paragraphs:[{text:'茶',english,translate:false}]
+    }))});
+  const fixed=await review(track);
+  assert.equal(calls.length,1);
+  assert.match(calls[0],/^Check HSK/);
+  assert.equal(payload(calls[0]).chapter,0);
+  assert.ok(ready(fixed.checks));
+  for(const c of draft.checks.filter(c=>c.hash&&c.key!=='language-0'))
+    assert.deepEqual(fixed.checks.find(item=>item.key===c.key),c);
+  await review(track);
+  assert.equal(calls.length,1);
+  await review(track,'answers-1');
+  assert.equal(calls.length,2);
+  assert.match(calls[1],/^Verify every/);
+});
+
+test('a shared critical finding is shown once and both affected reviewers confirm its resolution',async()=>{
+  const {pool,id,review}=await fixture();
+  const draft=await review(async p=>p.startsWith('Check HSK')||p.startsWith('Verify every')?
+    JSON.stringify({findings:[{paragraph:0,problem:'Ambiguous wording'}]}):pass(p));
+  assert.equal(draft.checks.flatMap(c=>c.findings).length,1);
+  assert.deepEqual(draft.checks.find(c=>c.key==='answers-0')?.shared,['Language · Chapter 1']);
+  await pool.query(`UPDATE story_drafts SET content=jsonb_set(content,'{chapters,0,translations,0}',to_jsonb('Some tea.'::text)) WHERE id=$1`,[id]);
+  const calls:string[]=[];
+  const checked=await review(async p=>{calls.push(p.split(' ')[0]);return pass(p);});
+  assert.deepEqual(calls,['Check','Verify']);
+  assert.ok(ready(checked.checks));
+  assert.equal(checked.checks.flatMap(c=>c.resolved??[]).length,1);
+});
+
+test('accepted sense corrections stay resolved across Save, require review and reopen on recurrence',async()=>{
+  const {pool,id,review}=await fixture();
+  const issue={category:'sense',subject:'叫',problem:'Wrong gloss for a bell ringing',chapter:0,paragraph:0};
+  const senses=catalog.get('word','叫')!.senses;
+  const token={text:'叫',entry:'叫',sense:senses[0].id,meaning:senses[0].meaning};
+  await versionAction(pool,id,'draft',{version:1});
+  await pool.query(`UPDATE story_drafts SET content=jsonb_set(jsonb_set(content,'{chapters,0,paragraphs,0,0}',$2),
+    '{chapters,0,questions,0,word}',to_jsonb('叫'::text)) WHERE id=$1`,[id,JSON.stringify(token)]);
+  const report=async(p:string)=>p.startsWith('Check HSK')?
+    JSON.stringify({findings:[issue,{...issue,evidence:'Same problem'}]}):pass(p);
+  const draft=await review(report);
+  const finding=draft.checks.flatMap(c=>c.findings)[0];
+  assert.ok(finding.findingId);
+  assert.equal(finding.reports?.length,2);
+  const save=async(current:typeof draft,sense:string)=>queueEditorJob(pool,id,'check-edits',{
+    version:2,edition:edition(current.story),revision:current.revision,title:'Tea',teaser:'',focus:[],plan:current.plan,
+    acceptedFindings:[finding.findingId],chapters:[{title:'Tea',paragraphs:[{text:'叫',english:'Tea',translate:false,senses:{0:sense}}]}]
+  });
+  await save(draft,senses[1].id);
+  const saved=await loadVersion(pool,id);
+  const language=saved.checks.find(c=>c.key==='language-0')!;
+  assert.equal(language.status,'Outdated');
+  assert.equal(language.findings.length,0);
+  assert.equal(language.resolved?.length,1);
+  assert.equal(language.resolved?.[0].pending,true);
+  await assert.rejects(versionAction(pool,id,'publish',saved),/Review/);
+  await assert.rejects(review(async()=>'{bad'),/unavailable/);
+  assert.equal((await loadVersion(pool,id)).checks.find(c=>c.key==='language-0')!.resolved?.[0].pending,true);
+  const reopened=await review(report);
+  const open=reopened.checks.flatMap(c=>c.findings);
+  assert.equal(open.length,1);
+  assert.deepEqual(open[0].history,['Accepted passage revision.','Reopened after verification.']);
+  await save(reopened,senses[0].id);
+  const verified=await review(pass);
+  assert.ok(ready(verified.checks));
+  const history=verified.checks.flatMap(c=>c.resolved??[]);
+  assert.equal(history.length,1);
+  assert.equal(history[0].pending,undefined);
 });

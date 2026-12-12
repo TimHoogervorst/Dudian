@@ -61,7 +61,7 @@ export async function versionAction(pool:Pool,id:string,action:string,input:any)
       }else{
         const rules=row.exceptions.filter(r=>r.key!==input.key);
         if(action==='ignore'){
-          const finding=row.checks.filter(c=>c.hash&&c.status==='Failed').flatMap(c=>c.findings).find(f=>f.rule?.key===input.key);
+          const finding=row.checks.filter(c=>c.hash&&['Passed','Failed'].includes(c.status)).flatMap(c=>c.findings).find(f=>f.rule?.key===input.key);
           if(!finding?.rule)throw new HttpError(400,'Only current editorial findings can be ignored.');
           rules.push(finding.rule);
         }else if(rules.length===row.exceptions.length)throw new HttpError(400,'Unknown exception.');

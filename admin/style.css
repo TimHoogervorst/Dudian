@@ -184,6 +184,8 @@ main > label { width:max-content; max-width:100% }
 .editor-dialogue .editor-paragraph[data-speaker="0"] {margin:1rem 0 1rem 9%}
 .editor-prose mark {background:#ffe485;color:#392a13;border-radius:2px;cursor:pointer}
 .editor-comment,.revision-panel {border-left:3px solid #c59232;background:var(--surface,#fff9ec);padding:.7rem 1rem;margin:1rem 0;font:1rem/1.5 var(--sans);letter-spacing:normal}
+.editor-comment[data-severity="critical"] {border-color:var(--red)}
+.editor-comment[data-severity="critical"]>strong {color:var(--red)}
 .editor-comment blockquote,.revision-panel blockquote {margin:.5rem 0;font-family:var(--serif)}
 .editor-lines,.editor-comment blockquote,.revision-panel p {white-space:pre-line}
 .story-editor button+button {margin-inline-start:.35rem}

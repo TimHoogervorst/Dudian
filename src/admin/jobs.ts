@@ -165,7 +165,7 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
     let progress=Promise.resolve();
     try{
       if(job.story_id){
-        if(job.request.action==='review'||job.request.action==='fix'||job.request.action==='regenerate-practice'&&job.request.round)
+        if(job.request.action==='review'||job.request.action==='fix'||job.request.action==='improve'||job.request.action==='regenerate-practice'&&job.request.round)
           await runReview(pool,job.story_id,job.id,write,job.request.round?'practice-'+job.request.round:job.request.only,0,undefined,job.request);
         else if(job.request.action==='check-edits'||job.request.action==='revise-passage')await runEditorJob(pool,job.id,job.story_id,job.request.action,write);
         else if(job.request.action==='regenerate-questions')await regenerateQuestions(pool,job.story_id,write,job.id,job.request);
