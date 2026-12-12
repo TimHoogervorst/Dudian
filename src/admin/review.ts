@@ -1,3 +1,4 @@
+import {reviewBatch,runChecks} from './review-batch.ts';
 import {arbitrate,reviewerInstructions,type Report} from './editorial.ts';
 import {catalog} from '../catalog.ts';
 import {formatRules} from '../reading-format.ts';
@@ -186,7 +187,7 @@ export function checkList(row:Draft,art:boolean){
 }
 export const ready=(checks:ReturnType<typeof checkList>)=>checks.length>0&&checks.every(c=>c.status==='Passed');
 
-type Target={action?:string;chapter?:number;paragraph?:number;question?:number;round?:number;word?:string};
+type Target={action?:string;retry?:boolean;chapter?:number;paragraph?:number;question?:number;round?:number;word?:string};
 type Check=ReturnType<typeof checkList>[number];
 export const undoKey=(story:Story,plan:string)=>digest([story,plan]);
 
@@ -202,7 +203,7 @@ function record(old:Result|undefined,result:Result){
   return result;
 }
 
-export async function runReview(pool:Pool,id:string,job:string,write:CandidateWriter,only?:string,repairs=0,expected?:string,target:Target={}):Promise<void>{
+export async function runReview(pool:Pool,id:string,job:string,write:CandidateWriter,only?:string,repairs=0,expected?:string,target:Target={},slots=1):Promise<void>{
   const row:Draft&{revision:string}=(await pool.query(`SELECT revision,content,plan,checks,image IS NOT NULL AND dark_image IS NOT NULL AS illustrated,
     (SELECT rules FROM story_exceptions WHERE id=$1) rules FROM story_drafts WHERE id=$1`,[id])).rows[0];
   if(!row)throw new HttpError(409,'Draft no longer available.');
@@ -257,7 +258,7 @@ export async function runReview(pool:Pool,id:string,job:string,write:CandidateWr
     const tasks=reviewers.filter(c=>{
       if(only)return true; // Explicit single-check requests bypass reuse.
       if(c.status==='Passed')return false;
-      if(c.status==='Failed')return draft.checks[c.key].findings.some(f=>f.severity!=='warning'&&affected.has(identity(f)));
+      if(c.status==='Failed')return target.retry===true||draft.checks[c.key].findings.some(f=>f.severity!=='warning'&&affected.has(identity(f)));
       return true;
     });
     if(!fixing&&!only){
@@ -266,10 +267,24 @@ export async function runReview(pool:Pool,id:string,job:string,write:CandidateWr
         'All AI checks in this review were up to date. No AI calls made.';
     }
     let unavailable=false;
-    const pending=new Map<string,Result>(),reports:Report[]=[];
+    const batch=!candidate&&!fixing&&!only&&tasks.length?
+      await reviewBatch(pool,id,job,row.revision,tasks):undefined;
+    const pending=new Map<string,Result>();
+    const byReviewer=new Map<string,Report[]>();
+    async function finish(key:string,result:Result){
+      result.attempts.push(result.error||result.findings.map(f=>(f.severity??'critical')+' · '+f.problem).join(' · ')||'Passed');
+      draft.checks[key]=record(draft.checks[key],result);
+      if(batch){
+        const check=checkList(draft,false).find(c=>c.key===key)!;
+        const critical=check.findings.filter(f=>f.severity!=='warning').length;
+        const detail=check.status==='Failed'?(critical?critical+' critical':'Shared critical finding'):check.status;
+        await batch.finish(key,result,detail,result.error);
+      }
+    }
     const ignored=(f:Finding)=>draft.rules?.some(r=>r.key===f.rule?.key);
-    for(const c of tasks){
-      await progress((candidate?'Rechecking ':'Verifying ')+c.label);
+    async function run(c:Check){
+      if(batch)await batch.stage(c.key,'checking','Verifying');
+      else await progress((candidate?'Rechecking ':'Verifying ')+c.label);
       const old=draft.checks[c.key];
       const result:Result={hash:c.hash,findings:[],attempts:[...c.attempts]};
       try{
@@ -292,15 +307,22 @@ export async function runReview(pool:Pool,id:string,job:string,write:CandidateWr
         if(!Array.isArray(resolved)||resolved.some(id=>!previous.some(f=>identity(f)===id)))throw Error('Unknown resolution.');
         for(const prior of previous)if(!resolved.includes(identity(prior))&&!result.findings.some(f=>identity(f)===identity(prior)))
           result.findings.push({...structuredClone(prior),pending:false});
-        for(const finding of result.findings)if(!ignored(finding))reports.push({reviewer:c.key,finding});
+        const reports=result.findings.filter(f=>!ignored(f)).map(finding=>({reviewer:c.key,finding}));
+        if(reports.length)byReviewer.set(c.key,reports);
         if(question!==undefined){
           result.findings.push(...(old?.findings??[]).filter(f=>f.question!==question));
           if(old?.hash!==c.hash||old.error)result.hash='';
         }
       }catch(error){result.error=(error as Error).message;result.findings=old?.findings??[];unavailable=true;}
-      pending.set(c.key,result);
+      if(!byReviewer.has(c.key))await finish(c.key,result);
+      else {
+        pending.set(c.key,result);
+        await batch?.stage(c.key,'editorial','Awaiting editorial review');
+      }
     }
-    if(reports.length){
+    async function adjudicate(){
+      const reports=tasks.flatMap(c=>byReviewer.get(c.key)??[]);
+      if(!reports.length)return;
       await progress('Editorial review');
       try{
         const dismissed=await arbitrate(write,draft.content,plan,draft.rules??[],reports);
@@ -314,11 +336,16 @@ export async function runReview(pool:Pool,id:string,job:string,write:CandidateWr
         }
       }
     }
-    for(const [key,result] of pending){
-      result.attempts.push(result.error||result.findings.map(f=>(f.severity??'critical')+' · '+f.problem).join(' · ')||'Passed');
-      draft.checks[key]=record(draft.checks[key],result);
+    try{
+      if(batch)await progress('Reviewing '+tasks.length+' checks');
+      await runChecks(tasks,batch?slots:1,run);
+      await adjudicate();
+      for(const [key,result] of pending)await finish(key,result);
+      if(!candidate)await save();
+    }catch(error){
+      await batch?.stop();
+      throw error;
     }
-    if(!candidate)await save();
     if(unavailable)throw Error('Some reviewers were unavailable. Retry the incomplete checks.');
   }
   if(target.action==='regenerate-practice'&&target.round){

@@ -95,10 +95,11 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   }
   const passed=meta.checks.length&&meta.checks.every(c=>c.status==='Passed');
   const outdated=meta.checks.some(c=>['Waiting','Outdated'].includes(c.status));
-  const unavailable=meta.checks.some(c=>c.status==='Unavailable');
+  const retryable=meta.checks.some(c=>c.status==='Unavailable'||c.hash&&c.status==='Failed');
   const primary=button('',async()=>{
     if(busy)return;
-    if(!dirty()&&meta.editing&&findings.length&&!outdated&&!unavailable){filter='Critical';navigate(checkPage);return;}
+    if(!dirty()&&meta.editing&&retryable)return run('review',{retry:true});
+    if(!dirty()&&meta.editing&&findings.length&&!outdated){filter='Critical';navigate(checkPage);return;}
     if(!dirty()&&((!meta.editing&&meta.version!==meta.live)||passed)){
       await api(path+'/publish',{version:meta.version,revision:meta.revision});return refresh({version:meta.version,page});
     }
@@ -132,14 +133,14 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     }
   }
   function checkSummary(c){
-    return (c.staged?'Awaiting verification':c.status)+(c.findings.length?' · '+counts(c.findings):'')+
+    return (c.progress??(c.staged?'Awaiting verification':c.status))+(c.findings.length?' · '+counts(c.findings):'')+
       (c.shared?.length?' · Shared with '+c.shared.join(', '):'');
   }
   const summary=el('div',undefined,'checks-summary');
   function showSummary(){
     summary.replaceChildren();
     for(const c of meta.checks){
-      const row=el('div',c.label,c.staged?'outdated':c.status.toLowerCase());
+      const row=el('div',c.label,c.staged||c.progress?'outdated':c.status.toLowerCase());
       row.append(el('strong',checkSummary(c)));summary.append(row);
     }
   }
@@ -255,8 +256,8 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     if(dirty())article.append(el('p','Results apply to the saved draft. Review to include your edits.'));
     for(const c of meta.checks){
       const section=el('section',undefined,'review-check'),details=el('details');
-      section.dataset.state=c.staged?'Outdated':c.status;
-      section.append(el('h3',(c.staged?'○ ':c.status==='Passed'?'✓ ':c.status==='Failed'?'✕ ':'○ ')+c.label+' · '+checkSummary(c)));
+      section.dataset.state=c.staged||c.progress?'Outdated':c.status;
+      section.append(el('h3',(c.staged||c.progress?'○ ':c.status==='Passed'?'✓ ':c.status==='Failed'?'✕ ':'○ ')+c.label+' · '+checkSummary(c)));
       details.append(el('summary','Instructions and attempts'),el('p',c.instruction));
       c.attempts.forEach((v,i)=>details.append(el('p','Attempt '+(i+1)+' · '+v)));
       section.append(details);
@@ -304,21 +305,37 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   function controls(){
     const dirty=JSON.stringify(draft)!==baseline;
     primary.disabled=busy||!!saveJob;
-    primary.title=meta.editing&&(dirty||outdated||unavailable)?'Review changed or incomplete checks and reuse current results.':'';
-    primary.textContent=busy?'Working…':dirty?'Review':!meta.editing?(meta.version===meta.live?'Review as draft':'Publish'):passed?'Publish':unavailable?'Retry review':outdated?'Review':findings.length+' critical';
+    primary.title=!dirty&&retryable?'Retry all outstanding AI checks. Passed checks are reused.':meta.editing&&(dirty||outdated)?'Review changed or incomplete checks and reuse current results.':'';
+    primary.textContent=busy?'Working…':dirty?'Review':!meta.editing?(meta.version===meta.live?'Review as draft':'Publish'):passed?'Publish':retryable?'Retry review':outdated?'Review':findings.length+' critical';
     versionPicker.disabled=busy||!!saveJob;
     save.disabled=!dirty||busy||!!saveJob;cancel.disabled=!dirty&&!revisionJob&&!proposals.length&&!saveJob;
   }
-  function markDirty(){controls();}
+  function markDirty(){controls();chapterMarks();}
   function editable(label,value,oninput,multiline=false){
     const node=el(multiline?'textarea':'input');node.value=value;node.setAttribute('aria-label',label);
     node.oninput=()=>{oninput(node.value);markDirty();};return node;
   }
   function navigate(to){page=to;selection=null;openReport=null;draw();}
+  function chapterMarks(){
+    const saved=dirty()?JSON.parse(baseline):null;
+    for(const b of nav.querySelectorAll('[data-chapter-index]')){
+      const i=Number(b.dataset.chapterIndex);
+      const changed=saved&&(saved.plan!==draft.plan||JSON.stringify(saved.focus)!==JSON.stringify(draft.focus)||
+        JSON.stringify(saved.chapters[i])!==JSON.stringify(chapters[i])||
+        Object.keys(draft.questions).some(k=>k.startsWith(i+'-')&&JSON.stringify(saved.questions[k])!==JSON.stringify(draft.questions[k])));
+      const checks=['language-'+i,'answers-'+i].map(key=>meta.checks.find(c=>c.key===key));
+      const complete=!changed&&checks.every(c=>c?.status==='Passed'&&!c.progress&&!c.staged)&&
+        !findings.some(f=>!f.round&&f.chapter===i);
+      b.classList.toggle('chapter-passed',complete);
+      if(complete)b.setAttribute('aria-label',chapters[i].title+' · Chapter checks passed');
+      else b.removeAttribute('aria-label');
+    }
+  }
   function navigation(){
     const list=el('ol');
     ['Introduction',...chapters.map(c=>c.title),'Activity','Plan','Checks'+(findings.length?' ('+findings.length+')':'')].forEach((label,i)=>{
       const item=el('li'),b=button(label,()=>navigate(i-1));
+      if(chapters[i-1])b.dataset.chapterIndex=i-1;
       if(page===i-1)b.setAttribute('aria-current','page');
       item.append(b);list.append(item);
       for(const r of rounds.filter(r=>r.chapter===i-1)){
@@ -327,7 +344,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
         li.append(practice);list.append(li);
       }
     });
-    nav.replaceChildren(el('h2','Contents'),list);
+    nav.replaceChildren(el('h2','Contents'),list);chapterMarks();
   }
   function updateText(chapter,index,text,hint){
     const p=chapters[chapter].paragraphs[index],old=p.text;
@@ -396,12 +413,30 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   }
   async function poll(job,notify){
     const generation=epoch;
+    let snapshot='',finished=-1;
     while(active()&&generation===epoch){
       const state=await api(editor+'/jobs/'+job);
       if(!active()||generation!==epoch)return;
       if(state.stage==='failed'||state.stage==='deleted')throw Error(state.error||'Story no longer available.');
       if(state.stage==='completed'||state.stage==='published')return state;
-      notify([state.stage,state.detail].filter(Boolean).join(' · '));await wait(700);
+      const children=state.children??[];
+      const done=children.filter(c=>['completed','failed'].includes(c.stage)).length;
+      if(children.length&&snapshot!==JSON.stringify(children)){
+        snapshot=JSON.stringify(children);
+        if(finished!==done){
+          const current=await api(editor);
+          if(!active()||generation!==epoch)return;
+          meta.checks=current.checks;finished=done;
+        }
+        for(const c of meta.checks){
+          const child=children.find(item=>item.key===c.key);
+          c.progress=({waiting:'Queued',checking:'Checking',editorial:'Editorial review'})[child?.stage];
+        }
+        collectFindings();showSummary();navigation();
+        if(page===checkPage||chapters[page]||page>checkPage)draw();
+      }
+      notify(children.length?done+' of '+children.length+' checks complete':[state.stage,state.detail].filter(Boolean).join(' · '));
+      await wait(700);
     }
   }
   function progress(node,message){

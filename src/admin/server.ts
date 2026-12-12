@@ -165,6 +165,16 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       }
       const retry=/^\/api\/jobs\/([a-f0-9-]{36})\/retry$/.exec(url.pathname);
       if(req.method==='POST' && retry){
+        // A fresh parent keeps earlier child attempts out of the live progress count.
+        const failed=(await pool.query(`SELECT j.story_id,j.request,d.version FROM catalog_jobs j
+          LEFT JOIN story_drafts d ON d.id=j.story_id WHERE j.id=$1 AND j.stage='failed'
+          AND j.request->>'action' IN ('review','review-check')`,[retry[1]])).rows[0];
+        if(failed){
+          if(!failed.version)throw new HttpError(409,'Draft no longer available.');
+          const {chapter,only,question}=failed.request;
+          json(202,await enqueueAction(pool,failed.story_id,'review',undefined,{version:failed.version,chapter,only,question,retry:true}));
+          return;
+        }
         const result=await pool.query("UPDATE catalog_jobs SET stage='queued',detail=NULL,error=NULL WHERE id=$1 AND stage='failed' RETURNING id",[retry[1]]);
         if(!result.rowCount)throw new HttpError(409,'Only a failed job can be retried.');
         json(202,result.rows[0]);return;
@@ -179,11 +189,14 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
           const selected=await loadVersion(pool,id,Number(url.searchParams.get('version'))||undefined);
           const {story}=selected;
           const feedback=await pool.query("SELECT id,message,context,resolved FROM reader_feedback WHERE story_id=$1 AND kind='story' ORDER BY created_at DESC",[id]);
-          const active=await pool.query("SELECT id FROM catalog_jobs WHERE story_id=$1 AND stage NOT IN ('completed','published','deleted','failed') ORDER BY created_at DESC LIMIT 1",[id]);
+          const active=await pool.query("SELECT id FROM catalog_jobs WHERE story_id=$1 AND request->>'action' IS DISTINCT FROM 'review-check' AND stage NOT IN ('completed','published','deleted','failed') ORDER BY created_at DESC LIMIT 1",[id]);
           json(200,{...selected,practiceOptions:story.chapters.map((c,i)=>c.questions?.some(q=>q.reviewRound)?eligible(story,i):[]),guidance:writingGuidance(story),checks:selected.checks.map(({input,...check})=>check),edition:edition(story),words:focusWords(story),feedback:feedback.rows,activeJob:active.rows[0]?.id});return;
         }
         if(editor[3] && req.method==='GET'){
-          const job=(await pool.query("SELECT stage,detail,error,checkpoint->'result' AS result FROM catalog_jobs WHERE story_id=$1 AND id=$2",[id,editor[3]])).rows[0];
+          const job=(await pool.query(`SELECT stage,detail,error,checkpoint->'result' AS result,
+            (SELECT jsonb_agg(jsonb_build_object('id',id,'key',request->>'only','stage',stage,'detail',detail) ORDER BY created_at,id)
+             FROM catalog_jobs WHERE batch_id=$2 AND request->>'action'='review-check') AS children
+            FROM catalog_jobs WHERE story_id=$1 AND id=$2`,[id,editor[3]])).rows[0];
           if(!job)throw new HttpError(404,'Job unavailable.');
           json(200,job);return;
         }

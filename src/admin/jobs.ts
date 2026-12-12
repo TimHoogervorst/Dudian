@@ -114,7 +114,7 @@ export async function fillCatalog(pool:Pool){
 }
 
 type ChapterQuestions={source:string,cards:NonNullable<Story['chapters'][number]['questions']>};
-type ClaimedJob={id:string,story_id:string|null,request:{action?:string;round?:number;only?:string;chapter?:number;question?:number},checkpoint:{plan?:StoryPlan,candidate?:unknown,questions?:ChapterQuestions[]}|null};
+type ClaimedJob={capacity:number,id:string,story_id:string|null,request:{action?:string;round?:number;only?:string;chapter?:number;question?:number},checkpoint:{plan?:StoryPlan,candidate?:unknown,questions?:ChapterQuestions[]}|null};
 
 async function regenerateArtwork(pool:Pool,store:ReadingStore,jobId:string,storyId:string,standalone:boolean){
   let light:Buffer|null=(await pool.query('SELECT pending_light FROM catalog_jobs WHERE id=$1',[jobId])).rows[0].pending_light;
@@ -161,12 +161,12 @@ function recover(plan:StoryPlan,raw:any):Story|undefined{
 export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter=generateText){
   let closed=false;
   let pending:Promise<void>|undefined;
-  async function runJob(job:ClaimedJob){
+  async function runJob(job:ClaimedJob,slots:number){
     let progress=Promise.resolve();
     try{
       if(job.story_id){
         if(job.request.action==='review'||job.request.action==='fix'||job.request.action==='improve'||job.request.action==='regenerate-practice'&&job.request.round)
-          await runReview(pool,job.story_id,job.id,write,job.request.round?'practice-'+job.request.round:job.request.only,0,undefined,job.request);
+          await runReview(pool,job.story_id,job.id,write,job.request.round?'practice-'+job.request.round:job.request.only,0,undefined,job.request,slots);
         else if(job.request.action==='check-edits'||job.request.action==='revise-passage')await runEditorJob(pool,job.id,job.story_id,job.request.action,write);
         else if(job.request.action==='regenerate-questions')await regenerateQuestions(pool,job.story_id,write,job.id,job.request);
         else if(job.request.action==='regenerate-practice')await regeneratePractice(pool,job.story_id,job.id);
@@ -229,6 +229,7 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
     const client=await pool.connect();
     let locked=false;
     const running=new Set<Promise<void>>();
+    let reserved=0;
     try {
       locked=(await client.query('SELECT pg_try_advisory_lock(128014,4) AS locked')).rows[0].locked;
       if(!locked)return;
@@ -243,9 +244,16 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
           LIMIT (SELECT greatest(0,concurrency-$1::int) FROM catalog_generation_settings WHERE id=1)
         ) UPDATE catalog_jobs SET stage=CASE WHEN request ? 'action' OR story_id IS NOT NULL THEN 'starting' ELSE 'writing' END,detail=NULL FROM next_jobs
           WHERE catalog_jobs.id=next_jobs.id AND stage='queued'
-          RETURNING catalog_jobs.id,request,checkpoint,story_id`,[running.size]);
+          RETURNING catalog_jobs.id,request,checkpoint,story_id,
+            (SELECT concurrency FROM catalog_generation_settings WHERE id=1) AS capacity`,[running.size+reserved]);
+        // Share spare worker slots across review batches without exceeding catalog concurrency.
+        let spare=Math.max(0,(jobs.rows[0]?.capacity??0)-running.size-reserved-jobs.rows.length);
+        const batch=(job:ClaimedJob)=>job.request.action==='review'&&!job.request.only;
+        let batches=jobs.rows.filter(batch).length;
         for(const job of jobs.rows){
-          const task=runJob(job).catch(console.error).finally(()=>running.delete(task));
+          const extra=batch(job)?Math.min(job.request.chapter===undefined?spare:1,Math.ceil(spare/batches--)):0;
+          reserved+=extra;spare-=extra;
+          const task=runJob(job,1+extra).catch(console.error).finally(()=>{reserved-=extra;running.delete(task);});
           running.add(task);
         }
         if(!running.size)break;

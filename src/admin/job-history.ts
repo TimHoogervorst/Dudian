@@ -60,7 +60,7 @@ export async function enqueueBatch(pool:Pool,input:any){
   });
 }
 
-export async function enqueueAction(pool:Pool,storyId:string,action:string,id:string=randomUUID(),options:{paragraph?:number;round?:number;word?:string;only?:string;chapter?:number;question?:number;version?:number;replace?:boolean}={}){
+export async function enqueueAction(pool:Pool,storyId:string,action:string,id:string=randomUUID(),options:{retry?:boolean;paragraph?:number;round?:number;word?:string;only?:string;chapter?:number;question?:number;version?:number;replace?:boolean}={}){
   if(!uuid.test(id))throw new HttpError(400,'Invalid job ID.');
   return transaction(pool,async db=>{
     const prior=(await db.query('SELECT story_id,request FROM catalog_jobs WHERE id=$1',[id])).rows[0];
@@ -77,7 +77,7 @@ export async function enqueueAction(pool:Pool,storyId:string,action:string,id:st
     const result=await db.query(`INSERT INTO catalog_jobs (id,story_id,request)
       SELECT $1,id,jsonb_build_object('action',$2::text,'title',content->>'title') || $4::jsonb FROM story_drafts WHERE id=$3
       ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request
-      WHERE catalog_jobs.story_id=excluded.story_id AND catalog_jobs.request=excluded.request RETURNING id`,[id,action,storyId,JSON.stringify({round:options.round,word:options.word,paragraph:options.paragraph,only:options.only,chapter:options.chapter,question:options.question})]);
+      WHERE catalog_jobs.story_id=excluded.story_id AND catalog_jobs.request=excluded.request RETURNING id`,[id,action,storyId,JSON.stringify({retry:action==='review'&&options.retry===true?true:undefined,round:options.round,word:options.word,paragraph:options.paragraph,only:options.only,chapter:options.chapter,question:options.question})]);
     if(!result.rowCount)throw new HttpError(409,'Story unavailable or request ID already used.');
     return {id};
   });

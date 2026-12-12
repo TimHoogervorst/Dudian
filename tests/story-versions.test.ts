@@ -1,3 +1,6 @@
+import {createAdmin} from '../src/admin/server.ts';
+import {once} from 'node:events';
+import {setTimeout as delay} from 'node:timers/promises';
 import {eligible,replacePractice} from '../src/admin/practice.ts';
 import {catalog} from '../src/catalog.ts';
 import {wordReviewCards} from '../src/word-review.ts';
@@ -414,4 +417,71 @@ test('accepted sense corrections stay resolved across Save, require review and r
   const history=verified.checks.flatMap(c=>c.resolved??[]);
   assert.equal(history.length,1);
   assert.equal(history[0].pending,undefined);
+});
+
+test('Retry batches only outstanding checks and saves progress before the slowest child finishes',async t=>{
+  const {pool,id,review}=await fixture();
+  await pool.query('UPDATE catalog_generation_settings SET concurrency=2');
+  await review(async p=>p.startsWith('Check subject')?pass(p):
+    p.startsWith('Check HSK')||p.startsWith('Verify every')?JSON.stringify({findings:[{problem:p.split(' ')[0]}]}):pass(p));
+  const calls:string[]=[];
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>release=resolve);
+  const admin=await createAdmin(pool,'operator','test-password',async prompt=>{
+    calls.push(prompt.split(' ')[0]);
+    if(prompt.startsWith('Check HSK'))await gate;
+    return pass(prompt);
+  });
+  admin.listen(0,'127.0.0.1');await once(admin,'listening');
+  t.after(()=>{release();admin.close();});
+  const base='http://127.0.0.1:'+(admin.address() as {port:number}).port+'/api/';
+  const {token}=await (await fetch(base+'login',{method:'POST',body:JSON.stringify({username:'operator',password:'test-password'})})).json();
+  const api=async(path:string,body?:object)=>{
+    const response=await fetch(base+path,{headers:{Authorization:'Bearer '+token},...(body?{method:'POST',body:JSON.stringify(body)}:{})});
+    assert.ok(response.ok,path+' '+response.status);
+    return response.json();
+  };
+  const path='stories/'+id;
+  const parent=await api(path+'/review',{retry:true,version:2});
+  const wait=async(done:(state:any)=>boolean)=>{
+    for(let i=0;i<100;i++){
+      const state=await api(path+'/editor/jobs/'+parent.id);
+      assert.notEqual(state.stage,'failed',state.error);
+      if(done(state))return state;
+      await delay(100);
+    }
+    assert.fail('Timed out waiting for review children');
+  };
+  const progress=await wait(state=>state.children?.some((c:any)=>c.stage==='completed'));
+  assert.equal(progress.children.length,2);
+  assert.equal(progress.children.find((c:any)=>c.key==='language-0').stage,'checking');
+  const editing=await api(path+'/editor');
+  assert.equal(editing.activeJob,parent.id);
+  assert.equal(editing.checks.find((c:any)=>c.key==='answers-0').status,'Passed');
+  assert.equal(editing.checks.find((c:any)=>c.key==='language-0').status,'Failed');
+  release();
+  const done=await wait(state=>state.stage==='completed');
+  assert.ok(done.children.every((c:any)=>c.detail==='Passed'));
+  assert.deepEqual(calls.sort(),['Check','Verify']);
+  const history=await api('jobs?group='+parent.id);
+  assert.equal(history.filter((r:any)=>r.batch_id===parent.id).length,2);
+  assert.ok(ready((await loadVersion(pool,id)).checks));
+});
+
+test('one unavailable child leaves passing siblings reusable and the remaining critical issue visible',async()=>{
+  const {pool,id}=await fixture();
+  const parent=await enqueueAction(pool,id,'review');
+  await assert.rejects(runReview(pool,id,parent.id,async prompt=>{
+    if(prompt.startsWith('Verify every'))throw Error('Offline');
+    if(prompt.startsWith('Check HSK'))return JSON.stringify({findings:[{problem:'Wrong word'}]});
+    return pass(prompt);
+  }),/unavailable/);
+  const rows=(await pool.query('SELECT stage,detail,error FROM catalog_jobs WHERE batch_id=$1',[parent.id])).rows;
+  assert.equal(rows.length,3);
+  assert.ok(rows.some(r=>r.stage==='failed'&&r.error==='Offline'));
+  assert.ok(rows.some(r=>r.stage==='completed'&&r.detail==='Passed'));
+  assert.ok(rows.some(r=>r.stage==='completed'&&r.detail==='1 critical'));
+  const draft=await loadVersion(pool,id);
+  assert.ok(!ready(draft.checks));
+  assert.equal(draft.checks.find(c=>c.key==='language-0')?.status,'Failed');
 });

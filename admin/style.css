@@ -169,6 +169,9 @@ main > label { width:max-content; max-width:100% }
 .story-editor .chapter-list h2 {margin-top:0}
 .story-editor .chapter-list button {width:100%;text-align:left;background:transparent;border:0;border-radius:.5rem}
 .story-editor .chapter-list button[aria-current] {background:var(--red);color:var(--on-accent,#fff8ea)}
+.story-editor .chapter-list button.chapter-passed {color:#287453;font-weight:600}
+.story-editor .chapter-list button.chapter-passed::before {content:"✓";margin-inline-end:.45rem}
+.story-editor .chapter-list button.chapter-passed[aria-current] {background:#216242;color:white}
 .story-editor .reader-center {min-width:0}
 .story-editor .reader-center>small:first-child {color:var(--red);font:600 .85rem var(--sans)}
 .story-editor input[aria-label$="title"] {display:block;width:100%;box-sizing:border-box;font:600 clamp(2rem,4vw,3rem)/1.2 var(--serif);padding:.25rem 0;margin:.3rem 0 1.2rem;background:transparent;border:1px solid transparent;border-radius:4px}

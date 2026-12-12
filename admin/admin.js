@@ -580,6 +580,7 @@ async function showJobs(version,part){
     completed:['Completed','check'],deleted:['Deleted','minus']
   };
   function stateFor(stage){
+    if(stage==='waiting')return 'queued';
     if(stage==='published')return 'completed';
     return Object.hasOwn(states,stage)?stage:'running';
   }
@@ -599,10 +600,11 @@ async function showJobs(version,part){
     const r=row.request,focus=r.plannedCharacters??r.characters??(r.character?[r.character]:[]);
     const state=stateFor(row.stage);
     const published=row.stage==='published';
-    const label=[names[r.action]??'Create story',r.storyLevel!=null?'Level '+r.storyLevel.toFixed(1):'',row.title??r.title].filter(Boolean).join(' · ');
+    const label=[r.action==='review-check'?r.label:names[r.action]??'Create story',r.storyLevel!=null?'Level '+r.storyLevel.toFixed(1):'',row.title??r.title].filter(Boolean).join(' · ');
     const step=[published&&state!=='completed'?'Story published':'',state==='running'?row.stage:'',row.detail].filter(Boolean).join(' · ');
     const statusLabel=published&&state==='failed'?'Artwork failed':row.stage==='published'?'Published':states[state][0];
-    const details=disclosure(row.id,label,[badge(state,statusLabel)],step);
+    const critical=r.action==='review-check'&&row.stage==='completed'&&row.detail?.includes('critical');
+    const details=disclosure(row.id,label,[critical?badge('failed','Critical'):badge(state,statusLabel)],step);
     details.append(el('small',new Date(row.created_at).toLocaleString()));
     if(!r.action){
       details.append(el('p',[r.type,r.difficulty,r.chapterCount+' chapters',r.subject??r.resolvedSubject,r.startup?'Startup catalog':''].filter(Boolean).join(' · ')),
@@ -620,7 +622,11 @@ async function showJobs(version,part){
     }
     if(row.error)details.append(el('p',row.error));
     if(row.fallbacks?.length)details.append(el('p','General meanings · '+row.fallbacks.map(f=>f.form+' ('+f.location+')').join(', ')));
-    if(row.stage==='failed')details.append(button('Retry',async()=>{await api('jobs/'+row.id+'/retry',{});await refresh();}));
+    if(row.stage==='failed')details.append(button('Retry',async()=>{
+      const retry=await api('jobs/'+row.id+'/retry',{});
+      if(retry.id!==row.id){location.hash='jobs/'+retry.id;return;}
+      await refresh();
+    }));
     return details;
   }
   async function refresh(){
@@ -633,6 +639,13 @@ async function showJobs(version,part){
       const items=[];
       if(group)items.push(link('← All jobs','jobs'));
       for(const [key,children] of grouped){
+        const parent=children.find(row=>row.id===key&&row.request.action==='review');
+        if(parent){
+          const details=job(parent);
+          const checks=children.filter(row=>row.request.action==='review-check');
+          checks.sort((a,b)=>a.request.position-b.request.position);
+          details.append(...checks.map(job));items.push(details);continue;
+        }
         if(!children[0].batch_id){items.push(job(children[0]));continue;}
         const counts=new Map();
         for(const row of children){

@@ -52,13 +52,17 @@ Keep Save separate from a single primary action in the editor header. Show a com
 | --- | --- | --- |
 | Checks outstanding or outdated | Review | Save pending edits first, then run changed or incomplete checks, reusing current results |
 | Review in progress | Reviewing… | Show progress and prevent duplicate runs |
-| Critical problems remain | 3 critical | Open the critical findings and link to each affected location |
-| Reviewer unavailable | Retry review | Retry incomplete checks |
+| Structural problems remain | 3 critical | Open the critical findings and link to each affected location |
+| Failed AI check or reviewer unavailable | Retry review | Run all outstanding AI checks and reuse passes |
 | All checks current and passed, with optional warnings | Publish | Release this version only after an explicit click |
 
 Saving runs inexpensive checks. Editing, saving and accepting suggestions never start a full AI review. After several edits, one Review action covers the changes. A successful review changes the action to Publish and stops there.
 
 **Review** and **Verify chapter** reuse completed AI checks when their inputs and instructions are unchanged. This includes passes with warnings and unresolved failures. Unchanged failures still block publication. Run checks with changed inputs, missing results or unavailable reviewers. When two checks reported the same critical issue, recheck both if the issue was affected. Show the finding once and label the other check with its source.
+
+**Retry review** explicitly includes unresolved AI failures even when the input is unchanged. Review and Retry create one job with a child job for each selected AI check. The children share the configured concurrency limit. A clean check saves its result immediately. Reports wait for the shared editorial decision. A technical failure leaves completed results available for the next retry. Expand the review in Jobs to inspect individual checks.
+
+Contents marks a draft chapter green with a check mark when its language and answer checks have passed and it has no outstanding chapter blockers. Warnings are optional. A relevant unsaved edit removes the mark. Word practice and story-wide readiness remain separate.
 
 An English translation edit normally affects just the chapter language check. A Chinese passage edit can also affect answers, continuity and practice cards that cite the passage. Show how many AI checks ran and how many were reused. Use **Run again** on an individual check for a fresh opinion even when nothing changed.
 

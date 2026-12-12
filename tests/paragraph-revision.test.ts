@@ -164,3 +164,46 @@ test('editor separates practice from questions and sends one story-wide ignore d
   await click('Improve writing');
   assert.deepEqual(requests.at(-1),['stories/test/improve',{version:1,chapter:0}]);
 });
+
+test('Contents shows passed chapters live during Retry and removes the mark on edit',async()=>{
+  const {document}=parseHTML('<html><body><main></main></body></html>');
+  const main=document.querySelector('main')!;
+  const el=(tag:string,text?:string,cls?:string)=>{
+    const node=document.createElement(tag);
+    if(tag==='select')Object.defineProperty(node,'value',{writable:true,value:''});
+    if(text)node.textContent=text;
+    if(cls)node.className=cls;
+    return node;
+  };
+  const button=(label:string,action:()=>void)=>{const b=el('button',label);b.onclick=action;return b;};
+  let polls=0;
+  const marked=()=>[...main.querySelectorAll('.chapter-passed')].map(n=>n.textContent);
+  const api=async(path:string,input:any)=>{
+    if(path.endsWith('/editor'))return {
+      story:{title:'Tea',chapters:['One','Two','Three'].map(title=>({title,paragraphs:[[{text:'茶'}]],translations:['Tea']}))},
+      version:1,draft:1,editing:true,versions:[],feedback:[],words:[],checks:[0,1,2].flatMap(i=>['language','answers'].map(key=>{
+        const failed=key==='language'&&(i===2||i===1&&!polls);
+        return {key:key+'-'+i,hash:'current',label:key,status:failed?'Failed':'Passed',
+          findings:failed?[{chapter:i,paragraph:0,problem:'Critical issue'}]:i===0?[{severity:'warning',chapter:i,problem:'Optional'}]:[]};
+      }))};
+    if(path.endsWith('/review')){
+      assert.deepEqual(input,{version:1,retry:true});
+      return {id:'batch'};
+    }
+    if(path.endsWith('/jobs/batch')){
+      if(++polls===1)return {stage:'checking',children:[{key:'language-1',stage:'completed'},{key:'language-2',stage:'checking'}]};
+      assert.deepEqual(marked(),['One','Two']);
+      assert.match(main.textContent!,/1 of 2 checks complete/);
+      return {stage:'completed'};
+    }
+    return {};
+  };
+  await storyEditor('test',{main,api,el,button,field:(_:string,n:HTMLElement)=>n,link:()=>el('a'),active:()=>true,refresh:()=>{}},0);
+  assert.deepEqual(marked(),['One']);
+  const retry=[...main.querySelectorAll('button')].find(b=>b.textContent==='Retry review')!;
+  await retry.onclick!({} as any);
+  assert.equal(polls,2);
+  const translation=main.querySelector('textarea[aria-label="English paragraph 1"]')! as HTMLTextAreaElement;
+  translation.value='New translation';translation.oninput!({} as any);
+  assert.deepEqual(marked(),['Two']);
+});
