@@ -33,8 +33,13 @@ function catalogStory(story:Story){
 
 import {focusExamples} from '../catalog-chapters.ts';
 
-export async function listCatalogStories(db:Pool|PoolClient){
-  const {rows}=await db.query('SELECT content FROM stories ORDER BY created_at DESC,id');
+export async function listCatalogStories(db:Pool|PoolClient,admin=false){
+  if(admin){
+    const {rows}=await db.query(`SELECT coalesce(d.content,s.content) content,s.publication,s.archived,d.version
+      FROM stories s FULL JOIN story_drafts d USING(id) ORDER BY coalesce(s.created_at,d.created_at) DESC,id`);
+    return rows.map(row=>({...catalogStory(row.content),published:!!row.publication,archived:!!row.archived,draft:!!row.version}));
+  }
+  const {rows}=await db.query('SELECT content FROM stories WHERE NOT archived ORDER BY created_at DESC,id');
   return rows.map(row=>catalogStory(row.content));
 }
 

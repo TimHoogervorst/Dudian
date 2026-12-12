@@ -6,8 +6,12 @@ const bookmarkKey='dudian.guest.bookmark';
 export function guestBookmark(){
   try{return JSON.parse(localStorage.getItem(bookmarkKey));}catch{return null;}
 }
-export function saveGuestPosition(id,position){
-  localStorage.setItem(bookmarkKey,JSON.stringify({id,chapter:position.chapter,paragraph:position.paragraph}));
+export function guestVersion(id){
+  const saved=guestBookmark();
+  return saved?.id===id?'&version='+(saved.version??1):'';
+}
+export function saveGuestPosition(id,position,version){
+  localStorage.setItem(bookmarkKey,JSON.stringify({id,version:version??(guestBookmark()?.id===id?guestBookmark().version:undefined),chapter:position.chapter,paragraph:position.paragraph}));
   return position;
 }
 export function guestPosition(story){
@@ -44,7 +48,7 @@ export function guestChapter({root,story,position,chapter,controls,signal}){
         const buttons=[...choices.children];
         for(const b of buttons)b.disabled=true;
         try{
-          const {correct}=await api('/api/guest/check',{id:story.id,chapter:position.chapter,question:q.index,choice},signal);
+          const {correct}=await api('/api/guest/check',{id:story.id,version:story.version,chapter:position.chapter,question:q.index,choice},signal);
           buttons.forEach((b,i)=>gradeChoice(b,i,choice,correct));
           card.append(answerFeedback(options,choice,correct));
         }catch(error){if(!signal.aborted){for(const b of buttons)b.disabled=false;ui.notice(error.message);}}
@@ -72,9 +76,10 @@ export function guestChapter({root,story,position,chapter,controls,signal}){
 }
 export async function guestSummary({root,parts,signal}){
   const storyId=parts[0];
-  const [{story},status]=await Promise.all([api('/api/guest/stories/'+encodeURIComponent(storyId),undefined,signal),
+  const [{story},status]=await Promise.all([api('/api/guest/stories/'+encodeURIComponent(storyId)+'?focus=1'+guestVersion(storyId),undefined,signal),
     api('/api/story-activity',{storyId,event:'status'},signal)]);
   root.dataset.storyTitle=story.title;
+  root.dataset.storyVersion=story.version;
   if(guestBookmark()?.id===storyId)localStorage.removeItem(bookmarkKey);
   const heading=el('header',null,'summary-heading');
   heading.append(el('p','End of story'),el('h1',story.title));

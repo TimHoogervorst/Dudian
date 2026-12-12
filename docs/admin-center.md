@@ -22,7 +22,7 @@ Use the reader’s logo, masthead, icons, typography, and paper-and-red color pa
 | Overview | See registered accounts, learners active in the last 30 days, average learning progress, and a chart of the observed HSK level distribution. The charts default to active learners and offer an all-learners view. Group learners by the HSK milestone they are working toward, with a separate group for those who passed the final supported level. |
 | Users | Browse a username directory. Learning scores, HSK levels, and reading histories appear only in aggregate insights. Email and account-management actions are future work. |
 | Characters | Browse and search using the reader dictionary’s interaction pattern. Open a character to see its average recorded reading strength across all learners and the number with a score out of the total. An unscored learner contributes to the total population only. If nobody has a score, show “No recorded scores.” |
-| Stories | Browse published readings, inspect chapter questions and their answer keys, regenerate questions or word practice for a whole story, or delete a story from the shared catalog. |
+| Stories | Filter published, unpublished and archived stories. Open the editor to review a draft, publish a version or restore a previous release. |
 | Generate | Inspect verified character focus coverage by HSK band and Easy, Medium, or Hard difficulty. Show which characters have multiple practice stories, which have none, and where active learners still need a suitable unfinished story. Open manual generation from a ranked suggestion or choose a custom focus. |
 | Jobs | Browse generation history newest first, page through older entries and expand a batch or job to inspect its progress. |
 
@@ -40,11 +40,7 @@ Place Activity after the last chapter in admin navigation. Show reading statisti
 
 Request changes for a selected sentence or passage using admin instructions or the reader’s feedback. Launch a generation job with the surrounding chapter and story constraints. Show its current step beside the passage and allow editing elsewhere. On completion, compare the proposal against the current wording. Accept adds the Chinese replacement and the affected paragraph translations to the draft. A job that finishes after the admin leaves cannot publish its proposal.
 
-Place the existing Regenerate artwork action on the Introduction. Show job progress beside the cover. The artwork job publishes the replacement light and dark pair when ready, independently of text edits.
-
-Save shows progress and publishes the edits together after validation. Refresh English for paragraphs whose Chinese changed after their last translation. Preserve an accepted translation or an English correction made after the last Chinese edit. Verify affected dictionary lookups and chapter focus evidence. Show failures at their location, keep the draft, and leave corrections to the admin. A focus-only edit can use existing eligible chapter-word evidence. For chapters with changed Chinese, show the questions and answers for the admin to keep or revise before publication.
-
-When an edit changes a sentence used in word practice, show the affected item with the revised sentence for the admin to keep or revise before publication.
+Save keeps work in a shared draft. Review saves pending edits and runs outstanding checks. Once they pass, the primary action becomes Publish. The version selector also supports republishing a previous version. See [Story drafts and review](story-drafts.md) for check policies, version history and archiving.
 
 ## Story reading statistics (agreed design)
 
@@ -105,9 +101,9 @@ A deliberate batch submission requests a new story at every selected level, incl
 
 Group batch jobs by level under a summary of their outcomes. A job timeline retains completed steps, shows the current step and exposes chapter progress and errors where available. Retry continues the same job from its latest saved checkpoint with its original selections and failed attempt visible. A new regeneration request creates a fresh job. Include startup catalog jobs and historical entries using the status each recorded.
 
-Publication makes the story readable while artwork finishes. If artwork fails, show **Story published · artwork failed** with a story link and a retry action. **Regenerate Artwork** generates light artwork and then its dark companion. Keep the current pair visible until both replacements are ready, and reuse successful light artwork when retrying the dark step.
+When artwork is enabled the draft needs a light and dark cover before publication. Regeneration keeps the live artwork intact and retries can reuse the saved light cover.
 
-When regenerating questions or word practice, keep the current material available throughout the story until the replacement for every applicable chapter is ready. Save completed chapter work so a failed attempt can resume before publishing the replacement as a whole.
+When regenerating questions or word practice, keep the current material available throughout the story until the replacement for every applicable chapter is ready. Save completed chapter work so a failed attempt can resume before saving the replacement to the draft.
 
 ## Acceptance checks
 

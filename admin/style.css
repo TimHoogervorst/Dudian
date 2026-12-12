@@ -188,3 +188,16 @@ main > label { width:max-content; max-width:100% }
 .editor-lines,.editor-comment blockquote,.revision-panel p {white-space:pre-line}
 .story-editor button+button {margin-inline-start:.35rem}
 @media(max-width:860px){.reader-grid.story-editor{display:flex;flex-direction:column}.story-editor .chapter-list ol{display:flex;flex-wrap:wrap}.editor-actions [role=status]{max-width:26ch}}
+.review-action {position:relative}
+.checks-summary {display:none;position:absolute;right:0;top:100%;padding:1rem;z-index:10;min-width:min(19rem,80vw);max-height:55vh;overflow:auto;background:var(--paper,#fff);border:1px solid var(--line);border-radius:.7rem;box-shadow:0 .4rem 1.4rem #0002;font:.9rem/1.7 var(--sans)}
+.review-action:is(:hover,:focus-within) .checks-summary {display:block}
+.review-check {border-top:1px solid var(--line);padding:1rem 0;display:grid;gap:.65rem}
+.review-check label {display:grid;grid-template-columns:8rem minmax(0,1fr);align-items:center;font-size:.85rem}
+.review-check button {justify-self:start}
+.story-editor textarea {width:100%;box-sizing:border-box}
+.review-check[data-state="Passed"] h3 {color:#287453}
+.review-check[data-state="Failed"] h3,.review-check[data-state="Unavailable"] h3 {color:var(--red)}
+.checks-summary div {display:flex;justify-content:space-between;gap:1rem}
+.checks-summary .passed {color:#287453}
+.checks-summary .failed {color:var(--red)}
+@media(max-width:640px){.review-check label {grid-template-columns:1fr}.checks-summary {right:0;min-width:15rem}}

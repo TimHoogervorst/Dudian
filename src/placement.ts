@@ -62,7 +62,7 @@ function estimate(history:Evidence[],opening:number){
 async function nextChapter(db:LearnerDatabase,state:State,target:number){
   const row=await db.prepare(`SELECT s.id||':'||c.n AS key,(content->>'storyLevel')::float8 AS level,c.chapter
     FROM stories s CROSS JOIN LATERAL jsonb_array_elements(content->'chapters') WITH ORDINALITY c(chapter,n)
-    WHERE (content->>'storyLevel')::numeric BETWEEN 0.5 AND 6
+    WHERE NOT s.archived AND (content->>'storyLevel')::numeric BETWEEN 0.5 AND 6
       AND NOT ((s.id||':'||c.n)=ANY($2::text[]))
       AND jsonb_array_length(c.chapter->'paragraphs')>0
       AND EXISTS (SELECT FROM jsonb_array_elements(c.chapter->'questions') q WHERE q->>'reviewRound' IS NULL)

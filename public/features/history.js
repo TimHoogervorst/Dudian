@@ -137,6 +137,7 @@ export function setup(ui) {
     if(ui.guest){
       const previous=stories.find(s=>s.id===guestBookmark()?.id);
       if(previous)root.append(link('Continue reading · '+previous.title,read(previous),'text-link'));
+      else if(guestBookmark()?.version)root.append(link('Continue bookmarked story','#/read/'+encodeURIComponent(guestBookmark().id),'text-link'));
       if(!localStorage.getItem('dudian.guest.dismissed'))root.append(guestNotice());
     }
     root.append(shelf);

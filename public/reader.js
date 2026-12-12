@@ -1,4 +1,4 @@
-import {guestPosition,saveGuestPosition} from './guest.js';
+import {guestVersion,guestPosition,saveGuestPosition} from './guest.js';
 import {ui,el,link,api} from './ui.js';
 import {trackParagraph} from './paragraph-scroll.js';
 import {reviewPage} from './review-page.js';
@@ -17,10 +17,12 @@ export async function reader({root,parts,signal,onLeave}) {
   const id=parts[0]||'tea-shop';
   const endpoint=(ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(id);
   if(!ui.guest)await api(endpoint+'/opened',{},signal);
-  const data=await api(endpoint,undefined,signal);
+  const data=await api(endpoint+(ui.guest?'?read=1'+guestVersion(id):''),undefined,signal);
   const {story}=data;
   const position=ui.guest?guestPosition(story):data.position;
   if(signal.aborted)return;
+  root.dataset.storyVersion=story.version;
+  if(ui.guest)saveGuestPosition(id,position,story.version);
   if(parts[1]!==undefined) {
     const chapter=Number(parts[1]);
     if(!Number.isInteger(chapter)||!story.chapters[chapter])throw Error('Unknown chapter.');

@@ -56,7 +56,10 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
     const cookie=response.headers.get('set-cookie')!.split(';')[0];cookies.push(cookie);
     assert.equal((await post(story+'/position',{chapter:0,paragraph},cookie)).status,200);
   }
-  await pool.query(`DROP FUNCTION catalog_job_event() CASCADE; ALTER TABLE catalog_jobs DROP COLUMN batch_id, DROP COLUMN timeline, DROP COLUMN detail, DROP COLUMN pending_light;
+  await pool.query(`DROP TABLE reading_versions,story_plans,story_versions,story_drafts; DROP FUNCTION bump_draft_revision();
+    ALTER TABLE stories DROP COLUMN publication,DROP COLUMN archived;
+    ALTER TABLE catalog_jobs ADD FOREIGN KEY (story_id) REFERENCES stories(id);
+    DROP FUNCTION catalog_job_event() CASCADE; ALTER TABLE catalog_jobs DROP COLUMN batch_id, DROP COLUMN timeline, DROP COLUMN detail, DROP COLUMN pending_light;
     DROP FUNCTION mark_story_participation() CASCADE; DROP TABLE feedback_settings,reader_feedback,story_activity;
     DROP VIEW pending_accounts; DROP TABLE artwork_credentials,backup_settings,backup_runtime;
     DROP FUNCTION next_backup(text[],text,timestamptz); ALTER TABLE art_settings ADD COLUMN key text;
@@ -93,8 +96,8 @@ test('version-nine bookmarks and sessions survive a failed migration and concurr
   assert.deepEqual((await pool.query('SELECT DISTINCT appearance FROM reader_preferences')).rows,[{appearance:'light'}]);
   const legacy=await post('/api/login',{username:'Alice',password:'example-password'});
   assert.equal(legacy.status,200);
-  await pool.query('INSERT INTO dudian_schema_versions VALUES(33)');
-  await assert.rejects(initializeDatabase(pool),/33 exceeds supported version 32/);
+  await pool.query('INSERT INTO dudian_schema_versions VALUES(34)');
+  await assert.rejects(initializeDatabase(pool),/34 exceeds supported version 33/);
 });
 
 test('the backend limits a client before account, page and admin checks',async t=>{

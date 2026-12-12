@@ -243,14 +243,15 @@ async function storyList(version){
   const list=el('section',undefined,'story-list');
   const order=select([['new','Newest'],['up','Most liked'],['total','Most feedback']]);
   const filter=input('checkbox');
-  const controls=el('div',undefined,'controls');controls.append(field('Sort stories',order),field('Has open feedback',filter));main.append(controls,list);
+  const visibility=select([['all','All stories'],['published','Published'],['draft','Unpublished'],['archived','Archived']]);
+  const controls=el('div',undefined,'controls');controls.append(field('Status',visibility),field('Sort stories',order),field('Has open feedback',filter));main.append(controls,list);
   function draw(){
-    const visible=rows.filter(s=>!filter.checked||stats.stories[s.id]?.open);
+    const visible=rows.filter(s=>(!filter.checked||stats.stories[s.id]?.open)&&(visibility.value==='all'||visibility.value===(s.archived?'archived':s.published?'published':'draft')));
     const score=s=>order.value==='up'?votes(stats.stories[s.id],'up'):stats.stories[s.id]?.total??0;
     if(order.value!=='new')visible.sort((a,b)=>score(b)-score(a));
     browse(visible,makeRow,list,12);
   }
-  order.onchange=filter.onchange=draw;draw();
+  visibility.onchange=order.onchange=filter.onchange=draw;draw();
   function makeRow(s){
     const id=encodeURIComponent(s.id),path='stories/'+id;
     const row=el('article',undefined,'story-line');
@@ -269,12 +270,12 @@ async function storyList(version){
     const details=el('div',undefined,'story-meta');
     const format=s.format?.stage??(s.format?.type==='scenario'?'Scenario · '+s.format.subject.en:
       s.format?.type==='dialogue'?'Dialogue':'Book');
-    details.append(link(s.title,'story/'+id),el('small',[s.band&&s.band<=6?'HSK '+s.band:'Unclassified',
+    details.append(link(s.title,'story/'+id),el('small',[s.archived?'Archived':s.published?'Published':'Unpublished',s.band&&s.band<=6?'HSK '+s.band:'Unclassified',
       s.storyLevel==null?'':'Level '+s.storyLevel.toFixed(1),format].filter(Boolean).join(' · ')));
     const actions=el('div',undefined,'story-tools');
     async function change(deleting){
       const message=deleting?'Delete “'+s.title+'” for all readers? This removes the story and its reading records.':
-        'Regenerate word practice for “'+s.title+'”? Answers to the replaced review cards will be cleared.';
+        'Regenerate word practice for “'+s.title+'”? Changes will be saved in the draft.';
       if(!window.confirm(message))return;
       for(const b of actions.children)b.disabled=true;
       try{
@@ -298,7 +299,11 @@ async function storyList(version){
       }finally{for(const b of actions.children)b.disabled=false;}
     }));
     actions.append(button('Regenerate artwork',async()=>{const result=await api(path+'/regenerate-artwork',{});if(version===revision)submittedJob(result);}));
-    actions.append(button('Delete',()=>change(true),'delete-story'));
+    if(s.published)actions.append(button(s.archived?'Restore':'Archive',async()=>{
+      if(!window.confirm((s.archived?'Restore ':'Archive ')+s.title+'?'))return;
+      await api(path+(s.archived?'/restore':'/archive'),{});data=null;await render();
+    }));
+    else actions.append(button('Delete',()=>change(true),'delete-story'));
     const statsRow=stats.stories[s.id],menu=el('details',undefined,'story-menu'),toggle=el('summary','•••');
     toggle.setAttribute('aria-label','Actions for '+s.title);menu.append(toggle,actions);
     details.append(el('small',s.chapterCount+' chapters · 👍 '+votes(statsRow,'up')+' · 👎 '+votes(statsRow,'down')),
@@ -525,13 +530,15 @@ async function generateStories(version){
     progress.setAttribute('aria-label','Ready story levels');
     banner.replaceChildren(el('h2',count+' of '+status.total+' levels ready'),progress);
     if(!status.ready){
-      const active=status.pending.filter(job=>job.stage!=='failed');
+      const active=status.pending.filter(job=>job.stage!=='failed'&&job.stage!=='draft');
+      const drafts=status.pending.filter(job=>job.stage==='draft');
       const failed=status.pending.filter(job=>job.stage==='failed');
       const action=button('Generate missing stories',async()=>{
         action.disabled=true;
         try{await api('catalog-readiness',{});lastStatus='';await jobs();}catch(error){action.disabled=false;throw error;}
       },'primary');
-      action.disabled=status.missing.length===active.length;
+      action.disabled=status.missing.length===active.length+drafts.length;
+      if(drafts.length)banner.append(link('Review drafts for levels '+drafts.map(job=>job.level.toFixed(1)).join(', '),'stories'));
       banner.append(el('p','Missing levels: '+status.missing.map(level=>level.toFixed(1)).join(', ')));
       if(active.length)banner.append(el('p','Queued or generating: '+active.map(job=>job.level.toFixed(1)).join(', ')));
       if(failed.length)banner.append(el('p','Ready to retry: '+failed.map(job=>job.level.toFixed(1)).join(', ')));
@@ -567,7 +574,7 @@ async function showJobs(version,part){
   const open=new Set(group?[group]:[]);
   let previous;
   const terminal=new Set(['published','completed','failed','deleted']);
-  const names={'revise-passage':'Revise passage','check-edits':'Check story edits','regenerate-questions':'Regenerate questions','regenerate-practice':'Regenerate word practice','regenerate-artwork':'Regenerate artwork'};
+  const names={review:'Review draft','revise-passage':'Revise passage','check-edits':'Check story edits','regenerate-questions':'Regenerate questions','regenerate-practice':'Regenerate word practice','regenerate-artwork':'Regenerate artwork'};
   const states={
     failed:['Failed','alert'],running:['Running','activity'],queued:['Queued','short'],
     completed:['Completed','check'],deleted:['Deleted','minus']
@@ -591,7 +598,7 @@ async function showJobs(version,part){
   function job(row){
     const r=row.request,focus=r.plannedCharacters??r.characters??(r.character?[r.character]:[]);
     const state=stateFor(row.stage);
-    const published=!!row.story_id&&!r.action;
+    const published=row.stage==='published';
     const label=[names[r.action]??'Create story',r.storyLevel!=null?'Level '+r.storyLevel.toFixed(1):'',row.title??r.title].filter(Boolean).join(' · ');
     const step=[published&&state!=='completed'?'Story published':'',state==='running'?row.stage:'',row.detail].filter(Boolean).join(' · ');
     const statusLabel=published&&state==='failed'?'Artwork failed':row.stage==='published'?'Published':states[state][0];

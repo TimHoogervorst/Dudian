@@ -1,3 +1,4 @@
+import {guestVersion,guestPosition,saveGuestPosition} from '../guest.js';
 import {showCover} from './art.js';
 import {addSpeaker} from '../reader-audio.js';
 import {readerLayout,readingText,markCompleted} from '../reader-layout.js';
@@ -7,9 +8,10 @@ export function setup(ui) {
   const {el,api,link}=ui;
   ui.route('introduction',async context=>{
     const {root,parts}=context;
-    const {story,focus}=await api((ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(parts[0])+'?focus=1',undefined,context.signal);
+    const {story,focus}=await api((ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(parts[0])+'?focus=1'+(ui.guest?guestVersion(parts[0]):''),undefined,context.signal);
     if(context.signal.aborted)return;
-    root.dataset.storyTitle=story.title;root.dataset.feedbackChapter='Introduction';
+    if(ui.guest)saveGuestPosition(story.id,guestPosition(story),story.version);
+    root.dataset.storyVersion=story.version;root.dataset.storyTitle=story.title;root.dataset.feedbackChapter='Introduction';
     void api('/api/story-activity',{storyId:story.id,event:'open'},undefined,true).catch(error=>{if(!context.signal.aborted)ui.notice(error.message);});
     let content=root;
     if(story.cover){

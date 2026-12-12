@@ -68,6 +68,38 @@ The total number of learner accounts. Each counts once from creation, including 
 
 A learner who has read or practiced in the past 30 days.
 
+**Story plan**
+
+The subject, named participants, learning goals and chapter intentions that guide a story. A Book follows a narrative arc, a Dialogue develops a conversation and a Scenario connects documents through a practical goal.
+
+**Story draft**
+
+The one editable version a story can have before its first publication or between publications. Saving a draft leaves the reader unchanged.
+
+**Story version**
+
+A numbered edition of a story. Its content is fixed once it has been published, even if another version later takes its place.
+
+**Published version**
+
+The story version an administrator has selected for learners to read. An older version can become the published version again.
+
+**Story check**
+
+An assessment of a story against one quality requirement, such as narrative continuity or the correctness of its answers.
+
+**Draft review**
+
+An evaluation of the current draft using all applicable story checks. A successful review makes the draft eligible for publication.
+
+**Finding**
+
+A specific problem identified by a story check, together with the affected material and any suggested correction.
+
+**Archived story**
+
+A previously published story withdrawn from new reading selections. Learners can finish existing sessions and retain their history.
+
 **Story catalog**
 
 The collection of stories available to all learners. Each story has a common text and character focus, and each learner has their own reading history with it.
@@ -119,9 +151,21 @@ The point on the story level scale at which a character becomes part of the fami
 
 The highest story focus tier, covering the words and characters selected for deliberate practice. A character can be a strong focus target at any story difficulty and at any learner reading strength.
 
+**Story difficulty**
+
+The amount of reading and practice a story typically asks of the learner at a given HSK level. Easy, Medium and Hard generally increase in passage length and number of comprehension questions.
+
 **Reading type**
 
 The form of reading the learner chooses for a practice session. Book uses narrative prose, Scenario presents everyday documents, and Dialogue presents a conversation as messages.
+
+**Book**
+
+A story told in narrative prose. The learner follows events through connected passages.
+
+**Dialogue**
+
+A story told through messages between two or more people. The learner follows the conversation from one speaker to the next.
 
 **Scenario**
 
@@ -133,6 +177,14 @@ A more specific form within a reading type, such as a children’s book or a rec
 
 **Character**  
 A single written Chinese symbol, such as 东. Its Library entry links to words that contain it.
+
+**Reading session**
+
+One reading of a story, from the introduction through completion. Resuming a session keeps the same story version, while starting again uses the current published version.
+
+**Library guide**
+
+A learner’s introduction to choosing stories by difficulty, reading type and personal recommendations.
 
 **Introduction**
 
@@ -197,7 +249,7 @@ A guest’s or signed-in learner’s thumbs-up or thumbs-down judgment of a stor
 
 **Reader feedback**
 
-A written comment or suggestion that a guest or signed-in learner sends privately to the Dudian team. It can concern the app, a whole story, or a specific passage.
+A written comment or suggestion that a guest or signed-in learner sends privately to the Dudian team. Feedback about a story or passage belongs to the version the learner was reading.
 
 **Guest story count**
 

@@ -373,6 +373,7 @@ export async function generateStory(store:ReadingStore,plan:StoryPlan,write:Cand
 // Exam readings use the same writer and validation without creating a Library story.
 export interface DraftCheckpoint {
   candidate?:any;
+  partial?:(story:Story)=>void;
   savePlan?:(plan:StoryPlan)=>Promise<void>;
   chapterQuestions?:(index:number,chapter:Chapter,generate:()=>Promise<NonNullable<Chapter['questions']>>)=>Promise<NonNullable<Chapter['questions']>>;
   save:(candidate:any,fallbacks:{form:string;location:string}[])=>Promise<void>;
@@ -408,7 +409,7 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
     plan={...plan,characters:{...plan.characters,available}};
   }
   const dictionary = lexicon(plan);
-  const instructions=[promptFor(plan,dictionary),...(plannedRounds??[]).map(({chapter,words})=>
+  const instructions=[promptFor(plan,dictionary),...(plan.editorialPlan?[plan.editorialPlan]:[]),...(plannedRounds??[]).map(({chapter,words})=>
     'Use each of these word-review targets as a segmented word by the end of chapter '+(chapter+1)+': '+words.join(', ')+'.')].join('\n');
   let prompt = instructions;
   let candidate=checkpoint?.candidate;
@@ -465,6 +466,7 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
       const story={id:randomUUID(),...(plan.catalogTargets || plan.format?.type==='scenario'?{targetBand,storyLevel:plan.storyLevel}:{}),difficulty:plan.difficulty,format:plan.format,...(plan.scenarioOutline?{scenarioOutline:plan.scenarioOutline}:{}),...accepted,
         preview:{...previewFor(finalPlan,accepted.chapters),wordReview}};
       assignStoryLevel(story);
+      checkpoint?.partial?.(story);
       const questionPlan={...finalPlan,storyLevel:story.storyLevel};
       for(const [index,section] of story.chapters.entries()){
         report('questions','Chapter '+(index+1)+' of '+story.chapters.length);
@@ -472,9 +474,14 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
         const allowedWords=new Set([...questionBackground,...section.paragraphs.flat().flatMap(t=>t.entry?[t.entry]:[]),
           ...section.paragraphs.flat().filter(t=>t.cast).map(t=>t.text),...section.names??[]]);
         const generate=()=>generateQuestions(section,questionPlan,[...allowedWords],write,examTargets);
-        section.questions=checkpoint?.chapterQuestions?await checkpoint.chapterQuestions(index,section,generate):await generate();
+        try{
+          section.questions=checkpoint?.chapterQuestions?await checkpoint.chapterQuestions(index,section,generate):await generate();
+        }catch(error){
+          if(!checkpoint?.partial)throw error;
+          section.questions=[];
+        }
       }
-      if(plan.scenarioOutline){
+      if(plan.scenarioOutline && story.chapters.every(c=>c.questions?.length)){
         const chapters=story.chapters.map(chapter=>({situation:chapter.situation,
           document:chapter.paragraphs.map(tokens=>tokens.map(t=>t.text).join('')),
           questions:chapter.questions!.map(q=>({question:q.prompt,answer:q.choices[q.correct],choices:q.choices,

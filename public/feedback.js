@@ -100,7 +100,7 @@ export function storyRating(storyId,title,rating,save,signal){
         if(signal.aborted)return;
         rating=value;
         for(const choice of group.children)choice.setAttribute('aria-pressed',String(choice===button));
-        feedbackForm({page:'Story completion',storyId,title},signal,button,()=>{
+        feedbackForm({page:'Story completion',version:Number(document.querySelector('[data-story-version]')?.dataset.storyVersion),storyId,title},signal,button,()=>{
           if(button.isConnected&&!document.querySelector('.feedback-composer[open]'))button.focus({preventScroll:true});
         },value==='up'?'What did you like?':'What could be better?');
       }finally{group.removeAttribute('aria-busy');}
@@ -115,7 +115,7 @@ export function feedbackFooter(page,name,parts,signal){
   const titles={home:'Home',stories:'Library',library:'Dictionary',progression:'Progression',profile:'Profile',read:'Reader',summary:'Story completion',introduction:'Introduction'};
   const storyPage=['read','introduction','summary'].includes(name);
   const context={page:titles[name]??name};
-  if(storyPage)Object.assign(context,{storyId:page.dataset.storyId??parts[0],title:page.dataset.storyTitle??page.querySelector('h1')?.textContent,chapter:page.dataset.feedbackChapter});
+  if(storyPage)Object.assign(context,{version:Number(page.dataset.storyVersion),storyId:page.dataset.storyId??parts[0],title:page.dataset.storyTitle??page.querySelector('h1')?.textContent,chapter:page.dataset.feedbackChapter});
   const open=()=>feedbackForm(context,signal);
   if(['home','library','stories','profile','progression'].includes(name))page.classList.add('page-with-footer');
   const footer=el('footer',null,'home-footer'),nav=el('nav');

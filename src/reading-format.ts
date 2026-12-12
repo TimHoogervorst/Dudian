@@ -2,7 +2,8 @@ import {catalog} from './catalog.ts';
 import {messages} from './reading-types.ts';
 import {paragraphCounts,type StoryPlan} from './story-plan.ts';
 
-export function formatRules(plan:StoryPlan){
+type FormatPlan=Pick<StoryPlan,'format'|'difficulty'|'storyLevel'|'scenarioOutline'|'targetWords'|'hskLimit'> & {characters?:{beginner?:boolean}};
+export function formatRules(plan:FormatPlan){
   const format=plan.format;
   if(plan.characters?.beginner && format?.type==='book')return 'Write a tiny first reading about 包包:1 greeting the learner. One short sentence on one page is enough for each chapter. Use the starter characters and simple repetition.';
   if(format?.type==='dialogue'){
@@ -26,7 +27,7 @@ export function formatRules(plan:StoryPlan){
     'Write approximately '+plan.targetWords+' word occurrences. Every chapter must have '+paragraphCounts[plan.difficulty].join(' to ')+' paragraphs. Aim for 40 segmented words per paragraph.'
   ].join('\n');
 }
-export function bookWithCast(plan:StoryPlan){
+export function bookWithCast(plan:FormatPlan){
   return (!plan.format || (plan.format.type==='book' && plan.format.stage!=='Chapter book'))&&
     (plan.storyLevel!==undefined||plan.hskLimit===undefined||catalog.usesCharactersThrough('包包',plan.hskLimit));
 }

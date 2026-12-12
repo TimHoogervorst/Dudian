@@ -1,3 +1,4 @@
+import {ensureDraft} from './versions.ts';
 import {randomInt,randomUUID} from 'node:crypto';
 import type {Pool} from 'pg';
 import {transaction} from '../postgres/database.ts';
@@ -59,14 +60,22 @@ export async function enqueueBatch(pool:Pool,input:any){
   });
 }
 
-export async function enqueueAction(pool:Pool,storyId:string,action:string,id:string=randomUUID()){
+export async function enqueueAction(pool:Pool,storyId:string,action:string,id:string=randomUUID(),options:{only?:string;chapter?:number;question?:number;version?:number;replace?:boolean}={}){
   if(!uuid.test(id))throw new HttpError(400,'Invalid job ID.');
-  const result=await pool.query(`INSERT INTO catalog_jobs (id,story_id,request)
-    SELECT $1,id,jsonb_build_object('action',$2::text,'title',title) FROM stories WHERE id=$3
-    ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request
-    WHERE catalog_jobs.story_id=excluded.story_id AND catalog_jobs.request=excluded.request RETURNING id`,[id,action,storyId]);
-  if(!result.rowCount)throw new HttpError(409,'Story unavailable or request ID already used.');
-  return {id};
+  return transaction(pool,async db=>{
+    const prior=(await db.query('SELECT story_id,request FROM catalog_jobs WHERE id=$1',[id])).rows[0];
+    if(prior){
+      if(prior.story_id!==storyId||prior.request.action!==action)throw new HttpError(409,'Request ID already used.');
+      return {id};
+    }
+    await ensureDraft(db,storyId,options.version,options.replace===true);
+    const result=await db.query(`INSERT INTO catalog_jobs (id,story_id,request)
+      SELECT $1,id,jsonb_build_object('action',$2::text,'title',content->>'title') || $4::jsonb FROM story_drafts WHERE id=$3
+      ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request
+      WHERE catalog_jobs.story_id=excluded.story_id AND catalog_jobs.request=excluded.request RETURNING id`,[id,action,storyId,JSON.stringify({only:options.only,chapter:options.chapter,question:options.question})]);
+    if(!result.rowCount)throw new HttpError(409,'Story unavailable or request ID already used.');
+    return {id};
+  });
 }
 
 export async function jobHistory(pool:Pool,page:number,group?:string){
@@ -75,8 +84,8 @@ export async function jobHistory(pool:Pool,page:number,group?:string){
     SELECT coalesce(batch_id,id) AS key,max(created_at) AS newest FROM catalog_jobs
     WHERE ($1::uuid IS NULL OR coalesce(batch_id,id)=$1 OR id=$1)
     GROUP BY coalesce(batch_id,id) ORDER BY newest DESC,key DESC LIMIT 21 OFFSET $2), visible AS (SELECT * FROM groups ORDER BY newest DESC,key DESC LIMIT 20)
-    SELECT j.id,j.batch_id,j.request,j.stage,j.detail,j.timeline,j.error,j.created_at,j.story_id,s.title,j.fallbacks,
-      s.content->'preview'->'characters' AS focus,(SELECT count(*)>20 FROM groups) AS has_more
+    SELECT j.id,j.batch_id,j.request,j.stage,j.detail,j.timeline,j.error,j.created_at,j.story_id,coalesce(d.content->>'title',s.title) title,j.fallbacks,
+      coalesce(d.content,s.content)->'preview'->'characters' AS focus,(SELECT count(*)>20 FROM groups) AS has_more
     FROM visible g JOIN catalog_jobs j ON coalesce(j.batch_id,j.id)=g.key
-    LEFT JOIN stories s ON s.id=j.story_id ORDER BY g.newest DESC,g.key DESC,(j.request->>'storyLevel')::numeric,j.id`,[group??null,(page-1)*20])).rows;
+    LEFT JOIN stories s ON s.id=j.story_id LEFT JOIN story_drafts d ON d.id=j.story_id ORDER BY g.newest DESC,g.key DESC,(j.request->>'storyLevel')::numeric,j.id`,[group??null,(page-1)*20])).rows;
 }

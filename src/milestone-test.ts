@@ -36,7 +36,7 @@ async function eligibleChapters(db:LearnerDatabase,level:number,selectPassages=f
     SELECT s.id,s.content#>>'{format,type}' AS kind,c.n-1 AS chapter,
       row_number() OVER (PARTITION BY s.content#>>'{format,type}' ORDER BY ${order}) AS rank
     FROM stories s CROSS JOIN LATERAL jsonb_array_elements(content->'chapters') WITH ORDINALITY c(value,n)
-    WHERE content->'storyLevel' IN (to_jsonb($1::numeric),to_jsonb($2::numeric))
+    WHERE NOT s.archived AND content->'storyLevel' IN (to_jsonb($1::numeric),to_jsonb($2::numeric))
       AND content#>>'{format,type}' IN ('book','scenario','dialogue')
       AND jsonb_array_length(c.value->'paragraphs')>0
       AND (SELECT count(*) FROM jsonb_array_elements(c.value->'questions') q

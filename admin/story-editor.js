@@ -24,33 +24,175 @@ function questionText(q){
 }
 export async function storyEditor(id,{main,api,el,button,field,link,upload,finishRate,tokenKey,active,refresh},initialPage){
   const path='stories/'+encodeURIComponent(id),editor=path+'/editor';
-  const [{story,words,edition,feedback,coverJobId},stats]=await Promise.all([api(editor),api('story-statistics')]);
+  const [meta,stats]=await Promise.all([api(editor+(initialPage?.version?'?version='+initialPage.version:'')),api('story-statistics')]);
+  const {story,words,edition,feedback}=meta;
+  initialPage=initialPage?.page??initialPage;
   if(!active())return;
   const chapters=story.chapters.map(c=>({title:c.title,paragraphs:c.paragraphs.map((p,j)=>({text:joined(p),english:c.translations?.[j]??'',translate:false}))}));
-  const draft={edition,title:story.title,teaser:story.cover?.teaser??'',chapters,review:{},resolutions:{},
+  const draft={edition,plan:meta.plan,questions:{},revision:meta.revision,title:story.title,teaser:story.cover?.teaser??'',chapters,review:{},resolutions:{},
     focus:[...new Set([...(story.preview?.characters??[]).map(c=>c.text),...story.chapters.flatMap(c=>c.focus??[]).filter(f=>[...f].length===1)])]};
-  const anchors=new Map(feedback.map(r=>[r.id,initialAnchor(r.context??{},chapters)]));
+  const anchors=new Map(feedback.map(r=>{
+    const context={...r.context};
+    if(!meta.editing)delete context.editorAnchor;
+    return [r.id,initialAnchor(context,chapters)];
+  }));
   let baseline=JSON.stringify(draft);
-  let page=Number.isInteger(initialPage)?initialPage:-1,epoch=0,selection,openReport,coverJob,saveJob,revisionJob,reviewing=false;
-  const proposals=[],status=el('span'),save=button('Save',submit,'primary'),cancel=button('Cancel',()=>{epoch++;return refresh(page);});
+  let page=Number.isInteger(initialPage)?initialPage:-1,epoch=0,selection,openReport,saveJob,revisionJob;
+  const proposals=[],status=el('span'),save=button('Save',submit),cancel=button('Cancel',()=>{epoch++;return refresh(page);});
   status.setAttribute('role','status');
   const actions=el('div',undefined,'editor-actions'),header=el('header',undefined,'editor-bar');
-  actions.append(status,cancel,save);header.append(link('← Stories','stories'),actions);
+  const versionPicker=el('select');versionPicker.setAttribute('aria-label','Story version');
+  for(const n of [meta.draft,...meta.versions].filter(Boolean)){
+    const o=el('option','Version '+n+(n===meta.draft?' · Draft':n===meta.live?' · Published':''));
+    o.value=n;versionPicker.append(o);
+  }
+  versionPicker.value=meta.version;
+  const dirty=()=>JSON.stringify(draft)!==baseline;
+  const choose=(version,to=-1)=>{
+    if(dirty()&&!confirm('Discard unsaved edits?')){versionPicker.value=meta.version;return;}
+    epoch++;return refresh({version,page:to});
+  };
+  versionPicker.onchange=()=>choose(Number(versionPicker.value));
+  const checkPage=chapters.length+2;
+  const findings=meta.checks.flatMap(c=>c.findings.map(f=>({...f,label:c.label,stale:c.status==='Outdated'})));
+  const passed=meta.checks.length&&meta.checks.every(c=>c.status==='Passed');
+  const outdated=meta.checks.some(c=>['Waiting','Outdated'].includes(c.status));
+  const unavailable=meta.checks.some(c=>c.status==='Unavailable');
+  const primary=button('',async()=>{
+    if(busy)return;
+    if(!dirty()&&meta.editing&&findings.length&&!outdated&&!unavailable){navigate(checkPage);return;}
+    if(!dirty()&&((!meta.editing&&meta.version!==meta.live)||passed)){
+      await api(path+'/publish',{version:meta.version,revision:meta.revision});return refresh({version:meta.version,page});
+    }
+    await run('review');
+  },'primary');
+  function source(){
+    if(meta.editing)return {version:meta.version};
+    if(meta.draft&&!confirm('Replace the existing draft with a copy of version '+meta.version+'?'))return;
+    return {version:meta.version,replace:!!meta.draft};
+  }
+  async function persist(){
+    const base=source();if(!base)return false;
+    await api(editor+'/check-edits',{...draft,...base,anchors:Object.fromEntries(anchors)});
+    baseline=JSON.stringify(draft);return true;
+  }
+  let busy=false;
+  async function run(action,options={}){
+    if(busy)return;
+    const editing=dirty();
+    const base=editing?{}:source();if(!base)return;
+    busy=true;controls();article.inert=true;
+    let submitted=false;
+    try{
+      if(editing&&!await persist())return;
+      submitted=true;
+      const data=await api(path+'/'+action,{...base,...options});
+      await poll(data.id,msg=>{primary.textContent=action==='review'?'Reviewing…':'Working…';progress(status,msg);});
+    }finally{
+      busy=false;progress(status,'');article.inert=false;controls();if(active()&&submitted)await refresh(page);
+    }
+  }
+  const summary=el('div',undefined,'checks-summary');
+  for(const c of meta.checks){
+    const row=el('div',c.label,c.status.toLowerCase());
+    row.append(el('strong',c.status+(c.findings.length?' ('+c.findings.length+')':'')));summary.append(row);
+  }
+  const wrap=el('div',undefined,'review-action');
+  wrap.append(primary);if(meta.editing)wrap.append(summary);
+  actions.append(versionPicker,status,cancel,save,wrap);
+  if(!meta.editing&&meta.live!==meta.version)actions.append(button('Review as draft',()=>run('review')));
+  if(meta.editing&&meta.live)actions.append(button('Discard draft',async()=>{
+    if(confirm('Discard this draft and all its edits?')){await api(path+'/discard',{version:meta.version});await refresh(-1);}
+  }));
+  function finding(f){
+    const card=el('section',undefined,'editor-comment');
+    card.append(el('strong',f.label+(f.stale?' · Awaiting verification':'')),el('p',f.problem));
+    if(f.evidence)card.append(el('blockquote',f.evidence));
+    const p=chapters[f.chapter]?.paragraphs[f.paragraph];
+    if(f.replacement&&p){
+      card.append(el('p',f.replacement));
+      if(!f.stale&&p.text===joined(story.chapters[f.chapter].paragraphs[f.paragraph]))
+        card.append(button('Accept suggestion',()=>{updateText(f.chapter,f.paragraph,f.replacement);draw();}));
+    }
+    if(chapters[f.chapter]&&page!==f.chapter)card.append(button('Chapter '+(f.chapter+1),()=>{
+      navigate(f.chapter);
+      const target=article.querySelector(f.question!=null?'[data-question="'+f.question+'"]':'[data-p="'+f.paragraph+'"]');
+      if(target){const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'center'});}
+    }));
+    if(p&&page===f.chapter)card.append(button('Request another revision',()=>{
+      selection={chapter:page,first:f.paragraph,last:f.paragraph,start:0,end:p.text.length};draw();
+      const node=article.querySelector('.revision-instructions');if(node){node.value=f.problem;node.focus();}
+    }));
+    return card;
+  }
+  function showChecks(){
+    article.append(el('h1','Checks'));
+    if(!meta.editing)article.append(el('p','This version was approved for publication. Review a draft to run current checks.'));
+    if(dirty())article.append(el('p','Results apply to the saved draft. Review to include your edits.'));
+    for(const c of meta.checks){
+      const section=el('section',undefined,'review-check'),details=el('details');
+      section.dataset.state=c.status;
+      section.append(el('h3',(c.status==='Passed'?'✓ ':c.status==='Failed'?'✕ ':'○ ')+c.label+' · '+c.status));
+      details.append(el('summary','Instructions and attempts'),el('p',c.instruction));
+      c.attempts.forEach((v,i)=>details.append(el('p','Attempt '+(i+1)+' · '+v)));
+      section.append(details);
+      if(c.error)section.append(el('p',c.error));
+      if(c.hash)section.append(button('Run again',()=>run('review',{only:c.key})));
+      if(c.key==='questions'){
+        for(const chapter of new Set(c.findings.map(f=>f.chapter)))section.append(button('Regenerate chapter '+(chapter+1)+' questions',()=>run('regenerate-questions',{chapter})));
+      }
+      if(c.key==='practice')section.append(button('Regenerate word practice',()=>run('regenerate-practice')));
+      if(c.key==='translations'&&c.findings.length)section.append(button('Retry translations and review',()=>run('review')));
+      if(c.key==='art')section.append(button('Generate covers',()=>run('regenerate-artwork')));
+      for(const f of findings.filter(f=>f.label===c.label))section.append(finding(f));
+      article.append(section);
+    }
+  }
+  function editQuestion(q,k){
+    const key=page+'-'+k,box=el('section',undefined,'review-check');
+    box.dataset.question=k;
+    if(q.reviewRound){box.append(el('p',questionText(q)));return box;}
+    const current=draft.questions[key]??structuredClone(q);
+    const changed=()=>{draft.questions[key]=current;markDirty();};
+    box.append(el('h3','Question '+(k+1)));
+    [current.prompt,...current.choices].forEach((part,index)=>{
+      for(const lang of ['zh','en']){
+        const label=(index?'Option '+index:'Prompt')+' · '+lang;
+        box.append(field(label,editable(label,part[lang]??'',v=>{part[lang]=v;changed();})));
+      }
+    });
+    const correct=el('select'),evidence=el('select');
+    current.choices.forEach((_,i)=>{const o=el('option','Option '+(i+1));o.value=i;correct.append(o);});
+    correct.value=current.correct;correct.onchange=()=>{current.correct=Number(correct.value);changed();};
+    story.chapters[page].paragraphs.forEach((p,j)=>p.forEach((t,i)=>{
+      if(!t.entry&&!(j===current.paragraph&&i===current.token))return;
+      const o=el('option',(j+1)+' · '+t.text+' ('+(i+1)+')');o.value=j+':'+i;evidence.append(o);
+    }));
+    evidence.value=current.paragraph+':'+current.token;
+    evidence.onchange=()=>{[current.paragraph,current.token]=evidence.value.split(':').map(Number);changed();};
+    box.append(field('Answer',correct),field('Evidence',evidence),button('Regenerate question',()=>run('regenerate-questions',{chapter:page,question:k})));
+    for(const f of findings.filter(f=>f.chapter===page&&f.question===k))box.append(finding(f));
+    return box;
+  }
+  header.append(link('← Stories','stories'),actions);
   const grid=el('div',undefined,'reader-grid story-editor'),nav=el('aside',undefined,'chapter-list'),article=el('article',undefined,'reader-center');
   grid.append(nav,article);main.replaceChildren(header,grid);
   function controls(){
     const dirty=JSON.stringify(draft)!==baseline;
-    save.disabled=!dirty||!!saveJob;cancel.disabled=!dirty&&!revisionJob&&!proposals.length&&!saveJob;
+    primary.disabled=busy||!!saveJob;
+    primary.textContent=busy?'Working…':dirty?'Review':!meta.editing?(meta.version===meta.live?'Review as draft':'Publish'):passed?'Publish':unavailable?'Retry review':outdated?'Review':findings.length+' findings';
+    versionPicker.disabled=busy||!!saveJob;
+    save.disabled=!dirty||busy||!!saveJob;cancel.disabled=!dirty&&!revisionJob&&!proposals.length&&!saveJob;
   }
-  function markDirty(){reviewing=false;controls();}
+  function markDirty(){controls();}
   function editable(label,value,oninput,multiline=false){
     const node=el(multiline?'textarea':'input');node.value=value;node.setAttribute('aria-label',label);
     node.oninput=()=>{oninput(node.value);markDirty();};return node;
   }
-  function navigate(to){page=to;selection=null;openReport=null;reviewing=false;draw();}
+  function navigate(to){page=to;selection=null;openReport=null;draw();}
   function navigation(){
     const list=el('ol');
-    ['Introduction',...chapters.map(c=>c.title),'Activity'].forEach((label,i)=>{
+    ['Introduction',...chapters.map(c=>c.title),'Activity','Plan','Checks'+(findings.length?' ('+findings.length+')':'')].forEach((label,i)=>{
       const item=el('li'),b=button(label,()=>navigate(i-1));
       if(page===i-1)b.setAttribute('aria-current','page');
       item.append(b);list.append(item);
@@ -90,6 +232,10 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   }
   function feedbackCard(r){
     const box=el('section',undefined,'editor-comment'),resolved=draft.resolutions[r.id]??r.resolved;
+    const version=r.context?.version??1;
+    const original={...r.context};delete original.editorAnchor;
+    const sourcePage=initialAnchor(original,chapters)?.chapter??(Number(/^Chapter (\d+)/.exec(original.chapter)?.[1])||chapters.length+1)-1;
+    if(meta.versions.includes(version))box.append(button('Version '+version,()=>choose(version,sourcePage)));
     if(r.context?.quote)box.append(el('blockquote',r.context.quote));
     box.append(el('p',r.message),button(resolved?'Reopen':'Resolve',()=>{
       if(!resolved===r.resolved)delete draft.resolutions[r.id];else draft.resolutions[r.id]=!resolved;
@@ -113,7 +259,10 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     }
     article.append(el('h2','Story feedback'));
     if(!feedback.length)article.append(el('p','No feedback yet.'));
-    feedback.forEach(r=>article.append(feedbackCard(r)));
+    const filter=el('select'),reports=el('div');filter.append(el('option','All versions'));
+    for(const n of meta.versions){const o=el('option','Version '+n);o.value=n;filter.append(o);}
+    filter.onchange=()=>reports.replaceChildren(...feedback.filter(r=>!filter.selectedIndex||(r.context?.version??1)===Number(filter.value)).map(feedbackCard));
+    filter.onchange();article.append(filter,reports);
   }
   async function poll(job,notify){
     const generation=epoch;
@@ -129,37 +278,9 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     node.textContent=message??'';node.classList.toggle('editor-working',!!message);
   }
   async function loadCover(img){
-    const response=await fetch('/api/'+path+'/art/image',{headers:{Authorization:'Bearer '+sessionStorage.getItem(tokenKey)}});
+    const response=await fetch('/api/'+path+'/art/image?version='+meta.version,{headers:{Authorization:'Bearer '+sessionStorage.getItem(tokenKey)}});
     if(!response.ok||!img.isConnected)return;
     const url=URL.createObjectURL(await response.blob());img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;
-  }
-  async function watchCover(job){
-    try{
-      const state=await poll(job,msg=>{
-        coverJob=msg;const node=article.querySelector('.cover-progress');if(node)progress(node,msg);
-      });
-      if(state&&!story.cover){
-        const latest=await api(editor),withoutCover={...latest.story};delete withoutCover.cover;
-        if(active()&&JSON.stringify(withoutCover)===JSON.stringify(story)&&latest.story.cover){
-          const prior=JSON.parse(baseline);
-          story.cover=latest.story.cover;
-          if(draft.teaser===prior.teaser)draft.teaser=story.cover.teaser;
-          prior.teaser=story.cover.teaser;draft.edition=prior.edition=latest.edition;
-          baseline=JSON.stringify(prior);
-        }
-      }
-    }finally{
-      coverJob=null;
-      if(active()&&page===-1){
-        const img=article.querySelector('.editor-cover');
-        if(!img)draw();
-        else{
-          void loadCover(img).catch(()=>{});
-          const line=article.querySelector('.cover-progress'),action=article.querySelector('.cover-action');
-          if(line)progress(line,'');if(action)action.disabled=false;
-        }
-      }
-    }
   }
   function introduction(){
     article.append(el('small','Introduction'),editable('Story title',draft.title,v=>draft.title=v));
@@ -167,14 +288,10 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       const img=el('img',undefined,'editor-cover');img.alt='Story cover';article.append(img);void loadCover(img).catch(()=>{});
     }
     article.append(field('Teaser',editable('Teaser',draft.teaser,v=>draft.teaser=v,true)));
-    const coverStatus=el('span'),artButton=button('Regenerate artwork',async()=>{
-      if(coverJob)return;
-      coverJob='Queued';artButton.disabled=true;progress(coverStatus,coverJob);
-      try{const {id:job}=await api(path+'/regenerate-artwork',{});await watchCover(job);}
-      finally{coverJob=null;artButton.disabled=false;progress(coverStatus,'');}
+    const artButton=button('Regenerate artwork',async()=>{
+      await run('regenerate-artwork');
     },'cover-action');
-    artButton.disabled=!!coverJob;coverStatus.className='cover-progress';progress(coverStatus,coverJob);
-    article.append(artButton,coverStatus);
+    article.append(artButton);
     if(story.cover){
       const art=el('details');art.append(el('summary','Cover artwork'),el('p',story.cover.prompt),upload('Import cover',path+'/art/image'));
       if(story.cover.reference!==false)art.append(button('Download reference portrait',async()=>{
@@ -238,7 +355,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       const live={...s};
       revisionJob={...s,live,message:'Queued'};selection=null;draw();
       try{
-        const {id:job}=await api(editor+'/revise-passage',{...draft,selection:s,instructions:instructions.value});
+        const {id:job}=await api(editor+'/revise-passage',{...draft,version:meta.version,selection:s,instructions:instructions.value});
         const state=await poll(job,msg=>{
           revisionJob.message=msg;const node=article.querySelector('.revision-progress');if(node)progress(node,msg);
         });
@@ -319,73 +436,40 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       if(revisionJob?.chapter===page&&revisionJob.first===j){const line=el('span',undefined,'revision-progress');progress(line,revisionJob.message);block.append(line);}
       if(selection?.chapter===page&&selection.first===j)block.append(revisionPanel(selection));
       for(const proposal of proposals.filter(item=>item.s.chapter===page&&item.s.first===j))block.append(proposalCard(proposal));
+      for(const f of findings.filter(f=>f.chapter===page&&f.paragraph===j&&f.question==null))block.append(finding(f));
       pane.append(block);
     });
     const comments=el('div',undefined,'passage-comments');
     if(openReport&&!selection){const report=feedback.find(f=>f.id===openReport);if(report)comments.append(feedbackCard(report));}
     article.append(pane,comments);
-    if(source.questions?.length){const qs=el('details');qs.append(el('summary','Questions and word practice'));source.questions.forEach(q=>qs.append(el('p',questionText(q))));article.append(qs);}
-    if(reviews().length)article.append(button('Review learning material',()=>{reviewing=true;draw();}));
-  }
-  function reviews(){
-    const items=[],changed=chapters.map((c,i)=>c.paragraphs.map((p,j)=>p.text!==joined(story.chapters[i].paragraphs[j])));
-    story.chapters.forEach((c,i)=>{
-      const checks=(c.questions??[]).filter(q=>!q.reviewRound);
-      if(checks.length&&changed[i].some(Boolean))items.push({key:'chapter-'+i,label:'Chapter '+(i+1)+' questions',body:checks.map(questionText).join('\n\n')});
-      (c.questions??[]).forEach((q,k)=>{
-        const source=q.sourceChapter??i;
-        if(q.reviewRound&&changed[source][q.paragraph])items.push({key:'card-'+i+'-'+k,label:'Word practice · '+q.word,body:chapters[source].paragraphs[q.paragraph].text+'\n'+questionText(q)});
-      });
-    });
-    return items;
+    if(source.questions?.length){const qs=el('details');qs.append(el('summary','Questions and word practice'));source.questions.forEach((q,k)=>qs.append(editQuestion(q,k)));article.append(qs);}
+    for(const f of findings.filter(f=>f.chapter===page&&f.paragraph==null&&f.question==null))article.append(finding(f));
   }
   function draw(){
-    controls();navigation();article.replaceChildren();article.inert=!!saveJob;
-    if(reviewing){
-      article.append(el('h1','Review learning material'));
-      for(const item of reviews()){
-        const choices=el('select');choices.setAttribute('aria-label',item.label);
-        for(const [v,label] of [['','Choose an action'],['keep','Keep'],['revise','Request changes']]){
-          const o=el('option',label);o.value=v;choices.append(o);
-        }
-        choices.value=draft.review[item.key]??'';choices.onchange=()=>{draft.review[item.key]=choices.value;};
-        article.append(el('h3',item.label),el('p',item.body,'editor-lines'),choices);
-      }
-      article.append(button('Back to story',()=>{reviewing=false;draw();}));
-    }else if(page===-1)introduction();else if(page===chapters.length)activity();else chapter();
+    controls();navigation();article.replaceChildren();article.inert=busy||!!saveJob;
+    if(page===-1)introduction();
+    else if(page===chapters.length)activity();
+    else if(page===checkPage)showChecks();
+    else if(page===chapters.length+1){
+      const plan=editable('Story plan',draft.plan,v=>draft.plan=v,true);
+      plan.rows=18;article.append(el('h1','Plan'),plan);
+      const guidance=el('details');guidance.append(el('summary','Generation instructions'),el('p',meta.guidance,'editor-lines'));article.append(guidance);
+      if(!meta.plan)article.append(el('p','Review as draft to reconstruct a missing plan from this story.'));
+    }else chapter();
   }
   async function submit(){
-    if(saveJob)return;
-    if(reviews().some(item=>!draft.review[item.key])){reviewing=true;draw();article.scrollIntoView();return;}
-    const current=epoch;
-    saveJob=true;reviewing=false;draw();progress(status,'Checking edits');
-    try{
-      const {id:job,saved}=await api(editor+'/check-edits',{...draft,anchors:Object.fromEntries(anchors)});
-      if(!active()||current!==epoch)return;
-      if(saved){await refresh(page);return;}
-      const state=await poll(job,msg=>progress(status,msg));
-      if(!state||!active()||current!==epoch)return;
-      if(state.result.replaced.length){
-        // Keep generated material visible for approval before publication.
-        const panel=el('section');panel.append(el('h2','Review revised learning material'));
-        for(const {chapter,question} of state.result.replaced)panel.append(el('p',questionText(state.result.story.chapters[chapter].questions[question]),'editor-lines'));
-        const publish=button('Save reviewed changes',async()=>{
-          publish.disabled=true;
-          try{await api(editor+'/commit',{job});if(active())await refresh(page);}finally{publish.disabled=false;}
-        });
-        panel.append(publish,button('Back to editing',draw));article.replaceChildren(panel);status.textContent='Review revised learning material';return;
-      }
-      await api(editor+'/commit',{job});if(active())await refresh(page);
-    }catch(error){
-      if(active()&&current===epoch){
-        const at=/Chapter (\d+)(?:, paragraph (\d+))?/i.exec(error.message);
-        if(at)page=Number(at[1])-1;
-        saveJob=false;draw();status.textContent=error.message;
-        const target=article.querySelector('[data-p="'+(Number(at?.[2]??1)-1)+'"]');target?.focus();
-      }
-    }finally{saveJob=false;article.inert=false;status.classList.remove('editor-working');controls();}
+    if(saveJob||busy)return;
+    saveJob=true;controls();article.inert=true;
+    try{if(await persist()&&active())await refresh(page);}
+    finally{saveJob=false;controls();article.inert=false;}
   }
-  if(coverJobId)coverJob='Queued';
+  if(meta.activeJob&&meta.editing){
+    busy=true;
+    void poll(meta.activeJob,msg=>progress(status,msg)).catch(e=>{status.textContent=e.message;}).finally(()=>{
+      if(active())void refresh(page);
+    });
+  }
+
   draw();
-  if(coverJobId)void watchCover(coverJobId).catch(error=>{if(active())status.textContent=error.message;});
+
 }
