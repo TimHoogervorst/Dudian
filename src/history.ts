@@ -5,7 +5,7 @@ import {recordedStrengths} from './strength.ts';
 import {openScoring} from './scoring-preferences.ts';
 
 export async function openStory(store:ReadingStore,id:string,at=Date.now()) {
-  await store.story(id);
+  await store.startReading(id);
 
   await store.db.transaction(()=>openScoring(store.db,id,at));
 }
@@ -39,17 +39,20 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
     ORDER BY at DESC,story_id LIMIT 1`).get(band===6?7:band);
 
   const rows=await store.db.prepare(`
-    SELECT s.id,s.title,s.created_at,l.counts,s.focus_characters,(s.content->>'storyLevel')::numeric AS level,s.content->>'targetBand' target_band,s.content->>'difficulty' difficulty,(s.content->'cover') IS NOT NULL AS has_cover,coalesce(p.chapter,0) chapter,coalesce(p.paragraph,0) paragraph,
-      s.content->'chapters'->coalesce(p.chapter,0)->>'title' chapter_title,
+    SELECT s.id,coalesce(v.content->>'title',s.title) title,s.created_at,l.counts,s.focus_characters,(s.content->>'storyLevel')::numeric AS level,s.content->>'targetBand' target_band,s.content#>>'{format,type}' reading_type,s.content->>'difficulty' difficulty,(s.content->'cover') IS NOT NULL AS has_cover,coalesce(p.chapter,0) chapter,coalesce(p.paragraph,0) paragraph,
+      coalesce(v.content,s.content)->'chapters'->coalesce(p.chapter,0)->>'title' chapter_title,
       ${includeFocus?"s.content->'preview' preview,":''}
-      jsonb_array_length(s.content->'chapters') chapter_count,
+      jsonb_array_length(coalesce(v.content,s.content)->'chapters') chapter_count,
       s.id IN (${startedStoryIds}) AS started, c.story_id IS NOT NULL finished,a.status AS art_status,a.dark_job IS NOT NULL AS drawing_dark
     FROM stories s
+    LEFT JOIN reading_versions r ON r.story_id=s.id
+    LEFT JOIN story_versions v ON v.id=s.id AND v.version=r.version AND r.version<>s.publication
     LEFT JOIN story_levels l ON l.id=s.id
     LEFT JOIN positions p ON p.story_id=s.id
     LEFT JOIN story_completions c ON c.story_id=s.id AND c.current_reading
     LEFT JOIN story_art a ON a.id=s.id
-    ${home?'WHERE s.id=ANY($1::text[])':''}
+    WHERE (NOT s.archived OR r.story_id IS NOT NULL)
+    ${home?'AND s.id=ANY($1::text[])':''}
   `).all(...(home?[[...picks,...(recent?[recent.story_id]:[])]]:[]));
   const ranked=rows.map(row=>{
     const hskTags=row.target_band!=null?[Number(row.target_band)]:storyTags(JSON.parse(row.counts??'[]'));
@@ -59,7 +62,7 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
       fit:locked?'Locked':fit?.label??(picks.includes(row.id)?'Recommended':undefined),
       ...(includeFocus?{focus:storyFocusEntries(row.preview?JSON.parse(row.preview):undefined)}:{}),
       id:String(row.id),createdAt:Number(row.created_at),title:String(row.title),hskTags,
-      hskLevel:hskTags.at(-1)??null,difficulty:row.difficulty,hasCover:Boolean(row.has_cover),
+      hskLevel:hskTags.at(-1)??null,readingType:row.reading_type??'book',difficulty:row.difficulty,hasCover:Boolean(row.has_cover),
       artStatus:row.art_status,drawingDark:row.drawing_dark,chapter:Number(row.chapter),chapterTitle:String(row.chapter_title),
       paragraph:Number(row.paragraph),chapterCount:Number(row.chapter_count),finished:Boolean(row.finished),started:Boolean(row.started)
     };

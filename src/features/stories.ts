@@ -7,7 +7,7 @@ import { markAdvance } from '../activity.ts';
 export default readerFeature(store=>({
   list:()=>store.stories(),
   read:async(id:string,focus:boolean)=>{
-    const story=await store.story(id);
+    const story=await store.startReading(id);
     const ordered=focus?storyFocusEntries(story.preview):[];
     const strengths=await Promise.all(ordered.map(async item=>({...item,color:(await strengthFor(store.db,'word',item.text)).color})));
     const art=story.cover?await store.db.prepare('SELECT status AS "artStatus",dark_job IS NOT NULL AS "drawingDark" FROM story_art WHERE id=$1').get(id):undefined;

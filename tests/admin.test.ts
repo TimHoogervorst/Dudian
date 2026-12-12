@@ -1,3 +1,4 @@
+import {loadVersion} from '../src/admin/versions.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -71,7 +72,7 @@ test('population counts, score denominators and personal catalog coverage',async
   assert.equal((await insights(pool,now+31*86400000)).active.count,0);
 });
 
-test('private manual generation publishes the verified focus and preserves reader isolation',async t=>{
+test('private manual generation waits for publication and preserves reader isolation',async t=>{
   const store=await testStore(),pool=store.db.pool;
   await pool.query('UPDATE art_settings SET enabled=0');
   const reader=await createApp(pool);
@@ -81,6 +82,8 @@ test('private manual generation publishes the verified focus and preserves reade
   const question={prompt:bilingual('你','You?'),choices:[bilingual('你','You'),bilingual('我','Me'),bilingual('是','Yes')],correct:0,paragraph:0,token:0,word:'你',characters:['你']};
   let failWriting=false;
   const admin=await createAdmin(pool,'operator','test-password',async prompt=>{
+    if(prompt.startsWith('Plan the requested')&&!failWriting)return JSON.stringify({plan:'People'});
+    if(prompt.includes('Assess publication readiness'))return JSON.stringify({findings:[]});
     if(failWriting)throw Error('Writer unavailable');
     return JSON.stringify(prompt.startsWith('Write a chapter comprehension')?{questions:[question]}:draft);
   });
@@ -98,10 +101,14 @@ test('private manual generation publishes the verified focus and preserves reade
   let job;
   for(let i=0;i<100;i++){
     [job]=(await pool.query('SELECT * FROM catalog_jobs')).rows;
-    if(['published','failed'].includes(job.stage))break;
+    if(['completed','failed'].includes(job.stage))break;
     await delay(100);
   }
-  assert.equal(job.stage,'published',job.error);
+  assert.equal(job.stage,'completed',job.error);
+  await assert.rejects(store.story(job.story_id),/not found/);
+  const draftRow=await loadVersion(pool,job.story_id);
+  const publishedResult=await post('/api/stories/'+job.story_id+'/publish',{version:1,revision:draftRow.revision},token);
+  assert.equal(publishedResult.status,200,JSON.stringify(draftRow.checks));
   const results=await fetch(base(admin)+'/api/jobs',{headers:{Authorization:'Bearer '+token}});
   assert.equal(results.status,200);
   const [published]=await results.json();
@@ -151,8 +158,9 @@ test('private manual generation publishes the verified focus and preserves reade
   await completed(regenerated);
   const preview=await fetch(base(admin)+'/api/story?id='+story.id,{headers:{Authorization:'Bearer '+token}});
   assert.deepEqual((await preview.json()).chapters[0].checks,[{prompt:'You?',choices:['You','Me','Yes'],correct:0}]);
-  assert.equal((await post(manage+'/delete',{},token)).status,200);
-  assert.equal((await pool.query('SELECT stage FROM catalog_jobs WHERE id=$1',[request.id])).rows[0].stage,'deleted');
+  assert.equal((await post(manage+'/delete',{},token)).status,409);
+  assert.equal((await post(manage+'/archive',{},token)).status,200);
+  assert.equal((await pool.query('SELECT stage FROM catalog_jobs WHERE id=$1',[request.id])).rows[0].stage,'completed');
   assert.equal((await store.stories()).length,1);
   await post('/api/logout',{},token);
   assert.equal((await fetch(base(admin)+'/api/users',{headers:{Authorization:'Bearer '+token}})).status,401);
@@ -161,8 +169,9 @@ test('private manual generation publishes the verified focus and preserves reade
 test('the version-one upgrade preserves existing accounts, catalog and learning progress',async()=>{
   const store=await testStore(),pool=store.db.pool;
   await store.db.prepare("INSERT INTO reading_strength(kind,text,score) VALUES('character','你',4)").run();
+  await pool.query('DROP TABLE story_exceptions, reading_versions, story_plans, story_versions, story_drafts; DROP FUNCTION bump_draft_revision(); ALTER TABLE stories DROP COLUMN publication,DROP COLUMN archived');
   // Restore the earlier schema shape inside this test's disposable schema.
-  await pool.query('ALTER TABLE reader_preferences DROP COLUMN scoring, DROP COLUMN pinyin_scope; ALTER TABLE opened_stories DROP COLUMN scoring; ALTER TABLE practice_sets DROP COLUMN scoring');
+  await pool.query('ALTER TABLE reader_preferences DROP COLUMN scoring, DROP COLUMN pinyin_scope, DROP COLUMN library_guide_seen, DROP COLUMN dictionary_guide_seen, DROP COLUMN progression_guide_seen; ALTER TABLE opened_stories DROP COLUMN scoring; ALTER TABLE practice_sets DROP COLUMN scoring');
   await pool.query('DROP FUNCTION mark_story_participation() CASCADE; DROP TABLE feedback_settings,reader_feedback,story_activity');
   await pool.query('DROP VIEW pending_accounts; DROP TABLE artwork_credentials,backup_settings,backup_runtime; DROP FUNCTION next_backup(text[],text,timestamptz); ALTER TABLE art_settings ADD COLUMN key text');
   await pool.query('DROP TABLE release_dismissals, reader_registration, password_setup, practice_showings, catalog_generation_settings');
@@ -184,7 +193,7 @@ test('the version-one upgrade preserves existing accounts, catalog and learning 
   await pool.query('ALTER TABLE story_completions DROP COLUMN current_reading, DROP COLUMN reset_at; ALTER TABLE chapter_completions DROP COLUMN current_reading; ALTER TABLE word_actions DROP COLUMN current_reading');
   await pool.query('DELETE FROM dudian_schema_versions WHERE version>=2');
   await Promise.all([initializeDatabase(pool),initializeDatabase(pool)]);
-  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,32);
+  assert.equal((await pool.query('SELECT max(version) AS version FROM dudian_schema_versions')).rows[0].version,36);
   assert.equal((await store.story('tea-shop')).storyLevel,0.8);
   const result=await insights(pool);
   assert.equal(result.all.count,1);
@@ -241,7 +250,7 @@ test('admin concurrency changes take effect while catalog stories are running',a
   assert.fail('Every claimed job should finish independently.');
 });
 
-test('retrying a failed catalog job resumes its saved draft and publishes once',async t=>{
+test('missing questions leave an editable draft and can be regenerated independently',async t=>{
   const store=await testStore(),pool=store.db.pool;
   await pool.query('UPDATE art_settings SET enabled=0');
   let failQuestions=true,drafts=0;
@@ -249,6 +258,8 @@ test('retrying a failed catalog job resumes its saved draft and publishes once',
   const chapter={title:'Hello',paragraphs:[[sentence]],translations:['I am Baobao.']};
   const bilingual=(zh:string,en:string)=>({zh:[zh],en});
   const admin=await createAdmin(pool,'operator','test-password',async prompt=>{
+    if(prompt.startsWith('Plan the requested'))return JSON.stringify({plan:'Hello'});
+    if(prompt.includes('Assess publication readiness'))return JSON.stringify({findings:[]});
     if(prompt.startsWith('Write a chapter comprehension')){
       if(failQuestions)throw Error('Provider interruption');
       return JSON.stringify({questions:[{prompt:bilingual('我','Who?'),choices:[
@@ -271,20 +282,19 @@ test('retrying a failed catalog job resumes its saved draft and publishes once',
     assert.fail('Job did not reach '+stage);
   }
   assert.equal((await post('/api/jobs',{id,characters:['我'],storyLevel:0,type:'book',difficulty:'easy',chapterCount:1},token)).status,202);
-  assert.deepEqual((await waitFor('failed')).checkpoint.candidate.chapters,[chapter]);
+  const partial=await waitFor('completed');
+  const draft=await loadVersion(pool,partial.story_id);
+  assert.ok(draft.checks.some(c=>c.key==='questions'&&c.status==='Failed'));
+  assert.equal((await post('/api/stories/'+partial.story_id+'/publish',{version:1,revision:draft.revision},token)).status,409);
   failQuestions=false;
-  const retry='/api/jobs/'+id+'/retry';
-  const responses=await Promise.all([post(retry,{},token),post(retry,{},token)]);
-  assert.deepEqual(responses.map(r=>r.status).sort(),[202,409]);
-  const published=await waitFor('published');
-  assert.ok(published.story_id);
-  assert.equal(published.checkpoint,null);
+  const job=await (await post('/api/stories/'+partial.story_id+'/regenerate-questions',{},token)).json();
+  await waitFor('completed',job.id);
   assert.equal(drafts,1);
-  assert.equal((await store.stories()).length,2);
+  assert.equal((await store.stories()).length,1);
   const reinforcement=randomUUID();
   assert.equal((await post('/api/jobs',{id:reinforcement,characters:[],focusCount:0,storyLevel:0,type:'book',difficulty:'easy',chapterCount:1},token)).status,202);
-  const plain=await waitFor('published',reinforcement);
-  assert.deepEqual((await store.story(plain.story_id)).preview?.characters,[]);
+  const plain=await waitFor('completed',reinforcement);
+  assert.deepEqual((await loadVersion(pool,plain.story_id)).story.preview?.characters,[]);
 });
 
 test('batch submissions keep exact level selections, share settings and deduplicate concurrent retries',async()=>{
@@ -308,6 +318,20 @@ test('batch submissions keep exact level selections, share settings and deduplic
     assert.equal(catalogPlan(row.request).ceiling,0);
   }
   assert.equal((await jobHistory(pool,1)).length,12);
+});
+
+test('a Scenario batch draws unused subjects eligible at each tenth and persists the draw',async()=>{
+  const {db:{pool}}=await testStore();
+  const request={id:randomUUID(),start:2.5,end:2.9,difficulty:'medium',type:'scenario',chapterCount:3,focusCount:0};
+  await assert.rejects(enqueueBatch(pool,{...request,start:2.4}),/2.5/);
+  const saved=async()=>(await pool.query('SELECT request,checkpoint FROM catalog_jobs WHERE batch_id=$1 ORDER BY request->>\'storyLevel\'',[request.id])).rows;
+  assert.equal((await saved()).length,0);
+  await enqueueBatch(pool,request);
+  const rows=await saved();
+  assert.deepEqual(rows.map(r=>r.checkpoint.plan.format.subject.level),[2.5,2.5,2.5,2.5,2.9]);
+  assert.equal(new Set(rows.map(r=>r.request.subject)).size,5);
+  await enqueueBatch(pool,request);
+  assert.deepEqual(await saved(),rows);
 });
 
 test('retrying failed artwork keeps the visible pair and reuses the saved light cover',async t=>{
@@ -339,13 +363,14 @@ test('retrying failed artwork keeps the visible pair and reuses the saved light 
     assert.deepEqual(await pair(),{image:jpeg(1),dark_image:jpeg(2)});
     await pool.query("UPDATE catalog_jobs SET stage='queued',error=NULL WHERE id=$1",[id]);
     const finished=await waitFor('completed');
-    assert.deepEqual(await pair(),{image:jpeg(3),dark_image:jpeg(4)});
+    assert.deepEqual(await pair(),{image:jpeg(1),dark_image:jpeg(2)});
+    assert.deepEqual((await pool.query("SELECT image,dark_image FROM story_drafts WHERE id='tea-shop'")).rows[0],{image:jpeg(3),dark_image:jpeg(4)});
     assert.equal(calls,3);
     assert.ok(finished.timeline.some((event:{stage:string})=>event.stage==='failed'));
   }finally{await stop();}
 });
 
-test('question regeneration resumes at the failed chapter and publishes every chapter together',async()=>{
+test('question regeneration resumes at the failed chapter and saves all chapters to the draft together',async()=>{
   const store=await testStore(),pool=store.db.pool;
   const story=await store.story('tea-shop');
   const chapter={title:'Hello',paragraphs:[[{text:'我',entry:'我',sense:1}]]};
@@ -363,5 +388,6 @@ test('question regeneration resumes at the failed chapter and publishes every ch
   assert.ok(original.chapters.every(c=>!c.questions));
   await regenerateQuestions(pool,'two-chapters',write,id);
   assert.equal(calls,3);
-  assert.ok((await store.story('two-chapters')).chapters.every(c=>c.questions?.length===1));
+  assert.ok((await loadVersion(pool,'two-chapters')).story.chapters.every(c=>c.questions?.length===1));
+  assert.deepEqual(await store.story('two-chapters'),original);
 });

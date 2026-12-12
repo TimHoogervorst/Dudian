@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420" role="img" aria-labelledby="title desc">
+  <title id="title">Dictionary reading strength</title>
+  <desc id="desc">A bare branch, drooping bud, growing bud, opening flower and plum blossom. Learning is selected. Each stage appears above the start of its band on the strength meter.</desc>
+  <defs>
+    <symbol id="Unseen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21Q11 16 15 3M10 15L5 9m8 0 7-3"/></symbol>
+    <symbol id="Struggling" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21Q6 0 16 6l1 2M7 16Q2 14 2 10Q7 11 7 16Z"/><path fill="currentColor" d="M17 8q-5 4-2 8l2-2 2 2q3-5-2-8Z"/></symbol>
+    <symbol id="Learning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V11M12 18Q3 18 3 11Q10 11 12 18Zm0 1q2-7 9-7-1 7-9 7Z"/><path d="M12 2q-8 7 0 10 8-3 0-10Z" fill="currentColor"/></symbol>
+    <symbol id="Strong" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-6m0 5q2-5 8-4-2 4-8 4ZM6 7Q5 1 12 6q7-5 6 1M12 16Q2 16 2 6q7 1 10 7 3-6 10-7 0 10-10 10Z"/></symbol>
+    <symbol id="Perfect" viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="12" cy="6" r="4.65"/><circle cx="17.7" cy="10.15" r="4.65"/>
+      <circle cx="15.53" cy="16.85" r="4.65"/><circle cx="8.47" cy="16.85" r="4.65"/>
+      <circle cx="6.3" cy="10.15" r="4.65"/><circle cx="12" cy="12" r="2.4" fill="#fff3cd"/>
+    </symbol>
+  </defs>
+  <rect width="720" height="420" rx="20" fill="#fbf3e4"/>
+  <g font-family="Segoe UI, sans-serif" font-size="16" font-weight="600" fill="#422823">
+    <g text-anchor="middle">
+      <use href="#Unseen" x="67" y="25" width="42" height="42" color="#766c62"/><text x="88" y="94">Unseen</text>
+      <use href="#Struggling" x="203" y="25" width="42" height="42" color="#aa3c3a"/><text x="224" y="94">Struggling</text>
+      <use href="#Learning" x="339" y="25" width="42" height="42" color="#96620c"/><text x="360" y="94">Learning</text>
+      <use href="#Strong" x="475" y="25" width="42" height="42" color="#32704b"/><text x="496" y="94">Strong</text>
+      <use href="#Perfect" x="611" y="25" width="42" height="42" color="#b37903"/><text x="632" y="94">Perfect</text>
+    </g>
+    <path d="M36 118H684" stroke="#dbbfa3"/>
+    <text x="40" y="169">Dictionary filter</text>
+    <rect x="354" y="136" width="326" height="54" rx="27" fill="#efddc4"/>
+    <rect x="519" y="140" width="50" height="46" rx="23" fill="#851e21"/>
+    <text x="386" y="169" text-anchor="middle">All</text>
+    <use href="#Unseen" x="425.5" y="150.5" width="25" height="25" color="#766c62"/>
+    <use href="#Struggling" x="478.5" y="150.5" width="25" height="25" color="#aa3c3a"/>
+    <use href="#Learning" x="531.5" y="150.5" width="25" height="25" color="#fff7e8"/>
+    <use href="#Strong" x="584.5" y="150.5" width="25" height="25" color="#32704b"/>
+    <use href="#Perfect" x="637.5" y="150.5" width="25" height="25" color="#b37903"/>
+    <text x="40" y="231">Entry detail</text>
+    <use href="#Unseen" x="29" y="254" width="22" height="22" color="#766c62"/>
+    <rect x="40" y="286" width="31.200000000000003" height="7" rx="2" fill="#94877b"/>
+    <use href="#Struggling" x="62.2" y="254" width="22" height="22" color="#aa3c3a"/>
+    <rect x="73.2" y="286" width="124.80000000000001" height="7" rx="2" fill="#c24b45"/>
+    <circle cx="200" cy="265" r="16" fill="#f6e3b2"/>
+    <use href="#Learning" x="187" y="252" width="26" height="26" color="#96620c"/>
+    <rect x="200" y="286" width="343.20000000000005" height="7" rx="2" fill="#dbad47"/>
+    <use href="#Strong" x="534.2" y="254" width="22" height="22" color="#32704b"/>
+    <rect x="545.2" y="286" width="124.80000000000001" height="7" rx="2" fill="#548959"/>
+    <use href="#Perfect" x="661" y="254" width="22" height="22" color="#b37903"/>
+    <rect x="672" y="286" width="8" height="7" rx="2" fill="#cb941b"/>
+    <circle cx="366.4" cy="289.5" r="7" fill="#dbad47" stroke="#fff6e8" stroke-width="2"/><circle cx="366.4" cy="289.5" r="8" fill="none" stroke="#38231e"/>
+    <rect y="314" width="720" height="106" rx="18" fill="#30171a"/>
+    <use href="#Unseen" x="29" y="341" width="22" height="22" color="#cbbdb2"/>
+    <rect x="40" y="373" width="31.200000000000003" height="7" rx="2" fill="#94877b"/>
+    <use href="#Struggling" x="62.2" y="341" width="22" height="22" color="#ff8881"/>
+    <rect x="73.2" y="373" width="124.80000000000001" height="7" rx="2" fill="#c24b45"/>
+    <circle cx="200" cy="352" r="16" fill="#604028"/>
+    <use href="#Learning" x="187" y="339" width="26" height="26" color="#f3c578"/>
+    <rect x="200" y="373" width="343.20000000000005" height="7" rx="2" fill="#dbad47"/>
+    <use href="#Strong" x="534.2" y="341" width="22" height="22" color="#95d2a3"/>
+    <rect x="545.2" y="373" width="124.80000000000001" height="7" rx="2" fill="#548959"/>
+    <use href="#Perfect" x="661" y="341" width="22" height="22" color="#ffd246"/>
+    <rect x="672" y="373" width="8" height="7" rx="2" fill="#cb941b"/>
+    <circle cx="366.4" cy="376.5" r="7" fill="#dbad47" stroke="#fff6e8" stroke-width="2"/><circle cx="366.4" cy="376.5" r="8" fill="none" stroke="#38231e"/>
+  </g>
+</svg>

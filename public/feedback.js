@@ -100,7 +100,7 @@ export function storyRating(storyId,title,rating,save,signal){
         if(signal.aborted)return;
         rating=value;
         for(const choice of group.children)choice.setAttribute('aria-pressed',String(choice===button));
-        feedbackForm({page:'Story completion',storyId,title},signal,button,()=>{
+        feedbackForm({page:'Story completion',version:Number(document.querySelector('[data-story-version]')?.dataset.storyVersion),storyId,title},signal,button,()=>{
           if(button.isConnected&&!document.querySelector('.feedback-composer[open]'))button.focus({preventScroll:true});
         },value==='up'?'What did you like?':'What could be better?');
       }finally{group.removeAttribute('aria-busy');}
@@ -115,7 +115,7 @@ export function feedbackFooter(page,name,parts,signal){
   const titles={home:'Home',stories:'Library',library:'Dictionary',progression:'Progression',profile:'Profile',read:'Reader',summary:'Story completion',introduction:'Introduction'};
   const storyPage=['read','introduction','summary'].includes(name);
   const context={page:titles[name]??name};
-  if(storyPage)Object.assign(context,{storyId:page.dataset.storyId??parts[0],title:page.dataset.storyTitle??page.querySelector('h1')?.textContent,chapter:page.dataset.feedbackChapter});
+  if(storyPage)Object.assign(context,{version:Number(page.dataset.storyVersion),storyId:page.dataset.storyId??parts[0],title:page.dataset.storyTitle??page.querySelector('h1')?.textContent,chapter:page.dataset.feedbackChapter});
   const open=()=>feedbackForm(context,signal);
   if(['home','library','stories','profile','progression'].includes(name))page.classList.add('page-with-footer');
   const footer=el('footer',null,'home-footer'),nav=el('nav');
@@ -176,16 +176,19 @@ function passageSelection(article,menu,context,signal){
       lines.set(p,(lines.get(p)??'')+g.textContent);
       const word=g.closest('[data-word]');if(word)tokens.add(word);
     }
-    let quoteOffset=0;
+    let quoteOffset=0,paragraphOffset=0;
     const sentence=Array.from(lines.keys(),(p,lineIndex)=>{
       const chars=[...p.querySelectorAll('[data-glyph]')],first=chars.indexOf(selected.find(g=>p.contains(g))),last=chars.indexOf(selected.findLast(g=>p.contains(g)));
       let start=first,end=last;
       while(start>0&&!/[。！？!?]/u.test(chars[start-1].textContent))start--;
       while(end+1<chars.length&&!/[。！？!?]/u.test(chars[end].textContent))end++;
-      if(!lineIndex)quoteOffset=chars.slice(start,first).map(g=>g.textContent).join('').length;
+      if(!lineIndex){
+        quoteOffset=chars.slice(start,first).map(g=>g.textContent).join('').length;
+        paragraphOffset=chars.slice(0,first).map(g=>g.textContent).join('').length;
+      }
       return chars.slice(start,end+1).map(g=>g.textContent).join('');
     }).join('\n');
-    return {quote:[...lines.values()].join('\n'),sentence,quoteOffset,paragraph:Number(selected[0]?.closest('p').dataset.paragraph),
+    return {quote:[...lines.values()].join('\n'),sentence,quoteOffset,paragraphOffset,paragraph:Number(selected[0]?.closest('p').dataset.paragraph),
       pinyin:[...tokens].flatMap(w=>Array.from(w.querySelectorAll('rt'),rt=>rt.textContent)).filter(Boolean).join(' ')};
   }
   function show(items){

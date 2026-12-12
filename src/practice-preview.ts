@@ -1,4 +1,5 @@
-import { articleDocuments,readingOptions,type ReadingType } from './reading-types.ts';
+import {scenarioFormat,scenarioSubjects} from './scenarios.ts';
+import { readingOptions,type ReadingType } from './reading-types.ts';
 import { randomUUID } from 'node:crypto';
 import { encounterFor,perfectScore } from './encounters.ts';
 import { catalog,entryKind } from './catalog.ts';
@@ -24,6 +25,12 @@ function draftFor(store:ReadingStore,id:string){
 export function confirmedPlan(store:ReadingStore,id:string,difficulty:Difficulty,chapterCount:number,subjectId?:string){
   const {plan,subjects}=draftFor(store,id);
   if(plan.difficulty!==difficulty || plan.chapterCount!==chapterCount)throw new HttpError(409,'The selection changed. Refresh the practice preview.');
+  if(plan.format?.type==='scenario'){
+    const selected=subjectId==='open'||subjectId===undefined?plan.format.subject:subjects.find(s=>s.zh===subjectId);
+    if(!selected)throw new HttpError(400,'Choose an eligible Scenario subject.');
+    const format=selected.zh===plan.format.subject.zh?plan.format:scenarioFormat(plan.storyLevel!,chapterCount,selected.zh);
+    return {...plan,format,subject:format.subject};
+  }
   if(subjectId==='open')return {...plan,subject:undefined};
   const subject=subjectId===undefined?subjects[0]:subjects.find(item=>item.zh===subjectId);
   if(!subject)throw new HttpError(400,'Choose a subject from this preview.');
@@ -120,12 +127,17 @@ export async function practicePreview(store:ReadingStore,options:{difficulty:Dif
   if(cache.size>=256)cache.delete(cache.keys().next().value!);
   const id=randomUUID();
   const level=await hskReadingProgress(store.db);
-  const subjects=previous?.subjects??suggestSubjects(level,focus.flatMap(item=>[item.word,...item.characters]),lastSubjects.get(store)??[]);
+  const type=options.type??previous?.plan.format?.type??'book';
+  const subjects=type==='scenario'?scenarioSubjects.filter(s=>s.level<=level):(previous?.plan.format?.type===type?previous.subjects:undefined)??suggestSubjects(level,focus.flatMap(item=>[item.word,...item.characters]),lastSubjects.get(store)??[]);
   if(!previous)lastSubjects.set(store,subjects);
   const optionsForType=readingOptions(level,previous?.options.people);
-  const type=options.type??previous?.plan.format?.type??'book';
+  if(previous?.plan.format?.type==='scenario')delete plan.storyLevel;
   if(type==='book')plan.format={type,stage:optionsForType.stage};
-  else if(type==='article')plan.format={type,documents:articleDocuments(level,plan.chapterCount)};
+  else if(type==='scenario'){
+    const step=Math.min(6,Math.floor(level*10)/10);
+    plan.format=scenarioFormat(step,plan.chapterCount);
+    plan.storyLevel=step;
+  }
   else if(type==='dialogue')plan.format={type,people:optionsForType.people};
   else throw new HttpError(400,'Unknown reading type.');
   cache.set(id,{options:optionsForType,plan,focus,subjects,excluded:[...excluded]});drafts.set(store,cache);

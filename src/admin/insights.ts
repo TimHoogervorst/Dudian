@@ -2,6 +2,7 @@ import {untranslated} from '../paragraph-translation.ts';
 import {focusBudget} from '../story-difficulty.ts';
 import {storyLevels,sublevels} from '../story-levels.ts';
 import type { Pool,PoolClient } from 'pg';
+import {scenarioSubjects} from '../scenarios.ts';
 import {storySubjects} from '../practice-subjects.ts';
 import {catalogBackground} from './jobs.ts';
 import { transaction } from '../postgres/database.ts';
@@ -32,8 +33,13 @@ function catalogStory(story:Story){
 
 import {focusExamples} from '../catalog-chapters.ts';
 
-export async function listCatalogStories(db:Pool|PoolClient){
-  const {rows}=await db.query('SELECT content FROM stories ORDER BY created_at DESC,id');
+export async function listCatalogStories(db:Pool|PoolClient,admin=false){
+  if(admin){
+    const {rows}=await db.query(`SELECT coalesce(d.content,s.content) content,s.publication,s.archived,d.version
+      FROM stories s FULL JOIN story_drafts d USING(id) ORDER BY coalesce(s.created_at,d.created_at) DESC,id`);
+    return rows.map(row=>({...catalogStory(row.content),published:!!row.publication,archived:!!row.archived,draft:!!row.version}));
+  }
+  const {rows}=await db.query('SELECT content FROM stories WHERE NOT archived ORDER BY created_at DESC,id');
   return rows.map(row=>catalogStory(row.content));
 }
 
@@ -120,7 +126,7 @@ export async function insights(pool:Pool,now=Date.now()){
     }
     for(const group of [all,active])if(group.count)group.progress/=group.count;
     const focusBudgets=Object.fromEntries(difficulties.map(d=>[d,Array.from({length:6},(_,i)=>focusBudget(d,i+1))]));
-    return {all,active,stories,storyLevels:storyLevels.map(profile=>({...profile,examples:focusExamples(profile.level)})),focusBudgets,subjects:storySubjects,background:catalogBackground,characters:dictionary.map(item=>{
+    return {all,active,stories,storyLevels:storyLevels.map(profile=>({...profile,examples:focusExamples(profile.level)})),focusBudgets,subjects:storySubjects,scenarioSubjects,background:catalogBackground,characters:dictionary.map(item=>{
       const avg=averages.get(item.text);
       return {...item,average:avg?avg.sum/avg.count:null,scored:avg?.count??0,stories:storyIndex.get(item.text)?.length??0};
     }),suggestions:[...suggestions.values()].sort((a,b)=>b.total-a.total||b.review-a.review||a.band-b.band||a.character.localeCompare(b.character)||a.difficulty.localeCompare(b.difficulty))};

@@ -20,6 +20,7 @@ export async function generateQuestions(chapter:Chapter,plan:QuestionPlan,words:
     'Paragraph '+i+(chapter.names && chapter.speakers?' (speaker '+chapter.names[chapter.speakers[i]]+')':'')+(chapter.sections?' ('+chapter.sections[i]+')':'')+': '+tokens.map((t,j)=>j+'='+t.text+(t.generalMeaning?' (general meaning only; cannot cite)':'')).join(' '));
   const instructions=[
     'Write a chapter comprehension check. Return JSON {"questions":[...]} only.',
+    ...(chapter.situation?['Situation: '+chapter.situation+'. Ask what the learner should do. Verify every detail against the situation and document. Cite the decisive word in the document.']:[]),
     'Write exactly '+count+' factual comprehension question(s) about this chapter. Test a different detail in each, drawing on different sentences and teaching targets where possible. Use three plausible distinct choices per question, exactly one supported by the cited sentence. Vary correct answer positions.',
     'Choose a template that fits the evidence. Include template: event-detail (who, what, where, when), meaning-in-context (interpret a word or a quoted sentence with a ___ blank), speaker-intent (purpose of a line), or apply-rule (apply a stated rule or schedule to a concrete case).',
     'Assume the passage is open. Character matching alone must never solve the question. For a blank, use meaning-in-context: quote the Chinese sentence with ___ in place of the cited word in both versions of the prompt. The correct English choice is its meaning in that sentence.',

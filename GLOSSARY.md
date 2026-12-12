@@ -38,7 +38,7 @@ An achievement that counts the distinct Dialogues a learner finishes.
 
 **Page Explorer**
 
-An achievement that counts the distinct Articles a learner finishes.
+An achievement that counts the distinct Scenarios a learner finishes.
 
 **Practice Makes Progress**
 
@@ -67,6 +67,66 @@ The total number of learner accounts. Each counts once from creation, including 
 **Active learner**
 
 A learner who has read or practiced in the past 30 days.
+
+**Story plan**
+
+The subject, named participants, learning goals and chapter intentions that guide a story. A Book follows a narrative arc, a Dialogue develops a conversation and a Scenario connects documents through a practical goal.
+
+**Story draft**
+
+The one editable version a story can have before its first publication or between publications. Saving a draft leaves the reader unchanged.
+
+**Story version**
+
+A numbered edition of a story. Its content is fixed once it has been published, even if another version later takes its place.
+
+**Published version**
+
+The story version an administrator has selected for learners to read. An older version can become the published version again.
+
+**Story check**
+
+An assessment of a story against one quality requirement, such as narrative continuity or the correctness of its answers.
+
+**Draft review**
+
+An evaluation of the current draft using all applicable story checks. A successful review makes the draft eligible for publication.
+
+**Finding**
+
+A specific problem identified by one or more story checks, together with the affected material, supporting evidence and any suggested correction.
+
+**Critical finding**
+
+An issue that blocks publication because it breaks a required check or could mislead a learner, obstruct comprehension or prevent a fair answer.
+
+**Warning**
+
+An optional improvement that leaves the story eligible for publication when all required checks pass.
+
+**Editorial review**
+
+A second assessment of specialist reports that combines duplicate evidence, dismisses false positives and determines which issues block publication.
+
+**Correction pass**
+
+One coordinated attempt to address the critical findings for a passage, chapter or story, followed by verification of the affected material.
+
+**Chapter review**
+
+An assessment of one chapter and its comprehension questions. It leaves story-wide continuity and separate word practice rounds for their own reviews.
+
+**Word practice round**
+
+A set of vocabulary exercises at a break in the reading. Each exercise draws on a word the learner has encountered by that point.
+
+**Editorial exception**
+
+An administrator’s decision to allow a specific editorial issue throughout one story. It applies across chapters and future versions until revoked.
+
+**Archived story**
+
+A previously published story withdrawn from new reading selections. Learners can finish existing sessions and retain their history.
 
 **Story catalog**
 
@@ -119,9 +179,25 @@ The point on the story level scale at which a character becomes part of the fami
 
 The highest story focus tier, covering the words and characters selected for deliberate practice. A character can be a strong focus target at any story difficulty and at any learner reading strength.
 
+**Story difficulty**
+
+The amount of reading and practice a story typically asks of the learner at a given HSK level. Easy, Medium and Hard generally increase in passage length and number of comprehension questions.
+
 **Reading type**
 
-The form of reading the learner chooses for a practice session. Book uses narrative prose, Article presents material such as notices, letters, recipes, and reports, and Dialogue presents a conversation as messages.
+The form of reading the learner chooses for a practice session. Book uses narrative prose, Scenario presents everyday documents, and Dialogue presents a conversation as messages.
+
+**Book**
+
+A story told in narrative prose. The learner follows events through connected passages.
+
+**Dialogue**
+
+A story told through messages between two or more people. The learner follows the conversation from one speaker to the next.
+
+**Scenario**
+
+A reading session in which the learner uses Chinese documents to decide what to do in an everyday situation. A recipe can send the learner shopping, where a gate notice changes their route.
 
 **Reading subtype**
 
@@ -129,6 +205,30 @@ A more specific form within a reading type, such as a children’s book or a rec
 
 **Character**  
 A single written Chinese symbol, such as 东. Its Library entry links to words that contain it.
+
+**Reading session**
+
+One reading of a story, from the introduction through completion. Resuming a session keeps the same story version, while starting again uses the current published version.
+
+**Library guide**
+
+A learner’s introduction to choosing stories by difficulty, reading type and personal recommendations.
+
+**Dictionary guide**
+
+A learner’s introduction to looking up characters and words, interpreting reading strength and choosing what to practise.
+
+**Progression guide**
+
+A learner’s introduction to their estimated HSK reading level, milestones and milestone tests.
+
+**Dictionary entry**
+
+A character or word in the Dictionary. Each entry has its own reading strength for each learner.
+
+**Dictionary practice**
+
+A review of previously learned characters and words drawn from the learner’s current Dictionary selection. An entry can be available for practice before its next recall check is due.
 
 **Introduction**
 
@@ -193,7 +293,7 @@ A guest’s or signed-in learner’s thumbs-up or thumbs-down judgment of a stor
 
 **Reader feedback**
 
-A written comment or suggestion that a guest or signed-in learner sends privately to the Dudian team. It can concern the app, a whole story, or a specific passage.
+A written comment or suggestion that a guest or signed-in learner sends privately to the Dudian team. Feedback about a story or passage belongs to the version the learner was reading.
 
 **Guest story count**
 
@@ -202,6 +302,10 @@ The number of distinct guest IP addresses that reached a particular milestone in
 **Passage feedback**
 
 Reader feedback about a selected span of Chinese text in a story, from a single character to a longer passage. The selection identifies the occurrence the reader is commenting on.
+
+**Passage revision**
+
+A proposed replacement for a selected passage of Chinese story text, generated in response to an admin’s instructions or reader feedback. Accepting the revision adds it to the admin’s unsaved story edits.
 
 **Comprehension check**
 
@@ -260,7 +364,7 @@ An assessment of a whole HSK level that combines chapters from the story catalog
 
 **Test section**
 
-One part of a milestone test. A reading section contains a Book passage, Article, or Dialogue with a comprehension check. A word-practice section contains vocabulary exercises.
+One part of a milestone test. A reading section contains a Book passage, Scenario, or Dialogue with a comprehension check. A word-practice section contains vocabulary exercises.
 
 **Practice retake**
 

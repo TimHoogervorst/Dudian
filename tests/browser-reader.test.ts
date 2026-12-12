@@ -8,7 +8,7 @@ import {storyFragment} from '../public/resume-route.js';
 import {parseHTML} from 'linkedom';
 import {readFileSync} from 'node:fs';
 import {setupReleaseDialog} from '../public/release-dialog.js';
-import {readingText} from '../public/reader-layout.js';
+import {readerFrame,readingText} from '../public/reader-layout.js';
 import {setup as wordActions} from '../public/features/word-actions.js';
 
 test('release notes open once per dismissed version and the version button still opens history',async t=>{
@@ -163,4 +163,26 @@ test('paragraph tracking ignores restore and programmatic scroll, then flushes a
   rects=[{top:-300,bottom:-240},{top:-230,bottom:-90},{top:0,bottom:250}];
   scan.programmatic();scan.scrolled();scan.flush();assert.equal(saved,1);
   scan.intent();scan.scrolled();scan.flush();assert.equal(saved,2);
+});
+
+test('a Scenario clean view preserves every live word and its paragraph and token addresses',t=>{
+  const {document}=parseHTML('<html><body></body></html>');
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+  Object.defineProperty(globalThis,'document',{configurable:true,value:document});
+  t.after(()=>previous?Object.defineProperty(globalThis,'document',previous):delete globalThis.document);
+  const frame=readerFrame(document.body,{title:'Market',dictionary:true});
+  const chapter={title:'Gate notice',situation:'You are walking to the market.',sections:['heading','field'],
+    paragraphs:[[{text:'时间'}],[{text:'六点',pinyin:'liù diǎn'}]],
+    paper:{purpose:'Gate notice',font:'Long Cang',mark:'water',x:52,y:38,scale:35,rotation:4,intensity:18}};
+  const {article}=frame.chapter(chapter,{label:'Chapter 1',audio:false,pinyin:true});
+  assert.equal(frame.center.querySelector('.scenario-situation').textContent,chapter.situation);
+  const time=article.querySelector('[data-word="六点"]');
+  assert.equal(time.dataset.paragraph,'1');
+  assert.equal(time.dataset.token,'0');
+  time.classList.add('selected-word');
+  const toggle=frame.center.querySelector('button');
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(article.querySelector('.selected-word'),time);
+  assert.equal(time.querySelector('rt').textContent,'liù diǎn');
 });

@@ -12,17 +12,24 @@ async function startReview(options) {
 export function startWordReview(words) {
   return startReview({kind:'word',words});
 }
-function libraryAction({root,parts}) {
-  if(parts[1]==='entry')return;
+function libraryAction({root,practice}) {
+  if(!practice)return;
   const button = el('button','Practice','button lib-review');
   const anchor=el('div',null,'practice-button-wrap');
   const message=el('span',null,'practice-empty');
   message.setAttribute('role','status');
   anchor.append(button,message);
+  let pending=false;
+  practice.update=()=>{
+    button.textContent=practice.dueCount?'Practice ('+practice.dueCount+')':'Practice';
+    button.disabled=pending || practice.dueCount===undefined;
+  };
+  practice.update();
   button.onclick = async () => {
-    button.disabled=true;
+    pending=true;
+    practice.update();
     try {
-      const empty=await startReview({kind:'mixed',level:Number(parts[1]??1)});
+      const empty=await startReview(practice.selection());
       if(empty&&button.isConnected){
         const label=el('span',empty);
         label.addEventListener('animationend',()=>label.remove(),{once:true});
@@ -30,7 +37,7 @@ function libraryAction({root,parts}) {
       }
     }
     catch(error){ui.notice(error.message);}
-    finally {button.disabled=false;}
+    finally {pending=false;practice.update();}
   };
   root.querySelector('.lib-controls')?.append(anchor);
 }
@@ -80,7 +87,7 @@ function drawSummary(root,session){
     };
     actions.append(more);
   }
-  actions.append(link('Back to Dictionary',session.kind==='mixed'?'#/library':'#/library/'+session.kind,'button'));
+  actions.append(link('Back to Dictionary',history.state?.dictionaryReturn??'#/library','button'));
   page.append(actions);root.append(page);
   void revealAvatars(page);
 }

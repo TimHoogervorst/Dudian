@@ -22,11 +22,29 @@ Use the reader’s logo, masthead, icons, typography, and paper-and-red color pa
 | Overview | See registered accounts, learners active in the last 30 days, average learning progress, and a chart of the observed HSK level distribution. The charts default to active learners and offer an all-learners view. Group learners by the HSK milestone they are working toward, with a separate group for those who passed the final supported level. |
 | Users | Browse a username directory. Learning scores, HSK levels, and reading histories appear only in aggregate insights. Email and account-management actions are future work. |
 | Characters | Browse and search using the reader dictionary’s interaction pattern. Open a character to see its average recorded reading strength across all learners and the number with a score out of the total. An unscored learner contributes to the total population only. If nobody has a score, show “No recorded scores.” |
-| Stories | Browse published readings, inspect chapter questions and their answer keys, regenerate questions or word practice for a whole story, or delete a story from the shared catalog. |
+| Stories | Filter published, unpublished and archived stories. Open the editor to review a draft, publish a version or restore a previous release. |
 | Generate | Inspect verified character focus coverage by HSK band and Easy, Medium, or Hard difficulty. Show which characters have multiple practice stories, which have none, and where active learners still need a suitable unfinished story. Open manual generation from a ranked suggestion or choose a custom focus. |
 | Jobs | Browse generation history newest first, page through older entries and expand a batch or job to inspect its progress. |
 
 Use existing learner records to calculate aggregate insights. The user directory needs no duplicate learning profile. Label each metric with its population so an all-learner character average and a 30-day recommendation count can be interpreted together.
+
+## Story editor
+
+Open a catalog story in the Reader layout with editable Chinese text. Hide the dictionary and support native Chinese input and paste. Keep edits across Introduction, chapter, and Activity navigation. Cancel or leaving the story discards unsaved edits.
+
+Allow edits to the story title, teaser, chapter titles, Chinese text, and paragraph translations within the existing structure. Preserve Dialogue messages and Scenario documents as editing surfaces. The first version keeps the existing chapter, paragraph, and message order and membership.
+
+Highlight reported passages in yellow. Selecting a highlight opens its comment. Preserve the original quotation in Activity if an edit removes the selected occurrence. Resolving feedback is an explicit admin action.
+
+Place Activity after the last chapter in admin navigation. Show reading statistics, ratings, and all story feedback there. Link comments to their passage when it can still be located. Stage resolutions made in the editor until Save succeeds, including when a resolution is the only edit.
+
+Request changes for a selected sentence or passage using admin instructions or the reader’s feedback. Launch a generation job with the surrounding chapter and story constraints. Show its current step beside the passage and allow editing elsewhere. On completion, compare the proposal against the current wording. Accept adds the Chinese replacement and the affected paragraph translations to the draft. A job that finishes after the admin leaves cannot publish its proposal.
+
+Use **Verify chapter** to check the text and comprehension questions together. **Fix paragraph**, **Fix chapter** and **Fix all critical** apply coordinated corrections for critical findings to the draft and recheck them. Warnings remain optional. **Improve writing** runs a separate editing pass on the chapter. **Undo fix** restores the previous content while the correction is current. **Ignore** accepts a specific editorial issue throughout this story. Revoke exceptions under **Checks → Ignored**. Structural problems still block publication.
+
+Each word practice round appears in Contents after its last source chapter. Open the round to verify or regenerate it, choose a replacement word or have the editor select one. The chapter retains its comprehension questions and their findings.
+
+Save keeps work in a shared draft. Review saves pending edits and runs outstanding checks. Once they pass, the primary action becomes Publish. The version selector also supports republishing a previous version. See [Story drafts and review](story-drafts.md) for check policies, version history and archiving.
 
 ## Story reading statistics (agreed design)
 
@@ -87,9 +105,9 @@ A deliberate batch submission requests a new story at every selected level, incl
 
 Group batch jobs by level under a summary of their outcomes. A job timeline retains completed steps, shows the current step and exposes chapter progress and errors where available. Retry continues the same job from its latest saved checkpoint with its original selections and failed attempt visible. A new regeneration request creates a fresh job. Include startup catalog jobs and historical entries using the status each recorded.
 
-Publication makes the story readable while artwork finishes. If artwork fails, show **Story published · artwork failed** with a story link and a retry action. **Regenerate Artwork** generates light artwork and then its dark companion. Keep the current pair visible until both replacements are ready, and reuse successful light artwork when retrying the dark step.
+When artwork is enabled the draft needs a light and dark cover before publication. Regeneration keeps the live artwork intact and retries can reuse the saved light cover.
 
-When regenerating questions or word practice, keep the current material available throughout the story until the replacement for every applicable chapter is ready. Save completed chapter work so a failed attempt can resume before publishing the replacement as a whole.
+When regenerating questions or word practice, keep the current material available throughout the story until the replacement for every applicable chapter is ready. Save completed chapter work so a failed attempt can resume before saving the replacement to the draft.
 
 ## Acceptance checks
 

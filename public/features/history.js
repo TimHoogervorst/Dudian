@@ -1,9 +1,11 @@
 import {guestBookmark,guestNotice} from '../guest.js';
 import {readingProgress} from '../reading-progress.js';
 import {icon} from '../icons.js';
+import {readingIcon,setupLibraryGuide} from '../library-guide.js';
 import {coverImage} from './art.js';
 import {storiesUrl,storyPage,storyPageSizes,storySearch,storyStatus,storyStatuses} from '../story-search.js';
 export function setup(ui) {
+  setupLibraryGuide(ui);
   const {el,link,api}=ui;
   const read=story=>'#/read/'+encodeURIComponent(story.id);
   const start=story=>story.hasCover?'#/introduction/'+encodeURIComponent(story.id):read(story);
@@ -27,7 +29,9 @@ export function setup(ui) {
   function metadata(story){
     const difficulty=story.difficulty;
     const level=story.hskLevel?'HSK '+story.hskLevel:null;
-    return el('span',[level,difficulty?difficulty[0].toUpperCase()+difficulty.slice(1):'Difficulty unrecorded'].filter(Boolean).join(' · '),'story-metadata');
+    const meta=el('span',[level,difficulty?difficulty[0].toUpperCase()+difficulty.slice(1):'Difficulty unrecorded'].filter(Boolean).join(' · '),'story-metadata');
+    meta.append(readingIcon(story.readingType));
+    return meta;
   }
   function statusBadge(story){
     const state=storyStatus(story);
@@ -69,10 +73,10 @@ export function setup(ui) {
       }
       const title=el('h2');
       const storyLink=locked?el('span'):link('',href,'gallery-story-link');
-      storyLink.append(el('span',story.title,'shelf-title'));
+      storyLink.append(el('span',story.title,'shelf-title'),metadata(story));
       title.append(storyLink);
       const copy=el('div',null,'shelf-copy');
-      copy.append(title,metadata(story));
+      copy.append(title);
       const preview=focusPreview(story);
       if(preview)copy.append(preview);
       item.append(cover,copy);
@@ -137,6 +141,7 @@ export function setup(ui) {
     if(ui.guest){
       const previous=stories.find(s=>s.id===guestBookmark()?.id);
       if(previous)root.append(link('Continue reading · '+previous.title,read(previous),'text-link'));
+      else if(guestBookmark()?.version)root.append(link('Continue bookmarked story','#/read/'+encodeURIComponent(guestBookmark().id),'text-link'));
       if(!localStorage.getItem('dudian.guest.dismissed'))root.append(guestNotice());
     }
     root.append(shelf);
@@ -148,7 +153,7 @@ export function setup(ui) {
     const saved=new URLSearchParams(context.parts[0]);
     const requestedSize=Number(saved.get('size')??localStorage.getItem('storiesPageSize'));
     let size=storyPageSizes.includes(requestedSize)?requestedSize:10;
-    const search=storySearch(root,context.parts,()=>renderPage(1),!ui.guest);
+    const search=storySearch(root,saved,()=>renderPage(1),!ui.guest,signal);
     const shelf=el('div');
     const pages=el('nav',null,'lib-pages');
     pages.setAttribute('aria-label','Story pages');
@@ -162,12 +167,17 @@ export function setup(ui) {
       renderPage(1);
     };
     function renderPage(requestedPage){
-      const filters=search.filters();
+      const {filters}=search;
       const {items,total,page,pages:pageCount}=storyPage(stories,filters,requestedPage,size);
       history.replaceState(null,'',storiesUrl(filters,page,size));
-      search.count.textContent=total+(total===1?' story':' stories');
+      search.updateCount(total);
       const list=listing(items,true);
-      if(!total && stories.length)list.firstElementChild.textContent='No stories match these filters.';
+      if(!total && stories.length){
+        const clear=el('button','Clear all filters');
+        clear.onclick=search.clear;
+        list.firstElementChild.replaceChildren(el('h2','No stories found'),
+          el('p','Try changing your filters to discover more stories.'),clear);
+      }
       shelf.replaceChildren(list);
       pages.replaceChildren();
       if(page>1)pages.append(link('← Previous',storiesUrl(filters,page-1,size)));

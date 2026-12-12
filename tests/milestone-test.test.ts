@@ -11,15 +11,15 @@ import { createApp } from '../src/server.ts';
 async function addMaterial(db:import('../src/postgres/learner-database.ts').LearnerDatabase,level:number){
   const text=(zh:string)=>({zh,en:({'我':'I','你':'You','他':'He'})[zh]??'English'});
   const questions=['我','你'].map((zh,i)=>({template:i?'meaning-in-context':'event-detail',prompt:text(zh),choices:['我','你','他'].map(text),correct:0}));
-  for(const kind of ['book','dialogue','article']){
+  for(const kind of ['book','dialogue','scenario']){
     const count=kind==='book'?3:kind==='dialogue'?14:5;
     const paragraphs=Array.from({length:count},()=>[{text:'我',pinyin:'wǒ'}]);
     const chapter={title:'Station',paragraphs,questions:[...questions,{reviewRound:1}],
       ...(kind==='dialogue'?{names:['小白','小月'],speakers:paragraphs.map((_,i)=>i%2)}:{}),
-      ...(kind==='article'?{sections:['greeting','body','body','body','signature']}:{})};
+      ...(kind==='scenario'?{sections:['greeting','body','body','body','signature']}:{})};
     const id=kind+level;
     await db.pool.query('INSERT INTO stories VALUES($1,$2,$3,0)',[id,id,JSON.stringify({id,title:id,
-      storyLevel:level-0.2,format:{type:kind},chapters:kind==='article'?[chapter]:[chapter,{...chapter,title:'Home'}]})]);
+      storyLevel:level-0.2,format:{type:kind},chapters:kind==='scenario'?[chapter]:[chapter,{...chapter,title:'Home'},{...chapter,title:'Return'}]})]);
   }
 }
 
@@ -36,12 +36,12 @@ test('a reached score checks coverage before assembly and preserves a saved atte
   await assert.rejects(generateTest(db,2),/requirements/);
   assert.equal((await preparation(db,1)).available,false);
   await addMaterial(db,1);
-  await db.pool.query("UPDATE stories SET content=jsonb_set(content,'{storyLevel}','1.0') WHERE id='article1'");
+  await db.pool.query("UPDATE stories SET content=jsonb_set(content,'{storyLevel}','1.0') WHERE id='book1'");
   assert.equal((await preparation(db,1)).available,false);
-  await db.pool.query("UPDATE stories SET content=jsonb_set(content,'{storyLevel}','0.9') WHERE id='article1'");
+  await db.pool.query("UPDATE stories SET content=jsonb_set(content,'{storyLevel}','0.9') WHERE id='book1'");
   assert.equal((await preparation(db,1)).available,true);
   const id=await generateTest(db,1);
-  await db.pool.query("DELETE FROM stories WHERE id='article1'");
+  await db.pool.query("DELETE FROM stories WHERE id='book1'");
   assert.equal((await preparation(db,1)).attempt?.id,id);
   assert.equal((await startTest(db,id)).sections.length,10);
   assert.equal(progress.passed,0);
@@ -62,7 +62,7 @@ test('a milestone attempt resumes, grades matching pairs, retries and passes wit
   const intro=await testView(db,id);
   assert.equal(intro.status,'ready');
   assert.equal(intro.sections.length,10);
-  assert.deepEqual(intro.sections.filter(s=>s.kind!=='Practice').map(s=>s.kind),['Book','Dialogue','Article','Book','Dialogue']);
+  assert.deepEqual(intro.sections.filter(s=>s.kind!=='Practice').map(s=>s.kind),['Book','Dialogue','Book','Book','Dialogue']);
   const wordPractice=intro.sections.filter(s=>s.kind==='Practice');
   assert.equal(wordPractice.length,5);
   for(const section of wordPractice)assert.equal(section.tasks.length,5);
@@ -76,7 +76,7 @@ test('a milestone attempt resumes, grades matching pairs, retries and passes wit
   for(const section of intro.sections){
 
     if(section.kind==='Dialogue')assert.equal(section.names?.length,2);
-    if(section.kind==='Article')assert.deepEqual(section.sections,['greeting','body','body','body','signature']);
+    if(section.kind==='Scenario')assert.deepEqual(section.sections,['greeting','body','body','body','signature']);
   }
   assert.equal((await db.prepare('SELECT count(*) AS n FROM stories').get())!.n,4);
 

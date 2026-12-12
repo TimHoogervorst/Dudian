@@ -15,6 +15,17 @@ test('a new learner browses gray Library items and can follow word–character l
 
   });
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  const all=await (await store.fetch(base+'/api/library')).json();
+  assert.equal(all.dueCount,0);
+  assert.deepEqual(all.items.slice(0,2).map(item=>item.kind),['character','word']);
+  const characters=all.items.filter(item=>item.kind==='character');
+  for(const item of characters)await setStrength(store.db,'character',item.text,'yellow');
+  await store.db.prepare('UPDATE item_encounters SET due_at=1').run();
+  const reviews=await (await store.fetch(base+'/api/library?due=true&level=1&level=2&status=yellow&pageSize=20')).json();
+  assert.equal(reviews.dueCount,characters.length);
+  assert.equal(reviews.total,reviews.dueCount);
+  assert.equal(reviews.items.length,20);
+  assert.ok(reviews.pages>1);
   const list = await store.fetch(base + '/api/library?kind=word&level=1');
   assert.equal(list.status, 200);
   const {items,total} = await list.json();

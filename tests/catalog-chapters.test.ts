@@ -9,6 +9,19 @@ import {testStore} from './postgres-fixture.ts';
 
 const request={storyLevel:1.1,difficulty:'easy',chapterCount:2,type:'dialogue',characters:['啡','迎']};
 
+test('repairing an invented personal name gives the writer the exact assigned tokens',async()=>{
+  const plan=catalogPlan(request);
+  const chapter={title:'A chat',paragraphs:[[['NAME@小雨','。']]],translations:['It is Xiaoyu.']};
+  const candidate={title:'A chat',chapters:[chapter,chapter],teaser:['我:1','。']};
+  let repair='';
+  await assert.rejects(generateReading(plan,async prompt=>{
+    repair=prompt;
+    throw Error('Captured repair');
+  },undefined,undefined,undefined,{candidate,save:async()=>{}}),/Captured repair/);
+  assert.match(repair,/Unassigned personal name 小雨/);
+  for(const name of plan.chapterPlan!.names)assert.ok(repair.includes(name+'@name'));
+});
+
 test('compound companions share a chapter and consume one distinct focus slot',()=>{
   const plan=catalogPlan(request);
   assert.deepEqual(plan.chapterPlan?.focus,[['啡','咖'],['迎']]);

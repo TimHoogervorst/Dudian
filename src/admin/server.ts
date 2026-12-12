@@ -1,3 +1,6 @@
+import {eligible} from './practice.ts';
+import {writingGuidance} from './review.ts';
+import {loadVersion,versionAction,ensureDraft} from './versions.ts';
 import {createServer} from 'node:http';
 import {visitReport} from '../visits.ts';
 import {browserMonitoringScript,monitoringConfig,reportFailure,startMonitoring} from '../monitoring/node.ts';
@@ -12,9 +15,11 @@ import {questionLanguages} from '../question-language.ts';
 import {body} from '../http-body.ts';
 import {generationWorker} from '../generation-job.ts';
 import {provider} from './provider.ts';
+import {commitEditor,edition,focusWords,queueEditorJob} from './story-editor.ts';
 import {backupStatus,saveBackupSettings,requestBackup,requestRestore} from './backups.ts';
 import {inbox,storyStatistics} from './reader-feedback.ts';
 import {fork} from 'node:child_process';
+import {imageType} from '../cover-art.ts';
 import {catalogArt as art} from './art.ts';
 import {deleteCatalogStory,fillTranslations} from './stories.ts';
 import {insights,listCatalogStories} from './insights.ts';
@@ -23,6 +28,7 @@ import {catalogWorker,enqueue,fillCatalog,startupStatus} from './jobs.ts';
 import type {CandidateWriter} from '../story-generation.ts';
 
 const assets=new Map([
+  ['/story-editor.js','admin/story-editor.js'],
   ['/focus-deck.js','admin/focus-deck.js'],
   ['/builder.css','public/features/generation.css'],
   ['/','admin/index.html'],['/admin.js','admin/admin.js'],['/admin.css','admin/style.css'],
@@ -71,7 +77,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       const token=req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]??'';
       if((sessions.get(token)??0)<=Date.now())throw new HttpError(401,'Administrator sign-in required.');
       if(req.method==='POST' && url.pathname==='/api/logout'){sessions.delete(token);json(200,{});return;}
-      if(req.method==='GET' && url.pathname==='/api/stories'){json(200,await listCatalogStories(pool));return;}
+      if(req.method==='GET' && url.pathname==='/api/stories'){json(200,await listCatalogStories(pool,true));return;}
       if(req.method==='GET' && url.pathname==='/api/insights'){json(200,await insights(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/story-statistics'){json(200,await storyStatistics(pool));return;}
       if(req.method==='GET' && url.pathname==='/api/inbox'){json(200,await inbox(pool));return;}
@@ -159,6 +165,16 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       }
       const retry=/^\/api\/jobs\/([a-f0-9-]{36})\/retry$/.exec(url.pathname);
       if(req.method==='POST' && retry){
+        // A fresh parent keeps earlier child attempts out of the live progress count.
+        const failed=(await pool.query(`SELECT j.story_id,j.request,d.version FROM catalog_jobs j
+          LEFT JOIN story_drafts d ON d.id=j.story_id WHERE j.id=$1 AND j.stage='failed'
+          AND j.request->>'action' IN ('review','review-check')`,[retry[1]])).rows[0];
+        if(failed){
+          if(!failed.version)throw new HttpError(409,'Draft no longer available.');
+          const {chapter,only,question}=failed.request;
+          json(202,await enqueueAction(pool,failed.story_id,'review',undefined,{version:failed.version,chapter,only,question,retry:true}));
+          return;
+        }
         const result=await pool.query("UPDATE catalog_jobs SET stage='queued',detail=NULL,error=NULL WHERE id=$1 AND stage='failed' RETURNING id",[retry[1]]);
         if(!result.rowCount)throw new HttpError(409,'Only a failed job can be retried.');
         json(202,result.rows[0]);return;
@@ -166,12 +182,34 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
       if(req.method==='GET' && url.pathname==='/api/jobs'){
         json(200,await jobHistory(pool,Number(url.searchParams.get('page')??1),url.searchParams.get('group')??undefined));return;
       }
-      const manage=/^\/api\/stories\/([^/]+)\/(delete|regenerate-practice|regenerate-questions|regenerate-artwork|fill-translations)$/.exec(url.pathname);
+      const editor=/^\/api\/stories\/([^/]+)\/editor(?:\/(check-edits|revise-passage|commit|jobs\/([a-f0-9-]{36})))?$/.exec(url.pathname);
+      if(editor){
+        const id=decodeURIComponent(editor[1]);
+        if(!editor[2] && req.method==='GET'){
+          const selected=await loadVersion(pool,id,Number(url.searchParams.get('version'))||undefined);
+          const {story}=selected;
+          const feedback=await pool.query("SELECT id,message,context,resolved FROM reader_feedback WHERE story_id=$1 AND kind='story' ORDER BY created_at DESC",[id]);
+          const active=await pool.query("SELECT id FROM catalog_jobs WHERE story_id=$1 AND request->>'action' IS DISTINCT FROM 'review-check' AND stage NOT IN ('completed','published','deleted','failed') ORDER BY created_at DESC LIMIT 1",[id]);
+          json(200,{...selected,practiceOptions:story.chapters.map((c,i)=>c.questions?.some(q=>q.reviewRound)?eligible(story,i):[]),guidance:writingGuidance(story),checks:selected.checks.map(({input,...check})=>check),edition:edition(story),words:focusWords(story),feedback:feedback.rows,activeJob:active.rows[0]?.id});return;
+        }
+        if(editor[3] && req.method==='GET'){
+          const job=(await pool.query(`SELECT stage,detail,error,checkpoint->'result' AS result,
+            (SELECT jsonb_agg(jsonb_build_object('id',id,'key',request->>'only','stage',stage,'detail',detail) ORDER BY created_at,id)
+             FROM catalog_jobs WHERE batch_id=$2 AND request->>'action'='review-check') AS children
+            FROM catalog_jobs WHERE story_id=$1 AND id=$2`,[id,editor[3]])).rows[0];
+          if(!job)throw new HttpError(404,'Job unavailable.');
+          json(200,job);return;
+        }
+        if(req.method==='POST' && editor[2]==='commit'){json(200,await commitEditor(pool,id,(await body(req))?.job));return;}
+        if(req.method==='POST' && ['check-edits','revise-passage'].includes(editor[2])){json(202,await queueEditorJob(pool,id,editor[2],await body(req)));return;}
+      }
+      const manage=/^\/api\/stories\/([^/]+)\/(draft|fix|improve|ignore|revoke|undo|publish|archive|restore|discard|review|delete|regenerate-practice|regenerate-questions|regenerate-artwork|fill-translations)$/.exec(url.pathname);
       if(req.method==='POST' && manage){
         const id=decodeURIComponent(manage[1]);
-        if(manage[2]==='delete'){await deleteCatalogStory(pool,id);json(200,{deleted:true});}
+        if(['draft','ignore','revoke','undo','publish','discard','archive','restore'].includes(manage[2]))json(200,await versionAction(pool,id,manage[2],await body(req)));
+        else if(manage[2]==='delete'){await deleteCatalogStory(pool,id);json(200,{deleted:true});}
         else if(manage[2]==='fill-translations')json(200,await fillTranslations(pool,id,write));
-        else json(202,await enqueueAction(pool,id,manage[2],(await body(req))?.id));
+        else {const options=await body(req)??{};json(202,await enqueueAction(pool,id,manage[2],options.id,options));}
         return;
       }
       if(req.method==='GET' && url.pathname==='/api/story'){
@@ -183,8 +221,17 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
           return {prompt:q.prompt[languages.prompt],choices:q.choices.map(part=>part[languages.choices]),correct:q.correct};
         })}))});return;
       }
+      const image=/^\/api\/stories\/([^/]+)\/art\/image$/.exec(url.pathname);
+      if(image&&req.method==='GET'){
+        const id=decodeURIComponent(image[1]),version=Number(url.searchParams.get('version'))||null;
+        const row=(await pool.query(`SELECT CASE WHEN $3 THEN coalesce(dark_image,image) ELSE image END image FROM story_drafts WHERE id=$1 AND ($2::integer IS NULL OR version=$2)
+          UNION ALL SELECT CASE WHEN $3 THEN coalesce(dark_image,image) ELSE image END FROM story_versions WHERE id=$1 AND version=$2 LIMIT 1`,[id,version,url.searchParams.get("appearance")==="dark"])).rows[0];
+        if(row?.image){
+          res.writeHead(200,{'Content-Type':imageType(row.image),'Cache-Control':'no-store'});res.end(row.image);return;
+        }
+      }
       const ctx={req,res,url,json,store,body:()=>body(req)};
-      if(await provider(ctx)||await art(ctx,id=>enqueueAction(pool,id,'regenerate-artwork')))return;
+      if(await provider(ctx)||await art(ctx,id=>enqueueAction(pool,id,'regenerate-artwork'),id=>transaction(pool,db=>ensureDraft(db,id))))return;
       throw new HttpError(404,'Unknown admin endpoint.');
     }catch(e){
       if(!(e instanceof HttpError) || e.status>=500)reportFailure(e,'request','admin');

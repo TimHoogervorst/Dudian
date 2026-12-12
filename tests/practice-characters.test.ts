@@ -10,8 +10,9 @@ import { planWordReviews } from '../src/word-review.ts';
 import { resolveStorySenses } from '../src/story-senses.ts';
 
 async function preview(store:ReadingStore){
-  const draft=await practicePreview(store,{difficulty:'easy',chapterCount:1,type:'article'});
-  return confirmedPlan(store,draft.id,'easy',1,'open');
+  const draft=await practicePreview(store,{difficulty:'easy',chapterCount:1,type:'book'});
+  const plan=confirmedPlan(store,draft.id,'easy',1,'open');
+  return {...plan,format:{type:'book' as const,stage:'Chapter book' as const}};
 }
 
 test('also matches one gloss of 也 locally, including the teaser',async()=>{
@@ -28,7 +29,7 @@ test('ambiguous occurrences are batched and only unresolved selections are retri
   const draft={title:'Going',chapters:[{title:'Going',sections:['notice'],paragraphs:[[['我:1','也','去:1','。'],['你:1','也:99','去:1','。']]],
     translations:['I am going too. Even you are going.']}],teaser:['我:1','去:1','。']};
   let requests=0;
-  const story=await generateReading(plan,async prompt=>{
+  const story=await generateReading({...plan,targetWords:6},async prompt=>{
     if(prompt.startsWith('Write simplified Mandarin'))return JSON.stringify(draft);
     if(prompt.startsWith('Write a chapter comprehension check.'))return JSON.stringify({questions:[{prompt:{zh:['我'],en:'Who?'},
       choices:[['我','Me'],['你','You'],['他','Him']].map(([zh,en])=>({zh:[zh],en})),correct:0,word:'我',characters:[],paragraph:0,token:0}]});
@@ -70,13 +71,15 @@ test('a passed band, partial familiarity and a distinct-character budget govern 
   const store=await testStore();
   await store.db.prepare('INSERT INTO milestone_passes(level) VALUES(1)').run();
   await setStrength(store.db,'character','快','green');
-  const plan={...await preview(store),newWords:['学'],newCharacters:[],reviewWords:[],compound:undefined,ceiling:1};
+  const plan={...await preview(store),format:{type:'book' as const,stage:'Baby book' as const},newWords:['学'],newCharacters:[],reviewWords:[],compound:undefined,ceiling:1};
   assert.equal(plan.characters?.passed,1);
   assert.equal(plan.characters.familiar,'快');
   const first=['你好','说:2','学:1','快:1','。'];
   const second=['慢','慢','跑:1','。'];
   const draft={title:'Greeting',teaser:['你好','。'],chapters:[{title:'Notice',sections:['notice','notice'],
     paragraphs:[[first],[second]],translations:['Hello.','Slowly.']}]};
+  draft.chapters[0].paragraphs.push([['慢','。']],[['慢','。']]);
+  draft.chapters[0].translations.push('Slow.','Slow.');
   let repairs=0;
   const story=await generateReading(plan,async prompt=>{
     if(prompt.startsWith('Write a chapter comprehension check.')){
@@ -100,7 +103,7 @@ test('a passed band, partial familiarity and a distinct-character budget govern 
   });
   assert.equal(repairs,2);
   assert.deepEqual(story.chapters[0].paragraphs[0].map(t=>t.text),['你好','说','学','快','。']);
-  assert.deepEqual(story.chapters[0].translations,['Hello.','Slowly, slowly.']);
+  assert.deepEqual(story.chapters[0].translations,['Hello.','Slowly, slowly.','Slow.','Slow.']);
   assert.deepEqual(story.preview.characters.map(item=>item.text),['慢']);
   assert.equal((await strengthFor(store.db,'character','慢')).score,null);
 });

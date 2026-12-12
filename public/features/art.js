@@ -6,7 +6,7 @@ export function coverImage(story,className='') {
   const img=el('img',null,'story-illustration '+className);
   img.alt='Cover for '+story.title;
   const dark=document.documentElement.dataset.appearance==='dark';
-  const query=dark?'?appearance=dark':'?appearance=light';
+  const query=(dark?'?appearance=dark':'?appearance=light')+(story.version?'&version='+story.version:'');
   img.src=endpoint(story.id)+'/image'+query;
   if(story.artStatus==='drawing'||(dark && story.drawingDark)){
     async function check(){

@@ -1,3 +1,4 @@
+import {loadVersion} from '../src/admin/versions.ts';
 import {fillTranslations} from '../src/admin/stories.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ test('learner role can read catalog content and cannot change it or read provide
   const store=await testStore();
   const db=new LearnerDatabase(store.db.pool,store.db.accountId);
   assert.equal((await db.prepare('SELECT id FROM stories').get())?.id,'tea-shop');
-  for(const sql of ["UPDATE stories SET title=title","DELETE FROM stories","SELECT key FROM artwork_credentials",
+  for(const sql of ["SELECT content FROM story_drafts","UPDATE story_versions SET content=content","UPDATE stories SET title=title","DELETE FROM stories","SELECT key FROM artwork_credentials",
     "UPDATE story_levels SET level=1","INSERT INTO generation_job(stage) VALUES ('queued')"]){
     await assert.rejects(db.prepare(sql).run(),{code:'42501'});
   }
@@ -37,6 +38,7 @@ test('Admin fills legacy gaps, preserves saved English and skips complete chapte
   assert.deepEqual(await fillTranslations(store.db.pool,story.id,translate),{filled:1});
   assert.deepEqual(await fillTranslations(store.db.pool,story.id,translate),{filled:0});
   assert.equal(requests,1);
-  const saved=await store.story(story.id);
+  assert.equal((await store.story(story.id)).chapters[0].translations![1],null);
+  const saved=(await loadVersion(store.db.pool,story.id)).story;
   assert.deepEqual(saved.chapters[0].translations,[story.chapters[0].translations![0],'What would you like to drink?',...story.chapters[0].translations!.slice(2)]);
 });

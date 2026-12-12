@@ -1,3 +1,4 @@
+import {storyEditor} from './story-editor.js';
 import {focusDeck} from './focus-deck.js';
 import {icon} from '/icons.js';
 const main=document.querySelector('main'), nav=document.querySelector('nav'), logout=document.querySelector('#logout'), notice=document.querySelector('#notice');
@@ -242,14 +243,15 @@ async function storyList(version){
   const list=el('section',undefined,'story-list');
   const order=select([['new','Newest'],['up','Most liked'],['total','Most feedback']]);
   const filter=input('checkbox');
-  const controls=el('div',undefined,'controls');controls.append(field('Sort stories',order),field('Has open feedback',filter));main.append(controls,list);
+  const visibility=select([['all','All stories'],['published','Published'],['draft','Unpublished'],['archived','Archived']]);
+  const controls=el('div',undefined,'controls');controls.append(field('Status',visibility),field('Sort stories',order),field('Has open feedback',filter));main.append(controls,list);
   function draw(){
-    const visible=rows.filter(s=>!filter.checked||stats.stories[s.id]?.open);
+    const visible=rows.filter(s=>(!filter.checked||stats.stories[s.id]?.open)&&(visibility.value==='all'||visibility.value===(s.archived?'archived':s.published?'published':'draft')));
     const score=s=>order.value==='up'?votes(stats.stories[s.id],'up'):stats.stories[s.id]?.total??0;
     if(order.value!=='new')visible.sort((a,b)=>score(b)-score(a));
     browse(visible,makeRow,list,12);
   }
-  order.onchange=filter.onchange=draw;draw();
+  visibility.onchange=order.onchange=filter.onchange=draw;draw();
   function makeRow(s){
     const id=encodeURIComponent(s.id),path='stories/'+id;
     const row=el('article',undefined,'story-line');
@@ -266,14 +268,14 @@ async function storyList(version){
         }).catch(()=>{ /* Keep the book icon when artwork is unavailable. */ });
     }
     const details=el('div',undefined,'story-meta');
-    const format=s.format?.stage??(s.format?.type==='article'?[...new Set(s.format.documents)].join(', '):
+    const format=s.format?.stage??(s.format?.type==='scenario'?'Scenario · '+s.format.subject.en:
       s.format?.type==='dialogue'?'Dialogue':'Book');
-    details.append(link(s.title,'story/'+id),el('small',[s.band&&s.band<=6?'HSK '+s.band:'Unclassified',
+    details.append(link(s.title,'story/'+id),el('small',[s.archived?'Archived':s.published?'Published':'Unpublished',s.band&&s.band<=6?'HSK '+s.band:'Unclassified',
       s.storyLevel==null?'':'Level '+s.storyLevel.toFixed(1),format].filter(Boolean).join(' · ')));
     const actions=el('div',undefined,'story-tools');
     async function change(deleting){
       const message=deleting?'Delete “'+s.title+'” for all readers? This removes the story and its reading records.':
-        'Regenerate word practice for “'+s.title+'”? Answers to the replaced review cards will be cleared.';
+        'Regenerate word practice for “'+s.title+'”? Changes will be saved in the draft.';
       if(!window.confirm(message))return;
       for(const b of actions.children)b.disabled=true;
       try{
@@ -297,7 +299,11 @@ async function storyList(version){
       }finally{for(const b of actions.children)b.disabled=false;}
     }));
     actions.append(button('Regenerate artwork',async()=>{const result=await api(path+'/regenerate-artwork',{});if(version===revision)submittedJob(result);}));
-    actions.append(button('Delete',()=>change(true),'delete-story'));
+    if(s.published)actions.append(button(s.archived?'Restore':'Archive',async()=>{
+      if(!window.confirm((s.archived?'Restore ':'Archive ')+s.title+'?'))return;
+      await api(path+(s.archived?'/restore':'/archive'),{});data=null;await render();
+    }));
+    else actions.append(button('Delete',()=>change(true),'delete-story'));
     const statsRow=stats.stories[s.id],menu=el('details',undefined,'story-menu'),toggle=el('summary','•••');
     toggle.setAttribute('aria-label','Actions for '+s.title);menu.append(toggle,actions);
     details.append(el('small',s.chapterCount+' chapters · 👍 '+votes(statsRow,'up')+' · 👎 '+votes(statsRow,'down')),
@@ -352,8 +358,11 @@ async function generateStories(version){
   let desiredCount;
   const profile=()=>data.storyLevels[Math.round(Number(slider.value)*10)];
   const types=storyChoices('Reading type','type',[
-    ['book','Book','book'],['article','Article','newspaper'],['dialogue','Dialogue','conversation']
+    ['book','Book','book'],['scenario','Scenario','newspaper'],['dialogue','Dialogue','conversation']
   ],'book');
+  const scenarioOption=types.querySelector('[value="scenario"]');
+  const scenarioFloor=el('small','Available from story level 2.5','scenario-floor');
+  scenarioOption.parentElement.append(scenarioFloor);
   const difficultyGroup=storyChoices('Difficulty','difficulty',[
     ['easy','Easy','easy'],['medium','Medium','medium'],['hard','Hard','hard']
   ],top?.difficulty??'easy');
@@ -380,10 +389,14 @@ async function generateStories(version){
 
   function updateSubjects(){
     const band=profile().band;
-    if(previousBand===band)return;
-    previousBand=band;
+    scenarioOption.disabled=Number(slider.value)<2.5;
+    scenarioFloor.hidden=!scenarioOption.disabled;
+    if(scenarioOption.disabled && scenarioOption.checked)types.querySelector('[value="book"]').checked=true;
+    const key=scenarioOption.checked?'scenario/'+slider.value:'other/'+band;
+    if(previousBand===key)return;
+    previousBand=key;
     const previous=form.elements.namedItem('subject')?.value??'';
-    const available=data.subjects.filter(s=>s.level<=band).sort((a,b)=>b.level-a.level).slice(0,5);
+    const available=scenarioOption.checked?data.scenarioSubjects.filter(s=>s.level<=Number(slider.value)):data.subjects.filter(s=>s.level<=band).sort((a,b)=>b.level-a.level).slice(0,5);
     const options=[['','Any subject'],...available.map(s=>[s.zh,s.zh+' · '+s.en])];
     const group=storyChoices('Subject','subject',options,available.some(s=>s.zh===previous)?previous:'');
     group.lastChild.className='topic-options';
@@ -421,10 +434,13 @@ async function generateStories(version){
     }
     generate.textContent='Generate story';
     const examples=profile().examples;
+    const subject=form.elements.namedItem('subject').value;
+    const readingType=form.elements.namedItem('type').value;
+    const topicCharacters=readingType==='scenario'?data.scenarioSubjects.find(s=>s.zh===subject)?.characters:'';
     function plannedCharacters(selected){
       const planned=new Set(selected);
       for(const c of selected)for(const companion of examples[c]??''){
-        if(entryByText.get(companion)?.sublevel>level)planned.add(companion);
+        if(entryByText.get(companion)?.sublevel>level && !topicCharacters?.includes(companion))planned.add(companion);
       }
       return planned;
     }
@@ -450,8 +466,6 @@ async function generateStories(version){
     if(previousFocus)focusOptions.querySelector('[data-focus-control="'+previousFocus+'"]')?.focus({preventScroll:true});
     const selected=deck.selected(),planned=plannedCharacters(selected);
     generate.disabled=(!selected.length&&limit>0)||planned.size>limit||selected.some(c=>!examples[c]);
-    const subject=form.elements.namedItem('subject').value;
-    const readingType=form.elements.namedItem('type').value;
     plan.replaceChildren(el('h3','Story preview'),el('p',[readingType,difficulty(),levelValue.value,lengthValue.value,subject].filter(Boolean).join(' · '),'plan-format'));
     plan.append(el('h4','Requested focus · '+planned.size+' of '+limit));
     const targets=el('div',undefined,'background-cards');
@@ -466,6 +480,7 @@ async function generateStories(version){
     const glyphs=el('p',available.map(c=>c.text).join(' '));glyphs.lang='zh-Hans';
     background.append(el('summary',available.length+' familiar characters'),glyphs);
     plan.append(background);
+    if(topicCharacters)plan.append(el('p','Subject characters · '+topicCharacters));
   }
   function choose(s){
     const options=data.storyLevels.filter(p=>p.examples[s.character]);
@@ -515,13 +530,15 @@ async function generateStories(version){
     progress.setAttribute('aria-label','Ready story levels');
     banner.replaceChildren(el('h2',count+' of '+status.total+' levels ready'),progress);
     if(!status.ready){
-      const active=status.pending.filter(job=>job.stage!=='failed');
+      const active=status.pending.filter(job=>job.stage!=='failed'&&job.stage!=='draft');
+      const drafts=status.pending.filter(job=>job.stage==='draft');
       const failed=status.pending.filter(job=>job.stage==='failed');
       const action=button('Generate missing stories',async()=>{
         action.disabled=true;
         try{await api('catalog-readiness',{});lastStatus='';await jobs();}catch(error){action.disabled=false;throw error;}
       },'primary');
-      action.disabled=status.missing.length===active.length;
+      action.disabled=status.missing.length===active.length+drafts.length;
+      if(drafts.length)banner.append(link('Review drafts for levels '+drafts.map(job=>job.level.toFixed(1)).join(', '),'stories'));
       banner.append(el('p','Missing levels: '+status.missing.map(level=>level.toFixed(1)).join(', ')));
       if(active.length)banner.append(el('p','Queued or generating: '+active.map(job=>job.level.toFixed(1)).join(', ')));
       if(failed.length)banner.append(el('p','Ready to retry: '+failed.map(job=>job.level.toFixed(1)).join(', ')));
@@ -557,12 +574,13 @@ async function showJobs(version,part){
   const open=new Set(group?[group]:[]);
   let previous;
   const terminal=new Set(['published','completed','failed','deleted']);
-  const names={'regenerate-questions':'Regenerate questions','regenerate-practice':'Regenerate word practice','regenerate-artwork':'Regenerate artwork'};
+  const names={improve:'Improve writing',fix:'Fix draft',review:'Review draft','revise-passage':'Revise passage','check-edits':'Check story edits','regenerate-questions':'Regenerate questions','regenerate-practice':'Regenerate word practice','regenerate-artwork':'Regenerate artwork'};
   const states={
     failed:['Failed','alert'],running:['Running','activity'],queued:['Queued','short'],
     completed:['Completed','check'],deleted:['Deleted','minus']
   };
   function stateFor(stage){
+    if(stage==='waiting')return 'queued';
     if(stage==='published')return 'completed';
     return Object.hasOwn(states,stage)?stage:'running';
   }
@@ -581,14 +599,15 @@ async function showJobs(version,part){
   function job(row){
     const r=row.request,focus=r.plannedCharacters??r.characters??(r.character?[r.character]:[]);
     const state=stateFor(row.stage);
-    const published=!!row.story_id&&!r.action;
-    const label=[names[r.action]??'Create story',r.storyLevel!=null?'Level '+r.storyLevel.toFixed(1):'',row.title??r.title].filter(Boolean).join(' · ');
+    const published=row.stage==='published';
+    const label=[r.action==='review-check'?r.label:names[r.action]??'Create story',r.storyLevel!=null?'Level '+r.storyLevel.toFixed(1):'',row.title??r.title].filter(Boolean).join(' · ');
     const step=[published&&state!=='completed'?'Story published':'',state==='running'?row.stage:'',row.detail].filter(Boolean).join(' · ');
     const statusLabel=published&&state==='failed'?'Artwork failed':row.stage==='published'?'Published':states[state][0];
-    const details=disclosure(row.id,label,[badge(state,statusLabel)],step);
+    const critical=r.action==='review-check'&&row.stage==='completed'&&row.detail?.includes('critical');
+    const details=disclosure(row.id,label,[critical?badge('failed','Critical'):badge(state,statusLabel)],step);
     details.append(el('small',new Date(row.created_at).toLocaleString()));
     if(!r.action){
-      details.append(el('p',[r.type,r.difficulty,r.chapterCount+' chapters',r.subject,r.startup?'Startup catalog':''].filter(Boolean).join(' · ')),
+      details.append(el('p',[r.type,r.difficulty,r.chapterCount+' chapters',r.subject??r.resolvedSubject,r.startup?'Startup catalog':''].filter(Boolean).join(' · ')),
         el('p',focus.length+(r.focusCount!=null?' of '+r.focusCount:'')+' focus characters'+(focus.length?' · '+focus.join(' '):'')));
     }
     if(row.focus && !r.action)details.append(el('p','Verified focus · '+(row.focus.map(c=>c.text).join(' ')||'Reinforcement only')));
@@ -603,7 +622,11 @@ async function showJobs(version,part){
     }
     if(row.error)details.append(el('p',row.error));
     if(row.fallbacks?.length)details.append(el('p','General meanings · '+row.fallbacks.map(f=>f.form+' ('+f.location+')').join(', ')));
-    if(row.stage==='failed')details.append(button('Retry',async()=>{await api('jobs/'+row.id+'/retry',{});await refresh();}));
+    if(row.stage==='failed')details.append(button('Retry',async()=>{
+      const retry=await api('jobs/'+row.id+'/retry',{});
+      if(retry.id!==row.id){location.hash='jobs/'+retry.id;return;}
+      await refresh();
+    }));
     return details;
   }
   async function refresh(){
@@ -616,6 +639,13 @@ async function showJobs(version,part){
       const items=[];
       if(group)items.push(link('← All jobs','jobs'));
       for(const [key,children] of grouped){
+        const parent=children.find(row=>row.id===key&&row.request.action==='review');
+        if(parent){
+          const details=job(parent);
+          const checks=children.filter(row=>row.request.action==='review-check');
+          checks.sort((a,b)=>a.request.position-b.request.position);
+          details.append(...checks.map(job));items.push(details);continue;
+        }
         if(!children[0].batch_id){items.push(job(children[0]));continue;}
         const counts=new Map();
         for(const row of children){
@@ -732,7 +762,7 @@ async function showInbox(version,storyId){
   state.onchange=kind.onchange=draw;await refresh();
 }
 
-async function render(){
+async function render(editorPage){
   const version=++revision;clearTimeout(timer);notice.textContent='';
   const signed=!!sessionStorage.getItem(tokenKey);nav.hidden=account.hidden=!signed;account.open=false;
   if(!signed){signIn();return;}
@@ -793,47 +823,7 @@ async function render(){
       },list);
       search.oninput=draw;draw();
     }else if(page==='story'){
-      const s=await api('story?id='+encodeURIComponent(part));if(version!==revision)return;
-      main.replaceChildren(link('← Stories','stories'),el('h1',s.title));
-      const stats=await api('story-statistics');if(version!==revision)return;
-      main.append(el('h2','Reading activity since '+new Date(stats.since).toLocaleDateString()));
-      for(const [key,label] of [['guest','Guests (distinct IPs)'],['account','Signed-in learners']]){
-        const group=stats.stories[s.id]?.[key]??{};
-        main.append(el('h3',label),el('p',[
-          (group.opened??0)+' opened',(group.started??0)+' started',(group.answered??0)+' answered a question',
-          ((group.started??0)-(group.finished??0))+' started, unfinished',finishRate(group),
-          'Lifetime votes: 👍 '+(group.up??0)+' · 👎 '+(group.down??0)].join(' · ')));
-      }
-      main.append(link((stats.stories[s.id]?.total??0)+' story feedback','inbox/'+encodeURIComponent(s.id)));
-      if(!s.cover)main.append(button('Regenerate artwork',async()=>submittedJob(await api('stories/'+encodeURIComponent(s.id)+'/regenerate-artwork',{}))));
-      if(s.cover){
-        const art='stories/'+encodeURIComponent(s.id)+'/art';
-        const tools=el('details'),prompt=el('textarea');prompt.readOnly=true;prompt.value=s.cover.prompt;
-        const state=await api(art+'/status');if(version!==revision)return;
-        tools.append(el('summary','Cover artwork'),field('Illustration prompt',prompt),el('p',state.error??state.status),
-          upload('Import cover',art+'/image'),button('Regenerate artwork',async()=>submittedJob(await api('stories/'+encodeURIComponent(s.id)+'/regenerate-artwork',{}))));
-        if(s.cover.reference!==false)tools.append(button('Download reference portrait',async()=>{
-          const r=await fetch('/api/cast/baobao/portrait',{headers:{Authorization:'Bearer '+sessionStorage.getItem(tokenKey)}});
-          if(!r.ok)throw Error('Portrait unavailable.');
-          const url=URL.createObjectURL(await r.blob()),a=el('a');a.href=url;a.download='baobao';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-        }));
-        if(state.drawingDark)tools.append(el('p','Drawing dark cover…'));
-        if(state.darkError)tools.append(el('p',state.darkError),button('Retry dark cover',()=>api(art+'/retry-dark',{})));
-        main.append(tools);
-      }
-      for(const c of s.chapters){
-        main.append(el('h2',c.title));
-        for(const p of c.paragraphs)main.append(el('p',p.map(t=>t.text).join('')));
-        if(c.checks?.length){
-          const checks=el('details');checks.append(el('summary','Comprehension questions'));
-          for(const q of c.checks){
-            const choices=el('ul');
-            q.choices.forEach((text,i)=>choices.append(el('li',text+(i===q.correct?' ✓':''))));
-            checks.append(el('p',q.prompt),choices);
-          }
-          main.append(checks);
-        }
-      }
+      await storyEditor(decodeURIComponent(part),{main,api,el,button,field,link,upload,finishRate,tokenKey,active:()=>version===revision,refresh:page=>{data=null;return render(page);}},editorPage);
     }else if(page==='settings'){
       const backups=await api('backups');if(version!==revision)return;
       backupPanel(backups,version);

@@ -3,7 +3,7 @@ import {el} from './ui.js';
 const details={
   book:['Bookworm','books','Each different book you finish counts once.'],
   dialogue:['Conversation Partner','dialogues','Finish a dialogue to add it to your count. Each different dialogue counts once.'],
-  article:['Page Explorer','articles','Each different article you finish counts once.'],
+  scenario:['Page Explorer','scenarios','Each different scenario you finish counts once.'],
   morning:['Early Bird','mornings','Finish a reading between 5 a.m. and 10 a.m. local time. Each morning counts once.'],
   weekday:['Little Lantern','days of the week','Finish a reading on different days of the week. You can collect all seven across multiple weeks.'],
   practice:['Practice Makes Progress','sessions','Each Library practice session you finish counts, whatever your score.']
@@ -83,7 +83,7 @@ export function showBadges(root,badges){
   if(!badges?.length)return;
   const grid=el('div',null,'badge-grid');
   for(const badge of badges){
-    const card=el('article',null,'achievement-card metal-'+badge.tier+(badge.upgraded?' badge-upgrade':''));
+    const card=el('scenario',null,'achievement-card metal-'+badge.tier+(badge.upgraded?' badge-upgrade':''));
     const info=el('div');
     info.append(el('small',tiers[badge.tier]+(badge.upgraded?' unlocked':'')),el('h3',details[badge.id][0]));
     const target=badge.next?badge.count+' / '+badge.next+' toward '+tiers[badge.tier+1]:'Highest tier earned';

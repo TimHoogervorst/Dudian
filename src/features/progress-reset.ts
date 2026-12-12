@@ -44,7 +44,7 @@ export async function resetProgress(store:ReadingStore,input:any,confirm:boolean
         await db.prepare('UPDATE story_completions SET current_reading=false,reset_at=$2 WHERE story_id=ANY($1) AND current_reading').run(ids,now);
         for(const table of ['chapter_completions','word_actions'])
           await db.prepare(`UPDATE ${table} SET current_reading=false WHERE story_id=ANY($1) AND current_reading`).run(ids);
-        for(const table of ['positions','opened_stories','quiz_attempts','pending_story_points'])
+        for(const table of ['reading_versions','positions','opened_stories','quiz_attempts','pending_story_points'])
           await db.prepare(`DELETE FROM ${table} WHERE story_id=ANY($1)`).run(ids);
       }
       if(type!=='library'){

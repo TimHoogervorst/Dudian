@@ -40,8 +40,8 @@ export function focusExamples(level:number){
   return examples;
 }
 
-export function planChapters(level:number,requested:string[],count:number,people:number):ChapterPlan{
-  const available=storyVocabulary(level)!.available;
+export function planChapters(level:number,requested:string[],count:number,people:number,topicCharacters=''):ChapterPlan{
+  const available=storyVocabulary(level)!.available+topicCharacters;
   const choices=focusExamples(level);
   const examples:Record<string,string>={};
   let groups:string[][]=[];

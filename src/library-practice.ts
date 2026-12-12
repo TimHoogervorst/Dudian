@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {badges,practiceCount} from './achievements.ts';
 import type { LearnerDatabase } from './postgres/learner-database.ts';
 import { readSession,recordReview } from './flashcards.ts';
-import { availableExercise,candidates,checkExercise,exerciseView,planExercises,practiceDay,type Exercise,type PracticeRequest } from './practice-exercises.ts';
+import { availableExercise,practiceSelection,checkExercise,exerciseView,planExercises,practiceDay,type Exercise,type PracticeRequest } from './practice-exercises.ts';
 import { HttpError } from './store.ts';
 import { strengthFor,adjustStrength } from './strength.ts';
 import { seeItem } from './encounters.ts';
@@ -41,9 +41,10 @@ async function renderSet(db:LearnerDatabase,set:Awaited<ReturnType<typeof load>>
   const {id}=set;
   const index=set.answers.length;
   const current=set.exercises[index];
-  const exercise=current?await exerciseView(db,current):null;
-  const remainingDue=!current&&!set.request.words?(await candidates(db,set.request.level??1,visited(set),day))
-    .filter(i=>i.points<2&&Number.isFinite(i.due)&&(set.request.kind==='mixed'||set.request.kind===(Array.from(i.text).length===1?'character':'word'))).length:0;
+  const limit=set.request.levels?.length?Math.max(...set.request.levels):set.request.level??6;
+  const exercise=current?await exerciseView(db,current,set.request.words?undefined:limit,!set.request.words):null;
+  const remainingDue=!current&&!set.request.words?
+    (await practiceSelection(db,set.request,day,visited(set))).due.size:0;
   const testedTargets=current?[]:set.exercises.flatMap(ex=>ex.targets);
   return {id,index,total:set.exercises.length,kind:set.request.kind,exercise,remainingDue,...(!current?{badges:set.badges}:{}),
     results:current?undefined:(await readSession(db,id)).results?.map((row,i)=>({...row,pinyin:testedTargets[i].pinyin}))};
@@ -59,11 +60,10 @@ export function showPractice(db:LearnerDatabase,id:string,zone='UTC'){
     const shown=await db.prepare('SELECT 1 FROM practice_showings WHERE set_id=$1 AND text=$2').get(id,current.targets[0].text);
     if(shown)return renderSet(db,set,day);
 
-    const level=set.request.level??1;
-    const eligible=await candidates(db,level,[],day);
-    const available=new Set(eligible.filter(item=>item.points<2).map(item=>item.text));
+    const {targets,options}=await practiceSelection(db,set.request,day,set.excluded);
+    const available=new Set(targets.map(item=>item.text));
     // Another session may have exhausted some of the planned targets.
-    let pending=set.exercises.slice(index).flatMap(ex=>availableExercise(ex,available,level)??[]);
+    let pending=set.exercises.slice(index).flatMap(ex=>availableExercise(ex,available,options)??[]);
     if(!pending.length&&index===0){
       const plan=await planExercises(db,set.request,set.excluded,set.parent!==null,day);
       if(!plan.exercises.length)return {emptyMessage:plan.emptyMessage};
