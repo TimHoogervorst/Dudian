@@ -74,7 +74,7 @@ export function guestChapter({root,story,position,chapter,controls,signal}){
   section.append(next);
   controls.after(section);
 }
-export async function guestSummary({root,parts,signal}){
+export async function guestSummary({root,parts,signal,libraryReturn='#/stories'}){
   const storyId=parts[0];
   const [{story},status]=await Promise.all([api('/api/guest/stories/'+encodeURIComponent(storyId)+'?focus=1'+guestVersion(storyId),undefined,signal),
     api('/api/story-activity',{storyId,event:'status'},signal)]);
@@ -85,5 +85,5 @@ export async function guestSummary({root,parts,signal}){
   heading.append(el('p','End of story'),el('h1',story.title));
   if(status.finished)heading.append(storyRating(storyId,story.title,status.rating,
     rating=>api('/api/story-activity',{storyId,event:'rating',rating}),signal));
-  root.append(heading,link('Explore more stories','#/stories','button'),link('Back to reading desk','#/home','text-link'));
+  root.append(heading,link('Explore more stories',libraryReturn,'button'),link('Back to reading desk','#/home','text-link'));
 }

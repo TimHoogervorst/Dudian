@@ -2,7 +2,7 @@ import type {Pool,PoolClient} from 'pg';
 import {HttpError,type Story} from '../store.ts';
 import {transaction} from '../postgres/database.ts';
 import {vocabularyCounts} from '../catalog-metadata.ts';
-import {checkList,ready} from './review.ts';
+import {checkList,ready,undoKey,type Exception} from './review.ts';
 
 type DB=Pool|PoolClient;
 export async function locked(db:PoolClient,id:string){
@@ -10,7 +10,7 @@ export async function locked(db:PoolClient,id:string){
 }
 export async function loadVersion(db:DB,id:string,version?:number){
   const live=(await db.query('SELECT publication,archived FROM stories WHERE id=$1',[id])).rows[0];
-  const draft=(await db.query(`SELECT version,content,plan,checks,revision,image IS NOT NULL AND dark_image IS NOT NULL AS illustrated
+  const draft=(await db.query(`SELECT version,content,plan,checks,revision,undo,(SELECT rules FROM story_exceptions WHERE id=$1) rules,image IS NOT NULL AND dark_image IS NOT NULL AS illustrated
     FROM story_drafts WHERE id=$1`,[id])).rows[0];
   const versions=(await db.query('SELECT version FROM story_versions WHERE id=$1 ORDER BY version DESC',[id])).rows.map(r=>Number(r.version));
   const selected=version??draft?.version??live?.publication;
@@ -21,7 +21,7 @@ export async function loadVersion(db:DB,id:string,version?:number){
   if(live&&!versions.includes(live.publication))versions.push(live.publication);
   const art=!!(await db.query('SELECT enabled FROM art_settings WHERE id=1')).rows[0]?.enabled;
   return {story:row.content as Story,version:selected,versions,draft:draft?.version,live:live?.publication,archived:live?.archived,
-    editing,plan:row.plan??'',revision:row.revision,checks:editing?checkList(row,art):[],art};
+    editing,exceptions:(editing?row.rules??[]:[]) as Exception[],canUndo:!!(editing&&row.undo?.key===undoKey(row.content,row.plan)),plan:row.plan??'',revision:row.revision,checks:editing?checkList(row,art):[],art};
 }
 export async function ensureDraft(db:PoolClient,id:string,source?:number,replace=false){
   await locked(db,id);
@@ -51,11 +51,31 @@ export async function versionAction(pool:Pool,id:string,action:string,input:any)
       await ensureDraft(db,id,input.version,input.replace===true);
       return {saved:true};
     }
-    if(action==='publish')await db.query('SELECT id FROM story_drafts WHERE id=$1 FOR UPDATE',[id]);
+    if(['publish','ignore','revoke','undo'].includes(action))await db.query('SELECT id FROM story_drafts WHERE id=$1 FOR UPDATE',[id]);
     const row=await loadVersion(db,id,input.version);
+    if(['ignore','revoke','undo'].includes(action)){
+      if(!row.editing||row.revision!==input.revision)throw new HttpError(409,'Reopen the current draft.');
+      if(action==='undo'){
+        if(!row.canUndo)throw new HttpError(409,'This correction is no longer current.');
+        await db.query("UPDATE story_drafts SET content=undo->'content',undo=NULL WHERE id=$1",[id]);
+      }else{
+        const rules=row.exceptions.filter(r=>r.key!==input.key);
+        if(action==='ignore'){
+          const finding=row.checks.filter(c=>c.hash&&c.status==='Failed').flatMap(c=>c.findings).find(f=>f.rule?.key===input.key);
+          if(!finding?.rule)throw new HttpError(400,'Only current editorial findings can be ignored.');
+          rules.push(finding.rule);
+        }else if(rules.length===row.exceptions.length)throw new HttpError(400,'Unknown exception.');
+        await db.query('INSERT INTO story_exceptions VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET rules=excluded.rules',[id,JSON.stringify(rules)]);
+        // Invalidate in-flight work, and recheck previously suppressed reports on revoke.
+        await db.query(`UPDATE story_drafts SET plan=plan,checks=CASE WHEN $2 THEN
+          (SELECT coalesce(jsonb_object_agg(key,value || '{"hash":""}'::jsonb),'{}') FROM jsonb_each(checks)) ELSE checks END WHERE id=$1`,[id,action==='revoke']);
+      }
+      return {saved:true};
+    }
     if(action==='discard'||action==='delete'){
       if(!row.editing||!!row.live!==(action==='discard'))throw new HttpError(409,'Only unpublished work can be removed.');
       await discard(db,id);
+      if(action==='delete')await db.query('DELETE FROM story_exceptions WHERE id=$1',[id]);
       if(action==='delete')await db.query("UPDATE catalog_jobs SET story_id=NULL,stage='deleted',pending_light=NULL,checkpoint=NULL WHERE story_id=$1",[id]);
       return {saved:true};
     }

@@ -481,7 +481,7 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
           section.questions=[];
         }
       }
-      if(plan.scenarioOutline && story.chapters.every(c=>c.questions?.length)){
+      if(!checkpoint?.partial && plan.scenarioOutline && story.chapters.every(c=>c.questions?.length)){
         const chapters=story.chapters.map(chapter=>({situation:chapter.situation,
           document:chapter.paragraphs.map(tokens=>tokens.map(t=>t.text).join('')),
           questions:chapter.questions!.map(q=>({question:q.prompt,answer:q.choices[q.correct],choices:q.choices,

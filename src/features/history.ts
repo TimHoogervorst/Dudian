@@ -15,12 +15,20 @@ async function dashboardProgress(db:LearnerDatabase,submit:boolean){
 }
 
 export default readerFeature(store=>({
+  guideStatus:(guide:string)=>store.db.prepare(`SELECT ${guide}_guide_seen AS seen FROM reader_preferences WHERE id=1`).get(),
+  markGuideSeen:(guide:string)=>store.db.prepare(`UPDATE reader_preferences SET ${guide}_guide_seen=true WHERE id=1`).run(),
   learningProgress:learningProgress.bind(null,store),
   milestoneProgress:milestoneProgress.bind(null,store.db),
   dashboardProgress:dashboardProgress.bind(null,store.db),
   history:history.bind(null,store),
   openStory:openStory.bind(null,store)
 }),async function historyRoutes({req,url,json},operations){
+  const guide=url.pathname.match(/^\/api\/(library|dictionary|progression)-guide$/)?.[1];
+  if(guide && (req.method==='GET'||req.method==='POST')){
+    if(req.method==='POST')await operations.markGuideSeen(guide);
+    json(200,req.method==='POST'?{seen:true}:await operations.guideStatus(guide));
+    return true;
+  }
   if(req.method==='GET'&&url.pathname==='/api/learning-progress'){
     json(200,await operations.learningProgress(url.searchParams.get('period')??'week',url.searchParams.get('zone')??'UTC'));
     return true;

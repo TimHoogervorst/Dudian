@@ -1,7 +1,23 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {matchesStory,storiesUrl,storyPage,storyPageSizes} from '../public/story-search.js';
+import {matchesStory,storiesUrl,storyFilters,storyPage,storyPageSizes} from '../public/story-search.js';
 import {storyFocusEntries} from '../src/story-focus.ts';
+
+test('Library links combine multiple choices, reading type and the recommendation badge',()=>{
+  const filters={q:'tea / 茶',type:'dialogue',level:['2','3'],difficulty:['easy','medium'],
+    status:['new','reading'],recommended:true};
+  const url=storiesUrl(filters,2,10);
+  const params=new URLSearchParams(decodeURIComponent(url.split('/')[2]));
+  const restored=storyFilters(params,true);
+  assert.deepEqual(restored,filters);
+  const story={title:'Tea / 茶',readingType:'dialogue',hskLevel:3,difficulty:'medium',started:true,fit:'Recommended'};
+  assert.ok(matchesStory(story,restored));
+  assert.ok(matchesStory({...story,started:false,hskLevel:2,difficulty:'easy'},restored));
+  for(const change of [{fit:'Locked'},{fit:'Unrecommended'},{finished:true},{readingType:'book'},{hskLevel:4},{difficulty:'hard'}])
+    assert.ok(!matchesStory({...story,...change},restored));
+  assert.ok(matchesStory({...story,finished:true,fit:undefined},storyFilters(params,false)));
+  assert.deepEqual(storyFilters(new URLSearchParams('level=2&level=2&level=9&status=finished'),true).level,['2']);
+});
 
 test('story pages preserve ranking, filter across the catalog, and clamp a stale page',()=>{
   const stories=Array.from({length:53},(_,i)=>({title:'Story '+i,finished:i>=30}));

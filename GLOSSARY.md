@@ -94,7 +94,23 @@ An evaluation of the current draft using all applicable story checks. A successf
 
 **Finding**
 
-A specific problem identified by a story check, together with the affected material and any suggested correction.
+A specific problem identified by one or more story checks, together with the affected material, supporting evidence and any suggested correction.
+
+**Correction pass**
+
+One coordinated attempt to address the open findings for a passage, chapter or story, followed by verification of the affected material.
+
+**Chapter review**
+
+An assessment of one chapter and its comprehension questions. It leaves story-wide continuity and separate word practice rounds for their own reviews.
+
+**Word practice round**
+
+A set of vocabulary exercises at a break in the reading. Each exercise draws on a word the learner has encountered by that point.
+
+**Editorial exception**
+
+An administrator’s decision to allow a specific editorial issue throughout one story. It applies across chapters and future versions until revoked.
 
 **Archived story**
 
@@ -185,6 +201,22 @@ One reading of a story, from the introduction through completion. Resuming a ses
 **Library guide**
 
 A learner’s introduction to choosing stories by difficulty, reading type and personal recommendations.
+
+**Dictionary guide**
+
+A learner’s introduction to looking up characters and words, interpreting reading strength and choosing what to practise.
+
+**Progression guide**
+
+A learner’s introduction to their estimated HSK reading level, milestones and milestone tests.
+
+**Dictionary entry**
+
+A character or word in the Dictionary. Each entry has its own reading strength for each learner.
+
+**Dictionary practice**
+
+A review of previously learned characters and words drawn from the learner’s current Dictionary selection. An entry can be available for practice before its next recall check is due.
 
 **Introduction**
 

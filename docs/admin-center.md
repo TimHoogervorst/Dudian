@@ -40,6 +40,10 @@ Place Activity after the last chapter in admin navigation. Show reading statisti
 
 Request changes for a selected sentence or passage using admin instructions or the reader’s feedback. Launch a generation job with the surrounding chapter and story constraints. Show its current step beside the passage and allow editing elsewhere. On completion, compare the proposal against the current wording. Accept adds the Chinese replacement and the affected paragraph translations to the draft. A job that finishes after the admin leaves cannot publish its proposal.
 
+Use **Verify chapter** to check the text and comprehension questions together. **Fix paragraph**, **Fix chapter** and **Fix all** apply coordinated corrections to the draft and recheck them. **Undo fix** restores the previous content while the correction is current. **Ignore** accepts a specific editorial issue throughout this story. Revoke exceptions under **Checks → Ignored**. Structural problems still block publication.
+
+Each word practice round appears in Contents after its last source chapter. Open the round to verify or regenerate it, choose a replacement word or have the editor select one. The chapter retains its comprehension questions and their findings.
+
 Save keeps work in a shared draft. Review saves pending edits and runs outstanding checks. Once they pass, the primary action becomes Publish. The version selector also supports republishing a previous version. See [Story drafts and review](story-drafts.md) for check policies, version history and archiving.
 
 ## Story reading statistics (agreed design)

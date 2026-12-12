@@ -114,7 +114,7 @@ export async function fillCatalog(pool:Pool){
 }
 
 type ChapterQuestions={source:string,cards:NonNullable<Story['chapters'][number]['questions']>};
-type ClaimedJob={id:string,story_id:string|null,request:{action?:string;only?:string;chapter?:number;question?:number},checkpoint:{plan?:StoryPlan,candidate?:unknown,questions?:ChapterQuestions[]}|null};
+type ClaimedJob={id:string,story_id:string|null,request:{action?:string;round?:number;only?:string;chapter?:number;question?:number},checkpoint:{plan?:StoryPlan,candidate?:unknown,questions?:ChapterQuestions[]}|null};
 
 async function regenerateArtwork(pool:Pool,store:ReadingStore,jobId:string,storyId:string,standalone:boolean){
   let light:Buffer|null=(await pool.query('SELECT pending_light FROM catalog_jobs WHERE id=$1',[jobId])).rows[0].pending_light;
@@ -165,7 +165,8 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
     let progress=Promise.resolve();
     try{
       if(job.story_id){
-        if(job.request.action==='review')await runReview(pool,job.story_id,job.id,write,job.request.only);
+        if(job.request.action==='review'||job.request.action==='fix'||job.request.action==='regenerate-practice'&&job.request.round)
+          await runReview(pool,job.story_id,job.id,write,job.request.round?'practice-'+job.request.round:job.request.only,0,undefined,job.request);
         else if(job.request.action==='check-edits'||job.request.action==='revise-passage')await runEditorJob(pool,job.id,job.story_id,job.request.action,write);
         else if(job.request.action==='regenerate-questions')await regenerateQuestions(pool,job.story_id,write,job.id,job.request);
         else if(job.request.action==='regenerate-practice')await regeneratePractice(pool,job.story_id,job.id);

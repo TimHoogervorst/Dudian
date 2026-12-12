@@ -1,9 +1,9 @@
+import {catalog} from '../catalog.ts';
 import {formatRules} from '../reading-format.ts';
 import {readingSize} from '../story-plan.ts';
 import {questionLanguages} from '../question-language.ts';
-import {dictionaryTokens} from '../cover-text.ts';
-import {generateQuestions} from '../quiz-generation.ts';
-import {isTranslation} from '../paragraph-translation.ts';
+import {correctChapter} from './story-editor.ts';
+import {replacePractice} from './practice.ts';
 import {validDocumentSections} from '../scenarios.ts';
 import {createHash} from 'node:crypto';
 import type {Pool} from 'pg';
@@ -12,15 +12,38 @@ import {untranslated} from '../paragraph-translation.ts';
 import type {CandidateWriter} from '../story-generation.ts';
 import type {StoryPlan} from '../story-plan.ts';
 
-type Finding={problem:string;chapter?:number;paragraph?:number;question?:number;evidence?:string;replacement?:string};
-type Result={hash:string;findings:Finding[];error?:string;attempts:string[]};
-type Draft={content:Story;plan?:string;illustrated:boolean;checks:Record<string,Result>};
+export type Exception={key:string;category:string;subject:string;problem:string};
+type Finding={history?:string[];category?:string;subject?:string;rule?:Exception;reports?:string[];round?:number;problem:string;chapter?:number;paragraph?:number;question?:number;evidence?:string;replacement?:string};
+type Result={hash:string;findings:Finding[];error?:string;attempts:string[];resolved?:Finding[]};
+type Draft={rules?:Exception[];content:Story;plan?:string;illustrated:boolean;checks:Record<string,Result>};
 const guides={
   book:'Follow the setting, motivations, arc and resolution. Check book stage and Bāobāo cast rules.',
   dialogue:'Check speaker identities, relationships, participation, conversational goal and natural turn progression.',
-  scenario:'Check documents, writers, practical decisions, cross-document facts and authentic document conventions.'
+  scenario:'Check documents, writers, practical decisions, cross-document times, quantities, names and locations and authentic document conventions.'
 };
-const digest=(input:unknown)=>createHash('sha256').update(JSON.stringify(input)).digest('hex');
+// PostgreSQL jsonb can reorder object keys between the in-memory review and the next read.
+function digest(input:unknown){
+  const json=JSON.stringify(input,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+    ?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
+  return createHash('sha256').update(json).digest('hex');
+}
+function editorial(f:Finding):Exception{
+  const category=(f.category||'editorial').trim().toLowerCase();
+  const subject=(f.subject?.trim()||f.problem).toLowerCase();
+  return {category,subject,key:digest([category,subject]),problem:f.problem};
+}
+function identity(f:Finding){
+  return digest([f.rule?.key??f.problem,f.chapter,f.paragraph,f.question,f.round]);
+}
+function grouped(items:Finding[]){
+  const groups=new Map<string,Finding>();
+  for(const item of items){
+    const id=identity(item),match=groups.get(id);
+    if(!match)groups.set(id,{...item,reports:[...item.reports??[]]});
+    else match.reports!.push(...item.reports??[]);
+  }
+  return [...groups.values()];
+}
 export function writingGuidance(story:Story){
   const difficulty=story.difficulty??'easy';
   return formatRules({...readingSize(difficulty,story.chapters.length),difficulty,format:story.format,
@@ -37,14 +60,17 @@ export async function planStory(write:CandidateWriter,source:Story|StoryPlan){
 }
 export function checkList(row:Draft,art:boolean){
   const {content:s,plan}=row;
-  const checks:{key:string;label:string;instruction:string;hash:string;status:string;findings:Finding[];attempts:string[];error?:string;input?:unknown}[]=[];
+  const checks:{key:string;label:string;instruction:string;hash:string;status:string;findings:Finding[];attempts:string[];resolved?:Finding[];ignored?:Finding[];error?:string;input?:unknown}[]=[];
   function local(key:string,label:string,instruction:string,findings:Finding[]){
     checks.push({key,label,instruction,hash:'',status:findings.length?'Failed':'Passed',findings,attempts:[]});
   }
   function review(key:string,label:string,instruction:string,input:unknown){
     const hash=digest([instruction,input]),old=row.checks[key];
-    const status=!old?'Waiting':old.hash!==hash?'Outdated':old.error?'Unavailable':old.findings.length?'Failed':'Passed';
-    checks.push({key,label,instruction,input,hash,status,findings:old?.findings??[],attempts:old?.attempts??[],error:old?.error});
+    const reports=grouped((old?.findings??[]).map(f=>({...f,rule:editorial(f),reports:[label+' · '+f.problem+' '+(f.evidence??'')]})));
+    const ignored=reports.filter(f=>row.rules?.some(r=>r.key===f.rule?.key));
+    const findings=reports.filter(f=>!ignored.includes(f));
+    const status=!old?'Waiting':old.hash!==hash?'Outdated':old.error?'Unavailable':findings.length?'Failed':'Passed';
+    checks.push({key,label,instruction,input,hash,status,findings,ignored,resolved:old?.resolved,attempts:old?.attempts??[],error:old?.error});
   }
   const structure:Finding[]=[],translations:Finding[]=[],questions:Finding[]=[],focus:Finding[]=[];
   const practice:Finding[]=[],lexicon:Finding[]=[];
@@ -58,14 +84,20 @@ export function checkList(row:Draft,art:boolean){
     c.paragraphs.forEach((tokens,paragraph)=>{
       if(!tokens.some(t=>/\p{Script=Han}/u.test(t.text)))structure.push({chapter,paragraph,problem:'Enter a Chinese passage.'});
       if(tokens.filter(t=>t.entry||t.cast).length>60)structure.push({chapter,paragraph,problem:'Shorten this paragraph to 60 words.'});
-      for(const token of tokens)if(!token.cast&&!token.entry&&!token.meaning&&/\p{Script=Han}/u.test(token.text))
+      for(const token of tokens)if(!token.cast&&(
+        !token.entry&&!token.meaning&&/\p{Script=Han}/u.test(token.text)||
+        token.entry&&!catalog.get('word',token.entry)?.senses.some(s=>typeof token.sense!=='string'||s.id===token.sense)))
         lexicon.push({chapter,paragraph,problem:'No dictionary entry for '+token.text});
     });
     for(const paragraph of untranslated(c))translations.push({chapter,paragraph,problem:'Supply an English translation.'});
     for(const char of c.focus??[])if(!c.paragraphs.flat().some(t=>t.text.includes(char)))focus.push({chapter,problem:'Restore focus '+char+' or revise the focus.'});
     if(!cards?.some(q=>!q.reviewRound))questions.push({chapter,problem:'Generate comprehension questions.'});
     cards?.forEach((q,question)=>{
+      if(q.reviewRound&&(q.sourceChapter??chapter)>chapter)
+        practice.push({chapter,question,problem:'Use a word encountered before this round.'});
       const token=s.chapters[q.sourceChapter??chapter]?.paragraphs[q.paragraph]?.[q.token];
+      if(q.reviewRound&&token?.sense&&q.sense!==token.sense)
+        practice.push({chapter,question,problem:'Regenerate word practice to use the corrected meaning of '+q.word+'.'});
       const lang=questionLanguages(s.storyLevel,q);
       if(!q.reviewRound&&(!q.prompt[lang.prompt]?.trim()||q.choices.some(t=>!t[lang.choices]?.trim())||
         new Set(q.choices.map(t=>t[lang.choices]?.toLowerCase().trim())).size!==q.choices.length))
@@ -82,107 +114,213 @@ export function checkList(row:Draft,art:boolean){
     focus.push({problem:'Missing teaching target '+item.text});
   local('focus','Focus coverage','Check teaching targets against chapter text.',focus);
   local('lexicon','Dictionary','Require Chinese words to have dictionary entries or named roles.',lexicon);
-  local('practice','Word practice','Verify each practice card still cites its word.',practice);
+
   local('translations','Translations','Check every paragraph has an English translation.',translations);
   local('questions','Question structure','Check choices, keys and cited tokens.',questions);
   if(art)local('art','Artwork','Require the light and dark cover pair.',row.illustrated?[]:[{problem:'Generate both cover illustrations.'}]);
-  const context={plan,title:s.title,teaser:s.cover?.teaser,format:s.format,level:s.storyLevel,chapters:chapters.map(({translations,...chapter})=>chapter)};
+  const context={plan,outline:s.scenarioOutline,title:s.title,teaser:s.cover?.teaser,format:s.format,level:s.storyLevel,chapters:chapters.map(({translations,...chapter})=>chapter)};
   review('coherence','Story coherence','Check subject adherence, names, causal and factual continuity across chapters. '+guides[s.format?.type??'book'],context);
   s.chapters.forEach((c,i)=>{
-    review('language-'+i,'Language · Chapter '+(i+1),'Check HSK vocabulary, senses, names, natural Chinese, translation accuracy and word practice.',
-      {chapter:i,level:s.storyLevel,format:s.format,focus:c.focus,names:c.names,paragraphs:c.paragraphs,translations:c.translations,practice:c.questions?.filter(q=>q.reviewRound)});
+    review('language-'+i,'Language · Chapter '+(i+1),'Check HSK vocabulary, senses, names, natural Chinese, translation accuracy, local coherence and focus. Use category level and the exact Chinese word as subject for HSK exceptions.',
+      {chapter:i,level:s.storyLevel,format:s.format,focus:c.focus,names:c.names,paragraphs:c.paragraphs,translations:c.translations,plan});
     review('answers-'+i,'Answers · Chapter '+(i+1),'Verify every cited passage and answer key. Exactly one answer must follow from this chapter. Flag ambiguity, duplicate questions and unsupported options.'+
       (s.format?.type==='scenario'?' Require reading the Chinese document to decide.':''),{chapter:i,section:{
         title:c.title,situation:c.situation,paragraphs:c.paragraphs,speakers:c.speakers,names:c.names,
-        questions:c.questions?.filter(q=>!q.reviewRound)}});
+        questions:c.questions?.map((q,question)=>({...q,question})).filter(q=>!q.reviewRound)}});
+    const cards=c.questions?.flatMap((q,question)=>q.reviewRound?[{...q,question,source:s.chapters[q.sourceChapter??i]?.paragraphs[q.paragraph]}]:[])??[];
+    for(const round of new Set(cards.map(q=>q.reviewRound!))){
+      const selected=cards.filter(q=>q.reviewRound===round);
+      local('cards-'+round,'Card structure · Round '+round,'Check cited words and answer keys.',
+        practice.filter(f=>f.chapter===i&&selected.some(q=>q.question===f.question)).map(f=>({...f,round})));
+      review('practice-'+round,'Word practice '+round,'Check contextual meanings and ambiguity only. Cite the supplied question index.',
+        {round,chapter:i,cards:selected});
+    }
+  });
+  for(const c of checks)if(!c.input)c.resolved=row.checks[c.key]?.resolved;
+  const seen=new Map<string,Finding>();
+  // Prefer current chapter evidence when the same issue also appears in a broader review.
+  const priority=(c:typeof checks[number])=>Number(c.status!=='Failed')*2+Number(c.key==='coherence');
+  for(const check of [...checks].sort((a,b)=>priority(a)-priority(b))){
+    check.findings=check.findings.filter(f=>{
+      const prior=seen.get(identity(f));
+      if(!prior){seen.set(identity(f),f);return true;}
+      (prior.reports??=[]).push(...f.reports??[]);
+      return false;
+    });
+  }
+  const archived=new Set<string>();
+  for(const c of checks)c.resolved=c.resolved?.filter(f=>{
+    const key=identity(f);
+    if(seen.has(key)||archived.has(key)||row.rules?.some(r=>r.key===f.rule?.key))return false;
+    archived.add(key);return true;
   });
   return checks;
 }
 export const ready=(checks:ReturnType<typeof checkList>)=>checks.length>0&&checks.every(c=>c.status==='Passed');
-// Repairs are restricted to initial generation and compare against the original draft revision.
-async function repair(story:Story,results:Record<string,Result>,write:CandidateWriter){
-  let changed=false;
-  for(const [key,result] of Object.entries(results)){
-    for(const f of result.findings){
-      const section=story.chapters[f.chapter??-1];
-      if(!section)continue;
-      if(key==='coherence'&&typeof f.replacement==='string'&&f.paragraph!==undefined&&section.paragraphs[f.paragraph]){
-        const before=section.paragraphs[f.paragraph];
-        if(before.map(t=>t.text).join('')===f.replacement||!/^.{1,1200}$/u.test(f.replacement))continue;
-        const tokens=dictionaryTokens(story,f.replacement);
-        if(!tokens.some(t=>t.entry)||tokens.some(t=>!t.entry&&!t.cast&&/\p{Script=Han}/u.test(t.text)))continue;
-        section.paragraphs[f.paragraph]=tokens;
-        (section.translations??=[])[f.paragraph]=null;
-        changed=true;
-      }
-      if(key.startsWith('answers-')&&f.question!==undefined&&section.questions?.[f.question]&&!section.questions[f.question].reviewRound){
-        const words=section.paragraphs.flat().flatMap(t=>t.entry?[t.entry]:[]);
-        const [q]=await generateQuestions(section,{storyLevel:story.storyLevel,difficulty:story.difficulty??'easy',
-          newCharacters:section.focus??[],newWords:[],reviewWords:[]},[...new Set([...words,...section.names??[]])],
-          prompt=>write(prompt+'\nCorrect this issue: '+f.problem),undefined,1);
-        section.questions[f.question]=q;
-        changed=true;
-      }
-    }
+
+type Target={action?:string;chapter?:number;paragraph?:number;question?:number;round?:number;word?:string};
+type Check=ReturnType<typeof checkList>[number];
+export const undoKey=(story:Story,plan:string)=>digest([story,plan]);
+
+function record(old:Result|undefined,result:Result){
+  const past=new Map(old?.resolved?.map(f=>[identity(f),f]));
+  for(const finding of result.findings){
+    const previous=past.get(identity(finding))??old?.findings.find(f=>identity(f)===identity(finding));
+    if(previous)finding.history=[...previous.history??[],...(past.has(identity(finding))?['Reopened after verification.']:[])];
   }
-  return changed;
+  const current=new Set(result.findings.map(identity));
+  result.resolved=grouped([...(old?.resolved??[]),...(old?.findings??[])]).filter(f=>!current.has(identity(f)));
+  return result;
 }
 
-export async function runReview(pool:Pool,id:string,job:string,write:CandidateWriter,only?:string,repairs=0,expected?:string):Promise<void>{
-  const row=(await pool.query(`SELECT revision,content,plan,checks,image IS NOT NULL AND dark_image IS NOT NULL AS illustrated
-    FROM story_drafts WHERE id=$1`,[id])).rows[0];
+export async function runReview(pool:Pool,id:string,job:string,write:CandidateWriter,only?:string,repairs=0,expected?:string,target:Target={}):Promise<void>{
+  const row:Draft&{revision:string}=(await pool.query(`SELECT revision,content,plan,checks,image IS NOT NULL AND dark_image IS NOT NULL AS illustrated,
+    (SELECT rules FROM story_exceptions WHERE id=$1) rules FROM story_drafts WHERE id=$1`,[id])).rows[0];
   if(!row)throw new HttpError(409,'Draft no longer available.');
   if(expected&&expected!==row.revision)throw Error('Draft changed before automatic repair.');
+  const changed=()=>Error('Draft changed during review. Review again.');
   if(!row.plan?.trim()){
     row.plan=await planStory(write,row.content);
     row.revision=(await pool.query('UPDATE story_drafts SET plan=$3 WHERE id=$1 AND revision=$2 RETURNING revision',[id,row.revision,JSON.stringify(row.plan)])).rows[0]?.revision;
-    if(!row.revision)
-      throw Error('Draft changed during planning.');
+    if(!row.revision)throw changed();
   }
-  const story:Story=row.content;
-  let translated=false,unavailable=false;
-  if(!only)for(const chapter of story.chapters){
-    for(const i of untranslated(chapter)){
-      if(!chapter.paragraphs[i].length)continue;
-      try{
-        const english=JSON.parse(await write('Translate the indicated paragraph into natural English. Return a JSON string.\n'+
-          JSON.stringify({paragraph:i,chapter:chapter.paragraphs.map(p=>p.map(t=>t.text).join(''))})));
-        if(!isTranslation(english))throw Error('Missing translation.');
-        (chapter.translations??=[])[i]=english;
-        translated=true;
-      }catch{unavailable=true;}
-    }
+  const plan=row.plan;
+  const fixing=repairs>0||target.action==='fix',full=target.chapter===undefined&&!only;
+  if(target.chapter!==undefined&&(!row.content.chapters[target.chapter]||
+    target.paragraph!==undefined&&!row.content.chapters[target.chapter].paragraphs[target.paragraph]))
+    throw new HttpError(400,'Unknown chapter or paragraph.');
+  if(only&&!checkList(row,false).some(c=>c.input&&c.key===only))throw new HttpError(400,'Unknown reviewer.');
+  if(only?.startsWith('answers-')&&target.question!==undefined){
+    const q=row.content.chapters[Number(only.slice(8))]?.questions?.[target.question];
+    if(!q||q.reviewRound)throw new HttpError(400,'Unknown question.');
   }
-  async function save(){
-    const saved=await pool.query('UPDATE story_drafts SET content=$3 WHERE id=$1 AND revision=$2 RETURNING revision',
-      [id,row.revision,JSON.stringify(story)]);
-    if(!saved.rowCount)throw Error('Draft changed during review. Review again.');
+  const original=structuredClone(row.content);
+  // A scoped fix must also recheck a story-level report attached to this passage.
+  // A plain chapter verification never runs the story reviewer.
+  const checkCoherence=fixing&&!full&&row.checks.coherence?.findings.some(f=>f.chapter===target.chapter&&
+    (target.paragraph===undefined||target.paragraph===f.paragraph));
+  const scope=(c:Check)=>only?c.key===only:full||checkCoherence&&c.key==='coherence'||
+    ['language-'+target.chapter,'answers-'+target.chapter].includes(c.key);
+  async function progress(detail:string){
+    if(!(await pool.query("UPDATE catalog_jobs SET stage='checking',detail=$2 WHERE id=$1 AND stage<>'deleted'",[job,detail])).rowCount)
+      throw Error('Review cancelled.');
+  }
+  async function save(content=false){
+    const undo=content?{content:original,key:undoKey(row.content,plan)}:undefined;
+    const saved=await pool.query('UPDATE story_drafts SET checks=$3'+(content?',content=$4,undo=$5':'')+
+      ' WHERE id=$1 AND revision=$2 RETURNING revision',[id,row.revision,JSON.stringify(row.checks),...(content?[JSON.stringify(row.content),JSON.stringify(undo)]:[])]);
+    if(!saved.rowCount)throw changed();
     row.revision=saved.rows[0].revision;
   }
-  if(translated)await save();
-  const tasks=checkList(row,false).filter(c=>c.input&&(only?c.key===only:c.status!=='Passed'));
-  const results:Record<string,Result>={};
-  for(const [index,c] of tasks.entries()){
-    if(!(await pool.query("UPDATE catalog_jobs SET stage='checking',detail=$2 WHERE id=$1 AND stage<>'deleted'",[job,(index+1)+'/'+tasks.length+' '+c.label])).rowCount)return;
-    const result:Result={hash:c.hash,findings:[],attempts:[...c.attempts]};
-    try{
-      const answer=JSON.parse(await write(c.instruction+
-        ' Report ALL independent issues. Return JSON {"findings":[{"problem":"reason","chapter":0,"paragraph":0,"question":0,"evidence":"quote","replacement":"complete corrected Chinese paragraph"}]}. Use zero-based indices, omit irrelevant fields. Only supply replacement for text problems. Return an empty findings array if valid.\n'+JSON.stringify(c.input)));
-      if(!Array.isArray(answer?.findings)||answer.findings.some((f:any)=>typeof f?.problem!=='string'||!f.problem.trim()||
-        [f.chapter,f.paragraph,f.question].some(n=>n!=null&&(!Number.isInteger(n)||n<0))||
-        [f.replacement,f.evidence].some(t=>t!=null&&typeof t!=='string')))throw Error('Invalid review response.');
-      result.findings=answer.findings.map((f:Finding)=>({...f,chapter:(c.input as {chapter?:number}).chapter??f.chapter}));
-    }catch(error){result.error=(error as Error).message;result.findings=c.findings;unavailable=true;}
-    results[c.key]=result;
-    result.attempts.push(result.error||result.findings.map(f=>f.problem).join(' · ')||'Passed');
-    const saved=await pool.query('UPDATE story_drafts SET checks=jsonb_set(checks,ARRAY[$3::text],$4) WHERE id=$1 AND revision=$2',
-      [id,row.revision,c.key,JSON.stringify(result)]);
-    if(!saved.rowCount)throw Error('Draft changed during review. Review again.');
+  async function verify(draft:Draft,candidate=false){
+    const list=checkList(draft,false);
+    for(const c of list.filter(c=>!c.input)){
+      draft.checks[c.key]=record(draft.checks[c.key],{hash:'',findings:c.findings,attempts:[]});
+    }
+    const tasks=list.filter(c=>c.input&&scope(c)&&(candidate?c.status==='Outdated'||c.status==='Waiting':
+      fixing?!['Passed','Failed'].includes(c.status):only||!full||c.status!=='Passed'));
+    let unavailable=false;
+    for(const c of tasks){
+      await progress((candidate?'Rechecking ':'Verifying ')+c.label);
+      const old=draft.checks[c.key];
+      const result:Result={hash:c.hash,findings:[],attempts:[...c.attempts]};
+      try{
+        const input=c.input as {chapter?:number;round?:number};
+        const question=only?.startsWith('answers-')?target.question:undefined;
+        const answer=JSON.parse(await write(c.instruction+
+          ' Report ALL independent issues. Return JSON {"findings":[{"category":"level|sense|translation|language|coherence|answer|ambiguity","subject":"specific word or disputed claim","problem":"reason","chapter":0,"paragraph":0,"question":0,"evidence":"quote","replacement":"complete corrected Chinese paragraph"}]}. Use stable category and precise subject for matching issues. Use supplied zero-based indices, omit irrelevant fields. Only supply replacement for text problems. Return an empty findings array if valid. Respect story exceptions only for the same issue and subject.'+
+          (question===undefined?'':' Only assess question '+question+'.')+'\n'+JSON.stringify({...input,exceptions:draft.rules??[]})));
+        if(!Array.isArray(answer?.findings)||answer.findings.some((f:Finding)=>typeof f?.problem!=='string'||!f.problem.trim()||
+          [f.chapter,f.paragraph,f.question].some(n=>n!=null&&(!Number.isInteger(n)||n<0))||
+          [f.subject,f.category,f.replacement,f.evidence].some(t=>t!=null&&typeof t!=='string')))throw Error('Invalid review response.');
+        result.findings=answer.findings.map((f:Finding)=>{
+          const item:Finding={problem:f.problem,category:f.category,subject:f.subject,evidence:f.evidence,replacement:f.replacement,
+            chapter:input.chapter??f.chapter,paragraph:f.paragraph,question:question??f.question,round:input.round};
+          item.rule=editorial(item);
+          return item;
+        });
+        if(question!==undefined){
+          result.findings.push(...(old?.findings??[]).filter(f=>f.question!==question));
+          if(old?.hash!==c.hash||old.error)result.hash='';
+        }
+      }catch(error){result.error=(error as Error).message;result.findings=old?.findings??[];unavailable=true;}
+      result.attempts.push(result.error||result.findings.map(f=>f.problem).join(' · ')||'Passed');
+      draft.checks[c.key]=record(old,result);
+    }
+    if(!candidate)await save();
+    if(unavailable)throw Error('Some reviewers were unavailable. Retry the incomplete checks.');
   }
-  if(repairs>0&&!unavailable&&await repair(story,results,write).catch(()=>false)){
-    await save();
-    return runReview(pool,id,job,write,undefined,repairs-1,row.revision);
+  if(target.action==='regenerate-practice'&&target.round){
+    replacePractice(row.content,target.round,target.question,target.word);
+    await save(true);
   }
-  if(unavailable)throw Error('Some reviewers were unavailable. Retry the incomplete checks.');
+  await verify(row);
+  if(fixing){
+    const open=(draft:Draft)=>checkList(draft,false).filter(c=>!c.input||scope(c)).flatMap(c=>c.findings);
+    const global=()=>checkList(row,false).find(c=>c.key==='coherence')!.findings;
+    const chapters=target.chapter===undefined?[...row.content.chapters.keys()]:[target.chapter];
+    const priority=new Set(global().map(f=>f.chapter??0));
+    if(full)chapters.sort((a,b)=>Number(priority.has(b))-Number(priority.has(a)));
+    for(const chapter of chapters){
+      let regressions:unknown;
+      for(let attempt=0;attempt<Math.max(1,repairs);attempt++){
+        const before=open(row);
+        const issues=before.filter(f=>!f.round&&(f.chapter??0)===chapter&&
+          (target.paragraph===undefined||f.paragraph===target.paragraph&&f.question===undefined));
+        if(!issues.length)break;
+        // A missing question set needs generation, not a patch to an existing question.
+        if(!row.content.chapters[chapter].questions?.some(q=>!q.reviewRound)&&
+          issues.every(f=>row.checks.questions.findings.some(q=>identity(q)===identity(f))))break;
+        await progress('Fixing chapter '+(chapter+1));
+        const candidate=structuredClone(row);
+        try{
+          await correctChapter(candidate.content,chapter,target.paragraph,plan,
+            {issues,global:full?global():[],exceptions:row.rules??[],regressions},write);
+        }catch(error){
+          if(!repairs)throw error;
+          row.checks['language-'+chapter].attempts.push('Correction skipped. '+(error as Error).message);
+          await save();break;
+        }
+        if(digest(candidate.content)===digest(row.content)){
+          row.checks['language-'+chapter].attempts.push('Correction returned no changes.');
+          await save();break;
+        }
+        for(const result of Object.values(candidate.checks))for(const finding of result.findings){
+          if(issues.some(issue=>identity(issue)===identity(finding)))
+            (finding.history??=[]).push('Correction attempted in chapter '+(chapter+1)+'.');
+        }
+        if(full)for(const c of checkList(candidate,false))if(c.key.startsWith('cards-')&&c.findings.length){
+          try{replacePractice(candidate.content,Number(c.key.slice(6)));}
+          catch(error){if(!(error instanceof HttpError))throw error;}
+        }
+        await verify(candidate,true);
+        const after=open(candidate);
+        const added=after.filter(f=>!before.some(b=>identity(f)===identity(b)));
+        if(after.length>before.length||added.some(f=>!f.rule)){
+          regressions=added;
+          row.checks['language-'+chapter].attempts.push('Kept previous draft. Regression: '+added.map(f=>f.problem).join(' · '));
+          await save();
+          if(attempt>0)break;
+          continue;
+        }
+        row.content=candidate.content;row.checks=candidate.checks;
+        await save(true);
+        if(after.length>=before.length)break;
+      }
+    }
+    if(full){
+      for(const round of new Set(open(row).flatMap(f=>f.round?[f.round]:[]))){
+        const candidate=structuredClone(row);
+        await progress('Fixing word practice '+round);
+        try{replacePractice(candidate.content,round);}
+        catch(error){if(error instanceof HttpError)continue;throw error;}
+        await verify(candidate,true);
+        const before=open(row),after=open(candidate);
+        if(after.length>=before.length||after.some(f=>!f.rule&&!before.some(b=>identity(f)===identity(b))))continue;
+        row.content=candidate.content;row.checks=candidate.checks;
+        await save(true);
+      }
+    }
+  }
   await pool.query("UPDATE catalog_jobs SET stage='completed',detail=NULL,checkpoint=NULL WHERE id=$1 AND stage<>'deleted'",[job]);
 }

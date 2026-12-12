@@ -1,6 +1,6 @@
 # Story drafts and review
 
-These design decisions describe the planned changes to the [admin center](admin-center.md). [ADR 0021](adr/0021-separate-story-generation-from-publication.md) defines version history and publication.
+These design decisions describe the [admin center](admin-center.md). [ADR 0021](adr/0021-separate-story-generation-from-publication.md) defines version history and publication.
 
 ## Stories and versions
 
@@ -36,13 +36,13 @@ Keep usable text in an editable draft even if some chapters, translations or que
 | Structure | Repair automatically | Identify the problem |
 | Vocabulary, dictionary senses, focus coverage, names and cast | Repair automatically | Suggest a correction |
 | Coherence and subject adherence | Repair automatically | Suggest a correction |
-| Paragraph translations | Repair automatically | Refresh translations invalidated by changed Chinese, preserving manual corrections |
-| Question structure | Repair automatically | Repair automatically unless manually edited |
+| Paragraph translations | Repair automatically | Flag stale translations for an explicit fix |
+| Question structure | Repair automatically | Identify the affected question |
 | Answer correctness, ambiguity and word practice | Repair automatically | Suggest a correction |
 | Natural language quality | Suggest a correction | Suggest a correction |
 | Artwork when enabled | Repair automatically | Flag affected artwork for review |
 
-Allow three automatic repairs per affected item by default, with limits specific to individual checks where needed. After exhaustion, offer an explicit retry. Distinguish a reviewer outage from a content finding so the administrator knows whether to retry or edit.
+Distinguish a reviewer outage from a content finding so the administrator knows whether to retry or edit. During generation, combine editorial repairs for each chapter. If no comprehension questions were generated, use **Regenerate questions** in that chapter.
 
 ## Editor
 
@@ -64,11 +64,38 @@ Allow direct edits to question text, answer options, the answer key and supporti
 
 Show all independent findings together in Checks and inline at the narrowest applicable location, including questions and passages. Include the reason, evidence and suggested replacement where possible. Let the administrator accept a suggestion, request another or edit directly. A correction awaits verification until the relevant check passes. Allow a single check to be rerun from Checks.
 
+**Request changes** groups current findings and unresolved reader comments for the selected paragraphs. Expand the comment count to see what the reviewer will receive. When comments are present, extra instructions are optional. The reviewer reconciles overlapping feedback in one proposal and limits changes to the selection. For a wrong dictionary meaning, it can propose a different sense for that occurrence while preserving the Chinese. Accept stages the proposal for Save.
+
 Expose the editable plan in a Plan tab. Plan changes invalidate affected checks without rewriting the story. A sentence edit can affect its vocabulary, paragraph translation, chapter questions, focus coverage, linked exercises and whole-story coherence. Keep unrelated passes. Ignore late results for changed inputs and prevent publication of unreviewed changes.
+
+## Chapter checks and word practice
+
+**Verify chapter** saves edits and checks the selected chapter’s vocabulary, dictionary meanings, translations, language, local coherence, focus and comprehension questions. Show the questions at the end of the chapter with findings beside each question. Allow verification and regeneration of one question or the set. Reuse current results during full review. Cross-chapter continuity, subject adherence and overall learning targets still require story-wide review.
+
+Show word practice rounds as separate entries between chapters in Contents. Give each round its own checks, findings and regeneration controls. Keep the link from each card to its source passage, which may be in an earlier chapter. Select eligible words deterministically from the text encountered so far, taking current focus into account. Allow manual replacement or automatic reselection of a single word. Reserve AI review for contextual meaning and ambiguity.
+
+### Findings and exceptions
+
+Group reports about the same underlying problem into one finding before displaying counts or requesting corrections. Preserve each reviewer's evidence in an expandable list. Group clear matches locally without an additional AI call.
+
+**Ignore** immediately records one story-wide editorial exception without a scope picker. Apply it to matching findings in all chapters and future versions until revoked. Include applicable exceptions in reviewer and correction instructions. For example, allowing 船 above the intended vocabulary level still permits a finding about its meaning. Other stories remain unaffected.
+
+Show open findings by default. During a fix, show progress through Fixing and Rechecking. Resolve a finding only when successful verification confirms the problem is gone. Reopen recurring issues with their correction history intact. The Open, Resolved and Ignored filters in Checks reveal finding history and let an administrator revoke an exception.
+
+### Coordinated corrections
+
+**Verify** checks the saved material without rewriting it. **Fix** authorizes changes directly to the draft with **Undo fix** for the most recent correction while the text and plan remain unchanged. **Request changes** remains available for a proposal the administrator can inspect before accepting.
+
+1. Finish all applicable chapter checks against the same draft before correcting anything. Refresh outdated results first. If a required reviewer is unavailable, preserve the draft and retry verification before attempting a fix.
+2. Send one editor the combined open findings, evidence, current chapter, story plan, relevant surrounding context, vocabulary constraints and exceptions. Coordinate changes to the Chinese, translations, meanings and comprehension questions in one pass. For **Fix paragraph**, restrict changes to that paragraph.
+3. Recheck affected material and compare the result with the best verified candidate using the same checks. Restore the better candidate if a change introduces structural failures or increases comparable open findings. Include regression details in the next attempt.
+4. During generation, allow up to three coordinated correction passes per chapter. Stop when clear or when repeated attempts make no meaningful progress. After generation, the administrator decides when to run another pass.
+
+**Fix all** addresses story-wide coherence first. Use the updated story for chapter corrections, refresh affected practice material and finish with a full review. Publication remains an explicit administrator action.
 
 ## Publication
 
-Run checks automatically during generation. Every applicable verification check must pass before an administrator can publish a draft. A suggestion describes how to fix a problem and carries no permission to dismiss it. An unavailable reviewer leaves its check incomplete. Saving remains available throughout review.
+Run checks automatically during generation. Publication requires all applicable checks to finish with no outstanding blocking findings. An administrator may accept an editorial judgment, including a disputed interpretation of an answer. Missing translations, missing answer keys, invalid question structure, broken dictionary references and unavailable reviewers always block publication. Saving remains available throughout review.
 
 Require artwork when generation is enabled. When disabled, omit that check. Keep cover changes in the draft until publication.
 

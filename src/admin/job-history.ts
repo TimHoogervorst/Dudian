@@ -60,7 +60,7 @@ export async function enqueueBatch(pool:Pool,input:any){
   });
 }
 
-export async function enqueueAction(pool:Pool,storyId:string,action:string,id:string=randomUUID(),options:{only?:string;chapter?:number;question?:number;version?:number;replace?:boolean}={}){
+export async function enqueueAction(pool:Pool,storyId:string,action:string,id:string=randomUUID(),options:{paragraph?:number;round?:number;word?:string;only?:string;chapter?:number;question?:number;version?:number;replace?:boolean}={}){
   if(!uuid.test(id))throw new HttpError(400,'Invalid job ID.');
   return transaction(pool,async db=>{
     const prior=(await db.query('SELECT story_id,request FROM catalog_jobs WHERE id=$1',[id])).rows[0];
@@ -68,11 +68,15 @@ export async function enqueueAction(pool:Pool,storyId:string,action:string,id:st
       if(prior.story_id!==storyId||prior.request.action!==action)throw new HttpError(409,'Request ID already used.');
       return {id};
     }
+    if([options.chapter,options.paragraph,options.question,options.round].some(n=>n!==undefined&&(!Number.isSafeInteger(n)||n<0))||
+      options.paragraph!==undefined&&options.chapter===undefined||options.round===0||
+      action==='fix'&&(options.only!==undefined||options.round!==undefined)||
+      options.only!==undefined&&typeof options.only!=='string')throw new HttpError(400,'Invalid review target.');
     await ensureDraft(db,storyId,options.version,options.replace===true);
     const result=await db.query(`INSERT INTO catalog_jobs (id,story_id,request)
       SELECT $1,id,jsonb_build_object('action',$2::text,'title',content->>'title') || $4::jsonb FROM story_drafts WHERE id=$3
       ON CONFLICT(id) DO UPDATE SET request=catalog_jobs.request
-      WHERE catalog_jobs.story_id=excluded.story_id AND catalog_jobs.request=excluded.request RETURNING id`,[id,action,storyId,JSON.stringify({only:options.only,chapter:options.chapter,question:options.question})]);
+      WHERE catalog_jobs.story_id=excluded.story_id AND catalog_jobs.request=excluded.request RETURNING id`,[id,action,storyId,JSON.stringify({round:options.round,word:options.word,paragraph:options.paragraph,only:options.only,chapter:options.chapter,question:options.question})]);
     if(!result.rowCount)throw new HttpError(409,'Story unavailable or request ID already used.');
     return {id};
   });

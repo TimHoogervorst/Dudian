@@ -1,11 +1,12 @@
 import type { LearnerDatabase } from './postgres/learner-database.ts';
 import { catalog,entryKind,type ItemKind } from './catalog.ts';
 import { storedExample } from './flashcard-example.ts';
+import {dictionarySelection,validateSelection,type DictionarySelection} from './dictionary-selection.ts';
 import { HttpError } from './store.ts';
 
 type Target={text:string;kind:ItemKind;pinyin:string;meaning:string;senseId?:string};
 export type Exercise={type:'choice'|'match';targets:Target[];options:string[]};
-export type PracticeRequest={kind:'word'|'character'|'mixed';level?:number;words?:string[]};
+export type PracticeRequest=DictionarySelection & {words?:string[]};
 
 function shuffle<T>(items:T[]){
   const result=[...items];
@@ -24,8 +25,14 @@ function target(text:string):Target{
 function gloss(meaning:string){
   return meaning.toLowerCase().replace(/\([^)]*\)/g,'').trim().replace(/^(?:to|a|an|the) /,'').trim();
 }
+const glosses=new Map<string,Set<string>>();
 function senses(item:Target){
-  return new Set(catalog.get(item.kind,item.text)!.senses.flatMap(s=>[s.meaning,...s.meaning.split(/[;,]/)].map(gloss)));
+  let meanings=glosses.get(item.text);
+  if(!meanings){
+    meanings=new Set(catalog.get(item.kind,item.text)!.senses.flatMap(s=>[s.meaning,...s.meaning.split(/[;,]/)].map(gloss)));
+    glosses.set(item.text,meanings);
+  }
+  return meanings;
 }
 function distinct(group:Target[],item:Target){
   const meanings=senses(item);
@@ -38,15 +45,35 @@ export function practiceDay(zone:string){
   try{return new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(Date.now());}
   catch{throw new HttpError(400,'Unknown time zone.');}
 }
-export async function candidates(db:LearnerDatabase,level:number,excluded:string[],day:string){
-  const rows=await db.prepare(`SELECT s.text,s.score,e.due_at,coalesce(p.points,0) AS points
-    FROM reading_strength s LEFT JOIN item_encounters e USING(text)
-    LEFT JOIN (SELECT text,count(*) AS points FROM practice_showings WHERE local_day=$1 GROUP BY text) p USING(text)
-    WHERE s.text=ANY($2::text[]) AND NOT (s.text=ANY($3::text[]))`).all(day,pool(level),excluded);
-  const now=Date.now();
-  return shuffle(rows).map(row=>({text:String(row.text),score:Number(row.score),points:Number(row.points),
-    due:row.due_at!=null&&row.due_at<=now?Number(row.due_at):Infinity}));
+// The list, the practice button and continuation rounds share the same eligibility check.
+export async function practiceSelection(db:LearnerDatabase,request:DictionarySelection,day:string,excluded:string[]=[]){
+  const {matches,familiar}=await dictionarySelection(request,day,db);
+  const known=new Set(familiar);
+  const skip=new Set(excluded);
+  const preferred=matches.filter(item=>known.has(item.text)&&(!request.due||Number.isFinite(item.due))).map(i=>i.text);
+  const first=new Set(preferred);
+  const fallback=familiar.filter(text=>!first.has(text));
+  const options={preferred,fallback};
+  const due=new Set<string>();
+  const targets=[];
+  let resting=false,tooFew=false;
+  for(const item of matches){
+    if(item.score===null||item.color==='gold'||skip.has(item.text)||!known.has(item.text))continue;
+    if(request.due&&!Number.isFinite(item.due))continue;
+    if(item.points>=2){resting=true;continue;}
+    const current=target(item.text);
+    if(!familiar.some(text=>text!==item.text&&distinct([current],target(text)))){
+      tooFew=true;
+      continue;
+    }
+    if(Number.isFinite(item.due))due.add(item.text);
+    targets.push({...item,score:item.score});
+  }
+  const emptyMessage=tooFew?'Keep reading to unlock more practice.':resting?'All done for today!':'Nothing to practice yet.';
+  return {matches,options,targets,due,emptyMessage};
 }
+type Options={preferred:string[];fallback:string[]};
+
 function matchingExercise(texts:Iterable<string>):Exercise|undefined{
   const group:Target[]=[];
   for(const text of texts){
@@ -57,10 +84,12 @@ function matchingExercise(texts:Iterable<string>):Exercise|undefined{
   if(group.length>=2)return {type:'match',targets:group,options:shuffle(group.map(i=>i.meaning))};
 }
 
-function meaningChoice(text:string,alternatives:string[]):Exercise{
+function meaningChoice(text:string,alternatives:string[]|Options):Exercise{
   const item=target(text);
   const choices=[item];
-  for(const text of shuffle(alternatives)){
+  const ordered=Array.isArray(alternatives)?shuffle(alternatives):
+    [...shuffle(alternatives.preferred),...shuffle(alternatives.fallback)];
+  for(const text of ordered){
     const other=target(text);
     if(distinct(choices,other))choices.push(other);
     if(choices.length===6)break;
@@ -73,10 +102,15 @@ export function placementWordCheck(text:string,level:number){
   return meaningChoice(text,pool(level).filter(word=>catalog.studySense(word)));
 }
 
-export async function exerciseView(db:LearnerDatabase,exercise:Exercise,hskLimit?:number){
+export async function exerciseView(db:LearnerDatabase,exercise:Exercise,hskLimit?:number,familiarOnly=false){
   const item=exercise.targets[0];
   const example=exercise.type==='choice'?await storedExample(db,item.kind,item.text,item):undefined;
-  const showExample=example&&(!hskLimit||catalog.usesCharactersThrough(example.before+example.target+example.after,hskLimit));
+  let showExample=example&&(!hskLimit||catalog.usesCharactersThrough(example.before+example.target+example.after,hskLimit));
+  if(example&&showExample&&familiarOnly){
+    const characters=[...new Set((example.before+example.target+example.after).match(/\p{Script=Han}/gu)??[])];
+    const seen=await db.prepare("SELECT text FROM reading_strength WHERE kind='character' AND text=ANY($1::text[])").all(characters);
+    showExample=seen.length===characters.length;
+  }
   return {type:exercise.type,options:exercise.options,example:showExample?example:undefined,targets:exercise.targets.map(({text,pinyin})=>({text,pinyin}))};
 }
 
@@ -106,26 +140,24 @@ export function planMilestoneWordPractice(level:number){
   };
 }
 
-export function availableExercise(exercise:Exercise,available:Set<string>,level:number){
+export function availableExercise(exercise:Exercise,available:Set<string>,options:Options){
   const targets=exercise.targets.filter(item=>available.has(item.text));
   if(targets.length===exercise.targets.length)return exercise;
   if(targets.length===0)return null;
-  if(targets.length===1)return meaningChoice(targets[0].text,pool(level));
+  if(targets.length===1)return meaningChoice(targets[0].text,options);
   return {...exercise,targets,options:exercise.options.filter(option=>targets.some(t=>t.meaning===option))};
 }
 
 export async function planExercises(db:LearnerDatabase,request:PracticeRequest,excluded:string[],extension:boolean,day:string){
   const {level=1,words,kind}=request;
-  if(!['word','character','mixed'].includes(kind)||!Number.isInteger(level)||level<1||level>6)
-    throw new HttpError(400,'Choose a valid practice level.');
+  validateSelection(request);
   if(words!==undefined&&(!Array.isArray(words)||!words.length||words.some(w=>typeof w!=='string'||!catalog.get(kind==='character'?'character':'word',w))))
     throw new HttpError(400,'Choose valid practice entries.');
-  const available=words?[]:(await candidates(db,level,excluded,day)).filter(i=>kind==='mixed'||entryKind('word',i.text)===kind);
-  const ranked=available.filter(i=>i.points<2).sort((a,b)=>a.score-b.score||a.due-b.due);
-  const due=ranked.filter(i=>Number.isFinite(i.due)).sort((a,b)=>a.due-b.due);
+  const selection=words?undefined:await practiceSelection(db,request,day,excluded);
+  const ranked=shuffle(selection?.targets??[]).sort((a,b)=>a.due===b.due?a.score-b.score:a.due-b.due);
+  const due=ranked.filter(i=>Number.isFinite(i.due));
   const remaining=new Set(words??(extension?due:ranked).slice(0,10).map(i=>i.text));
-  const optionLevel=words?.length?catalog.get(entryKind('word',words[0]),words[0])?.level??level:level;
-  const options=pool(optionLevel);
+  const options=selection?.options??pool(catalog.get(entryKind('word',words![0]),words![0])?.level??level);
   const exercises:Exercise[]=[];
   while(remaining.size){
     const n=exercises.length;
@@ -146,5 +178,5 @@ export async function planExercises(db:LearnerDatabase,request:PracticeRequest,e
       exercises.push(meaningChoice(text,options));
     }
   }
-  return {exercises,emptyMessage:available.length?'All done for today!':'Nothing to practice yet.'};
+  return {exercises,emptyMessage:selection?.emptyMessage??'Nothing to practice yet.'};
 }

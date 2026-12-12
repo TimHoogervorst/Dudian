@@ -104,7 +104,10 @@ test('HSK practice counts showings across sessions, isolates learners, and reope
   const text=catalog.libraryItems('character',1)[0].text;
   await seeItem(db,text,1,true);
   assert.deepEqual(await startPractice(db,request,zone),{emptyMessage:'Nothing to practice yet.'});
-  await setStrength(db,'character',text,'gold');
+  await setStrength(db,'character',text,'yellow');
+  assert.deepEqual(await startPractice(db,request,zone),{emptyMessage:'Keep reading to unlock more practice.'});
+  const alternative=catalog.libraryItems('character',1)[1].text;
+  await setStrength(db,'character',alternative,'gold');
   const sets=await Promise.all(Array.from({length:3},()=>startPractice(db,request,zone)));
   const views=await Promise.all(sets.map(set=>showPractice(db,set.id,zone)));
   assert.equal(views.filter(v=>v.exercise).length,2);
@@ -114,7 +117,8 @@ test('HSK practice counts showings across sessions, isolates learners, and reope
   const manual=await startPractice(db,{kind:'character',words:[text]},zone);
   assert((await showPractice(db,manual.id,zone)).exercise);
   assert.equal((await db.prepare('SELECT count(*) AS n FROM practice_showings').get())!.n,2);
-  await setStrength(other,'character',text,'gold');
+  await setStrength(other,'character',text,'yellow');
+  await setStrength(other,'character',alternative,'gold');
   assert((await startPractice(other,request,zone)).exercise);
   t.mock.timers.tick(120000);
   assert.deepEqual(await showPractice(db,shown.id,zone),shown);

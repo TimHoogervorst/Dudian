@@ -10,17 +10,19 @@ Give each icon an accessible reading type label and a desktop tooltip. Selecting
 
 Show the guide automatically on the first Library visit after release, including for existing learners. Show it once per signed-in account across devices and once per browser for guests. A learner can close it on any page.
 
-Wait for any release announcement to close. Count the guide as seen when it first appears, even if the learner closes it immediately or refreshes. Include a circled question mark beside the Library heading from launch. It reopens the guide on page one.
+Wait for any release announcement to close. Count the guide as seen when it first appears, even if the learner closes it immediately or refreshes. The circled question mark beside the story count reopens the guide on page one.
+
+Keep the dialog size, title, explanation and pagination controls aligned across all pages. Give all three detail rows the same height as the tallest row across the guide. Center each icon and text block vertically. On short screens, scroll the content while keeping the controls in place.
 
 1. **Choose your difficulty** shows three numbered examples. HSK indicates language level. Easy usually means shorter passages and fewer questions, Medium adds more practice, and Hard offers longer passages and more questions.
 2. **Discover reading types** pairs the card icons with examples. Follow events in narrative prose in a Book, read a conversation or group chat in a Dialogue, or use a recipe, notice or shopping list to decide what to do in a Scenario.
-3. **Find your next read** shows the Recommended badge. Explain that suggestions use HSK progress and characters that need practice. An easier story can help reinforce earlier learning. Tell guests that signing in enables personalised suggestions.
+3. **Find your next read** is for signed-in learners. Show the Recommended badge and explain that suggestions use HSK progress and characters that need practice. An easier story can help reinforce earlier learning.
 
-Show three selectable dots at the bottom and indicate the current page. On mobile, learners can swipe in either direction or tap a dot. On desktop, also provide Back and Next controls and finish with Got it.
+Guests finish after reading types. Show two selectable dots for guests and three for signed-in learners. Indicate the current page. On mobile, learners can swipe in either direction or tap a dot. On desktop, also provide Back and Next controls and finish with Got it. Preserve existing visit records when adopting the [shared guide](dictionary-and-progression.md#shared-guides). A guest visit never counts as an account visit.
 
 ## Library toolbar
 
-Keep the story count visible near the Library heading. On desktop, place search, the reading type switch and Filters in one row. On mobile, give search its own row above the switch and Filters. Keep search support for titles, Chinese, pinyin and English.
+Start with the toolbar. Right-align the story count and guide button below it. On desktop, place search, the reading type switch and Filters in one row. On mobile, give search its own row above the switch and Filters. Keep search support for titles, Chinese, pinyin and English.
 
 Use a single selection with four positions in order — All, Book, Dialogue and Scenario. Start on All. Reuse the three card icons with accessible names and tooltips. Slide the selection background between positions, respecting reduced motion preferences.
 

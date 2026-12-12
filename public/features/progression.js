@@ -1,3 +1,4 @@
+import {setupGuide,progressionPages} from '../library-guide.js';
 import {testActions} from '../test-actions.js';
 import {displayLevel} from '../reading-progress.js';
 import {icon} from '../icons.js';
@@ -38,6 +39,7 @@ function hskScale(progress,filterButton){
 }
 
 export function setup(ui){
+  setupGuide(ui,'progression','Progression',progressionPages);
   ui.route('progression',async({root,signal,parts})=>{
     const progress=await api('/api/progression',undefined,signal);
     if(signal.aborted)return;
@@ -78,7 +80,13 @@ export function setup(ui){
       scale.style.setProperty('--selected-position',score/6*100+'%');
     }
     const scale=hskScale(progress,filterButton);
-    root.append(heading,scale,test);
+    const help=el('button',null,'library-quiet library-help');
+    help.title='Progression guide';
+    help.setAttribute('aria-label','Open Progression guide');
+    help.append(icon('help'));
+    const header=el('header',null,'progression-header');
+    header.append(heading,help);
+    root.append(header,scale,test);
     const requested=Number(parts[0]);
     select(Number.isInteger(requested)&&requested>=1&&requested<=6?requested:defaultLevel);
   });

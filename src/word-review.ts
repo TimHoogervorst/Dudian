@@ -46,7 +46,7 @@ export async function planWordReviews(store:ReadingStore,plan:StoryPlan){
   });
 }
 
-export function catalogWordReviews(plan:Pick<StoryPlan,'chapterCount'|'difficulty'|'newCharacters'|'storyLevel'|'hskLimit'|'characters'>,chapters:Story['chapters']){
+export function catalogWordReviews(plan:Pick<StoryPlan,'chapterCount'|'difficulty'|'newCharacters'|'storyLevel'|'hskLimit'|'characters'>,chapters:Story['chapters'],rankAllAt?:number){
   if(plan.characters?.beginner||plan.storyLevel===0)return [];
   const focus=new Set(plan.newCharacters);
   const reviewed=new Set<string>();
@@ -74,16 +74,24 @@ export function catalogWordReviews(plan:Pick<StoryPlan,'chapterCount'|'difficult
         band!==undefined&&chars.some(c=>catalog.characterLevel(c)===band)?3:4;
       return [Number(reviewed.has(word)),tier,-coverage,Number(!recent.has(word)),Number(chars.length===1)];
     }
-    while(remaining.size && words.length<roundSize[plan.difficulty]){
-      const [best]=[...remaining].map(word=>({word,rank:rank(word)})).sort((a,b)=>{
+    function rankedWords(){
+      return [...remaining].map(word=>({word,rank:rank(word)})).sort((a,b)=>{
         for(let i=0;i<a.rank.length;i++)if(a.rank[i]!==b.rank[i])return a.rank[i]-b.rank[i];
         return 0;
       });
+    }
+    while(remaining.size && (chapter===rankAllAt||words.length<roundSize[plan.difficulty])){
+      const ranked=rankedWords();
+      if(chapter===rankAllAt&&!uncovered.size){
+        words.push(...ranked.map(item=>item.word));break;
+      }
+      const [best]=ranked;
       words.push(best.word);
       remaining.delete(best.word);
       for(const c of best.word)uncovered.delete(c);
     }
     if(words.length)rounds.push({chapter,words});
+    if(chapter===rankAllAt)break;
     for(const word of words)reviewed.add(word);
     recent.clear();
   }

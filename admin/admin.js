@@ -574,7 +574,7 @@ async function showJobs(version,part){
   const open=new Set(group?[group]:[]);
   let previous;
   const terminal=new Set(['published','completed','failed','deleted']);
-  const names={review:'Review draft','revise-passage':'Revise passage','check-edits':'Check story edits','regenerate-questions':'Regenerate questions','regenerate-practice':'Regenerate word practice','regenerate-artwork':'Regenerate artwork'};
+  const names={fix:'Fix draft',review:'Review draft','revise-passage':'Revise passage','check-edits':'Check story edits','regenerate-questions':'Regenerate questions','regenerate-practice':'Regenerate word practice','regenerate-artwork':'Regenerate artwork'};
   const states={
     failed:['Failed','alert'],running:['Running','activity'],queued:['Queued','short'],
     completed:['Completed','check'],deleted:['Deleted','minus']

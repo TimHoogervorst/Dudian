@@ -1,78 +1,65 @@
 import {api,el,link,ui} from '../ui.js';
-import {icon} from '../icons.js';
+import {browseToolbar} from '../story-search.js';
+import {setupGuide,dictionaryPages} from '../library-guide.js';
+import {growthIcon,stages} from '../growth.js';
 
-const labels = {gray:'Unseen',red:'Struggling',yellow:'Learning',green:'Strong',gold:'Perfect'};
+const labels=Object.fromEntries(Object.entries(stages).map(([key,[label]])=>[key,label]));
 const labelFor = kind => kind === 'word' ? 'Words' : 'Characters';
 const sizes = [20,50,100,200];
-const libraryUrl = (kind,level,page=1,size=localStorage.getItem('libraryPageSize')||50,q='',filter='') =>
-  '#/library/' + [kind,level,page,size].join('/') + (q ? '/'+encodeURIComponent(q) : '') + (filter?'/status/'+filter:'');
+const categories={
+  level:['HSK level',Object.fromEntries(Array.from({length:6},(_,i)=>[i+1,String(i+1)]))],
+  kind:['Entry type',{character:'字 Characters',word:'词 Words'}]
+};
+
+function savedFilters(parts){
+  if(parts[0]==='browse')return new URLSearchParams(parts[1]);
+  // Older bookmarks store one collection and level in the path.
+  const [kind,level,page,pageSize]=parts;
+  const saved=new URLSearchParams();
+  for(const [key,value] of Object.entries({kind,level,page,pageSize}))if(value)saved.set(key,value);
+  const hasStatus=parts.length>=6&&parts.at(-2)==='status';
+  if(hasStatus)saved.set('status',parts.at(-1));
+  if(parts[4]&&(!hasStatus||parts.length>6))saved.set('q',parts[4]);
+  return saved;
+}
 const detail = (kind,text,sense) => '#/library/' + kind + '/entry/' + encodeURIComponent(text) + (sense ? '/' + encodeURIComponent(sense) : '');
 
-async function renderList(root, kind, level, page, size, query, filter,signal) {
-  const browse=(kind,level,page,size,term)=>libraryUrl(kind,level,page,size,term,filter);
-  const controls = el('div',null,'lib-controls');
-  const tabs = el('nav',null,'lib-tabs');
-  tabs.setAttribute('aria-label','Dictionary collection');
-  for (const type of ['character','word']) {
-    const tab = link(labelFor(type),browse(type,level,1,size,query));
-    const symbol=el('span',type==='word'?'词':'字','lib-tab-symbol');
-    symbol.lang='zh-Hans';
-    tab.prepend(symbol);
-    tab.dataset.kind=type;
-    tab.onclick=event=>{
-      if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button!==0)return;
-      event.preventDefault();
-      if(kind===type)return;
-      kind=type;
-      updateFilters();
-    };
-    if (type === kind) tab.setAttribute('aria-current','page');
-    tabs.append(tab);
+async function renderList(context){
+  const {root,parts,signal}=context;
+  const saved=savedFilters(parts);
+  const requestedSize=Number(saved.get('pageSize')??localStorage.getItem('libraryPageSize')??50);
+  let size=sizes.includes(requestedSize)?requestedSize:50;
+  const filters={
+    kind:['character','word'].filter(k=>saved.getAll('kind').includes(k)),
+    level:Object.keys(categories.level[1]).filter(n=>saved.getAll('level').includes(n)),
+    q:saved.get('q')??'',due:!ui.guest&&saved.get('due')==='true',
+    status:!ui.guest&&Object.hasOwn(labels,saved.get('status'))?saved.get('status'):''
+  };
+  const kind=()=>filters.kind.length===1?filters.kind[0]:'mixed';
+  const selection=()=>({kind:kind(),levels:filters.level.map(Number),status:filters.status,q:filters.q.trim(),due:filters.due});
+  function params(page){
+    const p=new URLSearchParams({page,pageSize:size});
+    for(const key of ['level','kind'])for(const value of filters[key])p.append(key,value);
+    for(const key of ['q','status','due'])if(filters[key])p.set(key,filters[key]);
+    return p;
   }
-  const select = el('select');
-  select.setAttribute('aria-label','HSK level');
-  for (let n=1;n<=6;n++) {
-    const option = el('option','HSK '+n);
-    option.value=n;
-    option.selected=n===level;
-    select.append(option);
-  }
-  select.onchange = () => {location.hash=browse(kind,select.value,1,size,search.value.trim());};
-  const filters=el('div',null,'lib-filters');
-  const searchBox=el('label',null,'lib-search-box');
-  const search=el('input',null,'lib-search');
-  search.type='search';
-  search.placeholder='Search Chinese, pinyin, or English';
-  search.setAttribute('aria-label','Search by Chinese, pinyin, or English meaning');
-  search.value=query;
-  searchBox.append(icon('search'),search);
-  filters.append(select,searchBox);
-  controls.append(tabs,filters);
-  const summary = el('div',null,'lib-summary');
-  const count=el('p');
-  count.setAttribute('role','status');
-  summary.append(count);
-  const legend = el('div',null,'lib-legend');
-  legend.setAttribute('role','group');legend.setAttribute('aria-label','Filter by reading status');
-  for(const [color,label] of Object.entries(labels)){
-    const button=el('button',label,'lib-status lib-'+color);
-    button.setAttribute('aria-pressed',String(filter===color));
-    button.dataset.status=color;
-    button.onclick=()=>{
-      filter=filter===color?'':color;
-      updateFilters();
-    };
-    legend.append(button);
-  }
-  if(!ui.guest)summary.append(legend);
+  const browse=page=>'#/library/browse/'+encodeURIComponent(params(page).toString()).replaceAll('*','%2A');
+  const toolbar=browseToolbar(root,signal,updateFilters,{
+    filters,categories,switchKey:'status',switchLabel:'Reading strength',symbols:ui.guest?{}:stages,mark:growthIcon,
+    toggle:ui.guest?null:['due','Due for review'],guide:'Dictionary',className:'dictionary-controls',
+    placeholder:ui.guest?'Search dictionary':'Search Chinese, pinyin, or English',searchLabel:'Search by Chinese, pinyin or English meaning',
+    noun:n=>kind()==='mixed'?(n===1?'entry':'entries'):n===1?kind():labelFor(kind()).toLowerCase()
+  });
+  const practice={selection};
+  context.practice=practice;
   const grid = el('div',null,'lib-grid');
   function tileFor(item) {
-    const tile = link('',detail(kind,item.text,item.sense),item.color?'lib-tile lib-'+item.color:'lib-tile');
+    const tile = link('',detail(item.kind,item.text,item.sense),item.color?'lib-tile lib-'+item.color:'lib-tile');
     const status=labels[item.color];
     const gloss=item.meaning?.split(';')[0].trim() || item.meaning;
     tile.setAttribute('aria-label',[item.text,item.pinyin,status,gloss].filter(Boolean).join(' · '));
     const badge=el('span',null,'tile-badge');
-    badge.append(el('span',status,'tile-status-label'));
+    if(!ui.guest)badge.append(growthIcon(item.color),el('span',status,'tile-status-label'));
     const headword=el('strong',item.text);
     headword.lang='zh-Hans';
     const reading=el('div',null,'tile-reading');
@@ -90,51 +77,55 @@ async function renderList(root, kind, level, page, size, query, filter,signal) {
   for (const n of sizes) sizeSelect.append(new Option(String(n),String(n),false,n===size));
   sizeSelect.onchange=()=>{
     localStorage.setItem('libraryPageSize',sizeSelect.value);
-    location.hash=browse(kind,level,1,sizeSelect.value,search.value.trim());
+    size=Number(sizeSelect.value);
+    updateFilters();
   };
   sizeLabel.append(sizeSelect);
-  let version=0;
-  async function refresh(pageNumber,term) {
+  let version=0,timer;
+  async function refresh(pageNumber){
     const request=++version;
-    const result=await api((ui.guest?'/api/guest/dictionary?':'/api/library?')+new URLSearchParams({kind,level,page:pageNumber,pageSize:size,q:term,status:filter}),undefined,signal);
-    if (signal.aborted || request!==version) return;
-    count.textContent=result.total+' '+(result.total===1?kind:labelFor(kind).toLowerCase());
+    const query=params(pageNumber);
+    query.set('kind',kind());
+    query.set('zone',Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const result=await api((ui.guest?'/api/guest/dictionary?':'/api/library?')+query,undefined,signal);
+    if(signal.aborted||request!==version)return;
+    history.replaceState(null,'',browse(result.page));
+    toolbar.updateCount(result.total);
+    practice.dueCount=result.dueCount;
+    practice.update?.();
     grid.replaceChildren(...result.items.map(tileFor));
-    if (!result.total) grid.append(el('p','No entries match these filters.'));
+    if(!result.total){
+      const empty=el('div',null,'dictionary-empty');
+      const clear=el('button','Clear all filters');
+      clear.onclick=toolbar.clear;
+      empty.append(el('p','No entries match these filters.'),clear);
+      grid.append(empty);
+    }
     pages.replaceChildren();
-    if (result.page>1) pages.append(link('← Previous',browse(kind,level,result.page-1,size,term)));
-    if (result.total) pages.append(el('span','Page '+result.page+' of '+result.pages));
-    if (result.page<result.pages) pages.append(link('Next →',browse(kind,level,result.page+1,size,term)));
+    if(result.page>1)pages.append(link('← Previous',browse(result.page-1)));
+    if(result.total)pages.append(el('span','Page '+result.page+' of '+result.pages));
+    if(result.page<result.pages)pages.append(link('Next →',browse(result.page+1)));
     pages.append(sizeLabel);
   }
-  let timer;
-  function updateFilters(){
-    clearTimeout(timer);
-    const term=search.value.trim();
-    history.pushState(null,'',browse(kind,level,1,size,term));
-    for(const tab of tabs.children){
-      tab.hash=browse(tab.dataset.kind,level,1,size,term);
-      if(tab.dataset.kind===kind)tab.setAttribute('aria-current','page');
-      else tab.removeAttribute('aria-current');
-    }
-    for(const button of legend.children)button.setAttribute('aria-pressed',String(button.dataset.status===filter));
-    refresh(1,term).catch(error=>{if(!signal.aborted)ui.notice(error.message);});
-  }
-  search.oninput=()=>{
+  function updateFilters(typing=false){
     clearTimeout(timer);
     version++;
-    const term=search.value.trim();
-    history.replaceState(null,'',browse(kind,level,1,size,term));
-    for (const tab of tabs.children) tab.hash=browse(tab.dataset.kind,level,1,size,term);
-    timer=setTimeout(()=>refresh(1,term).catch(error=>{if(!signal.aborted) count.textContent=error.message;}),150);
-  };
+    practice.dueCount=undefined;
+    practice.update?.();
+    history.replaceState(null,'',browse(1));
+    timer=setTimeout(()=>refresh(1).catch(error=>{
+      if(!signal.aborted)ui.notice(error.message);
+    }),typing?150:0);
+  }
   signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
   const sources = el('footer',null,'lib-sources');
   sources.append('Dictionary by ',link('CC-CEDICT contributors','https://cc-cedict.org/wiki/'), ' · ',
     link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'),' · ',
     link('HSK vocabulary','https://github.com/drkameleon/complete-hsk-vocabulary/tree/7ac65bf1a6387d35f1ade478906172a19311c7f9'));
-  root.append(controls,summary,grid,pages,sources);
-  await refresh(page,query);
+  toolbar.controls.append(toolbar.summary);
+  root.append(grid,pages,sources);
+  const page=Number(saved.get('page'));
+  await refresh(Number.isSafeInteger(page)&&page>0?page:1);
 }
 
 function strengthMeter(text){
@@ -149,6 +140,9 @@ function strengthMeter(text){
   for(const color of ['gray','red','yellow','green','gold']){
     const band=el('span',null,'lib-strength-band lib-'+color);
     band.title=color==='gold'?'Perfect at 20 points':labels[color];
+    const symbol=el('span',null,'strength-symbol');
+    symbol.append(growthIcon(color));
+    band.append(symbol);
     bands[color]=band;
     meter.append(band);
   }
@@ -159,6 +153,7 @@ function strengthMeter(text){
     const fraction=range?(score-range[0])/(range[1]-range[0]):0;
     marker.style.left=(color==='gold'?100:color==='gray'?0:10+(color==='green'?90:80)*fraction)+'%';
     marker.className='lib-strength-marker lib-'+color;
+    for(const [key,band] of Object.entries(bands))band.classList.toggle('current',key===color);
     bands[color].append(marker);
     meter.setAttribute('aria-valuenow',String(score??-7));
     meter.setAttribute('aria-valuetext',labels[color]);
@@ -252,12 +247,14 @@ async function renderDetail(root,kind,text,sense) {
     entry.append(list);
   }
   const detailView = el('div',null,'lib-detail');
-  detailView.append(link('← '+labelFor(kind),libraryUrl(kind,item.level??1),'button'),entry);
+  detailView.append(link('← Dictionary',history.state?.dictionaryReturn??'#/library','button'),entry);
   root.append(detailView);
 }
 
 export function setup(ui) {
-  ui.route('library', async ({root,parts,signal})=>{
+  setupGuide(ui,'library','Dictionary',dictionaryPages);
+  ui.route('library', async context=>{
+    const {root,parts}=context;
     const kind=parts[0]==='word'?'word':'character';
     if (parts[1]==='entry'){
       if(kind==='word' && Array.from(parts[2]??'').length===1){
@@ -266,9 +263,6 @@ export function setup(ui) {
       }
       return renderDetail(root,kind,parts[2],parts[3]);
     }
-    const size=Number(parts[3]??localStorage.getItem('libraryPageSize')??50);
-    const hasFilter=!ui.guest && parts.length>=6 && parts.at(-2)==='status' && Object.hasOwn(labels,parts.at(-1));
-    const term=(hasFilter?parts.slice(0,-2):parts)[4]??'';
-    await renderList(root,kind,Number(parts[1]??1),Number(parts[2]??1),sizes.includes(size)?size:50,term,hasFilter?parts.at(-1):'',signal);
+    await renderList(context);
   });
 }

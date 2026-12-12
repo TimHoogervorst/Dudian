@@ -56,7 +56,7 @@ function storyTags(result,signal){
 }
 export function setup(ui) {
   const {el,api,link}=ui;
-  ui.route('summary',async({root,parts,signal})=>{
+  ui.route('summary',async({root,parts,signal,libraryReturn='#/stories'})=>{
     const id=encodeURIComponent(parts[0]);
     const base='/api/stories/'+id;
     const [{story},completion]=await Promise.all([api(base,undefined,signal),api(base+'/completion',undefined,signal)]);
@@ -139,7 +139,7 @@ export function setup(ui) {
     }else{
       root.append(el('p','You finished this story without marking a word as difficult.'));
     }
-    actions.append(link('Back to Library','#/stories',result.marked.length?'summary-back':'button'));
+    actions.append(link('Back to Library',libraryReturn,result.marked.length?'summary-back':'button'));
     root.append(actions);
   });
 }

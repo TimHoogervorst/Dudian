@@ -1,5 +1,21 @@
 const joined=p=>p.map(t=>t.text).join('');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// A selection can cover several paragraphs. Include each overlapping report once.
+export function passageComments(selection,findings,feedback,anchors,resolutions){
+  const {chapter,first,last}=selection;
+  const comments=[];
+  for(const f of findings){
+    if(f.round||f.stale||f.chapter!==chapter||!Number.isInteger(f.paragraph)||f.paragraph<first||f.paragraph>last)continue;
+    comments.push({source:f.label,paragraph:f.paragraph,problem:f.problem,evidence:f.reports?.length>1?f.reports.join('\n'):f.evidence,suggestion:f.replacement});
+  }
+  for(const r of feedback){
+    const a=anchors.get(r.id);
+    if(!a||a.chapter!==chapter||a.last<first||a.first>last||(resolutions[r.id]??r.resolved))continue;
+    comments.push({source:'Reader',paragraph:a.first,problem:r.message,evidence:r.context?.quote});
+  }
+  return comments;
+}
+
 function initialAnchor(context,chapters){
   if(Object.hasOwn(context,'editorAnchor')){
     const a=context.editorAnchor,paragraphs=chapters[a?.chapter]?.paragraphs;
@@ -54,7 +70,10 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   };
   versionPicker.onchange=()=>choose(Number(versionPicker.value));
   const checkPage=chapters.length+2;
-  const findings=meta.checks.flatMap(c=>c.findings.map(f=>({...f,label:c.label,stale:c.status==='Outdated'})));
+  const rounds=story.chapters.flatMap((c,chapter)=>[...new Set((c.questions??[]).map(q=>q.reviewRound).filter(Boolean))]
+    .map(round=>({round,chapter,index:checkPage+round})));
+  let filter='Open';
+  const findings=meta.checks.flatMap(c=>c.findings.map(f=>({...f,label:c.label,stale:['Outdated','Unavailable'].includes(c.status)})));
   const passed=meta.checks.length&&meta.checks.every(c=>c.status==='Passed');
   const outdated=meta.checks.some(c=>['Waiting','Outdated'].includes(c.status));
   const unavailable=meta.checks.some(c=>c.status==='Unavailable');
@@ -78,7 +97,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   }
   let busy=false;
   async function run(action,options={}){
-    if(busy)return;
+    if(busy||saveJob||revisionJob)return;
     const editing=dirty();
     const base=editing?{}:source();if(!base)return;
     busy=true;controls();article.inert=true;
@@ -104,10 +123,41 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   if(meta.editing&&meta.live)actions.append(button('Discard draft',async()=>{
     if(confirm('Discard this draft and all its edits?')){await api(path+'/discard',{version:meta.version});await refresh(-1);}
   }));
+  if(meta.editing){
+    actions.append(button('Fix all',()=>run('fix')));
+    if(meta.canUndo)actions.append(button('Undo fix',()=>decision('undo')));
+  }
+  async function decision(action,key){
+    if(busy||saveJob)return;
+    if(dirty()){status.textContent='Save edits before changing review decisions.';return;}
+    busy=true;controls();article.inert=true;
+    try{
+      await api(path+'/'+action,{version:meta.version,revision:meta.revision,key});
+      await refresh(page);
+    }finally{busy=false;controls();article.inert=false;}
+  }
   function finding(f){
     const card=el('section',undefined,'editor-comment');
     card.append(el('strong',f.label+(f.stale?' · Awaiting verification':'')),el('p',f.problem));
-    if(f.evidence)card.append(el('blockquote',f.evidence));
+    if(f.reports?.length>1){
+      const reports=el('details');reports.append(el('summary',f.reports.length+' reports'));
+      for(const report of f.reports)reports.append(el('blockquote',report));
+      card.append(reports);
+    }else if(f.evidence)card.append(el('blockquote',f.evidence));
+    if(f.history?.length){
+      const history=el('details');history.append(el('summary','Correction history'));
+      for(const entry of f.history)history.append(el('p',entry));
+      card.append(history);
+    }
+    if(f.rule&&!f.stale){
+      const ignore=button('Ignore',()=>decision('ignore',f.rule.key));
+      ignore.title='Ignore this issue throughout this story and future drafts';
+      card.append(ignore);
+    }
+    if(f.round){
+      if(page!==checkPage+f.round)card.append(button('Word practice '+f.round,()=>navigate(checkPage+f.round)));
+      return card;
+    }
     const p=chapters[f.chapter]?.paragraphs[f.paragraph];
     if(f.replacement&&p){
       card.append(el('p',f.replacement));
@@ -120,13 +170,41 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       if(target){const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'center'});}
     }));
     if(p&&page===f.chapter)card.append(button('Request another revision',()=>{
-      selection={chapter:page,first:f.paragraph,last:f.paragraph,start:0,end:p.text.length};draw();
-      const node=article.querySelector('.revision-instructions');if(node){node.value=f.problem;node.focus();}
+      openReport=null;selection={chapter:page,first:f.paragraph,last:f.paragraph,start:0,end:p.text.length};draw();
+      article.querySelector('.revision-instructions')?.focus();
     }));
     return card;
   }
   function showChecks(){
     article.append(el('h1','Checks'));
+    if(meta.editing){
+      const tabs=el('div',undefined,'editor-paragraph-tools');
+      for(const name of ['Open','Resolved','Ignored']){
+        const b=button(name,()=>{filter=name;draw();});
+        b.setAttribute('aria-pressed',String(filter===name));b.disabled=filter===name;tabs.append(b);
+      }
+      article.append(tabs);
+      if(filter==='Ignored'){
+        for(const rule of meta.exceptions??[]){
+          const card=el('section',undefined,'editor-comment');
+          card.append(el('strong',rule.category+' · '+rule.subject),el('p',rule.problem),button('Revoke',()=>decision('revoke',rule.key)));
+          article.append(card);
+        }
+        if(!meta.exceptions?.length)article.append(el('p','No story exceptions.'));
+        return;
+      }
+      if(filter==='Resolved'){
+        const history=meta.checks.flatMap(c=>(c.resolved??[]).map(f=>({...f,label:c.label})));
+        for(const item of history){
+          const card=el('section',undefined,'editor-comment');
+          card.append(el('strong',item.label),el('p',item.problem));
+          for(const event of item.history??[])card.append(el('small',event));
+          article.append(card);
+        }
+        if(!history.length)article.append(el('p','No resolved findings yet.'));
+        return;
+      }
+    }
     if(!meta.editing)article.append(el('p','This version was approved for publication. Review a draft to run current checks.'));
     if(dirty())article.append(el('p','Results apply to the saved draft. Review to include your edits.'));
     for(const c of meta.checks){
@@ -141,8 +219,8 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       if(c.key==='questions'){
         for(const chapter of new Set(c.findings.map(f=>f.chapter)))section.append(button('Regenerate chapter '+(chapter+1)+' questions',()=>run('regenerate-questions',{chapter})));
       }
-      if(c.key==='practice')section.append(button('Regenerate word practice',()=>run('regenerate-practice')));
-      if(c.key==='translations'&&c.findings.length)section.append(button('Retry translations and review',()=>run('review')));
+      if(c.key.startsWith('cards-'))section.append(button('Open round',()=>navigate(checkPage+Number(c.key.slice(6)))));
+      if(c.key==='translations'&&c.findings.length)section.append(button('Fix all',()=>run('fix')));
       if(c.key==='art')section.append(button('Generate covers',()=>run('regenerate-artwork')));
       for(const f of findings.filter(f=>f.label===c.label))section.append(finding(f));
       article.append(section);
@@ -170,8 +248,8 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     }));
     evidence.value=current.paragraph+':'+current.token;
     evidence.onchange=()=>{[current.paragraph,current.token]=evidence.value.split(':').map(Number);changed();};
-    box.append(field('Answer',correct),field('Evidence',evidence),button('Regenerate question',()=>run('regenerate-questions',{chapter:page,question:k})));
-    for(const f of findings.filter(f=>f.chapter===page&&f.question===k))box.append(finding(f));
+    box.append(field('Answer',correct),field('Evidence',evidence),button('Verify question',()=>run('review',{only:'answers-'+page,question:k})),button('Regenerate question',()=>run('regenerate-questions',{chapter:page,question:k})));
+    for(const f of findings.filter(f=>!f.round&&f.chapter===page&&f.question===k))box.append(finding(f));
     return box;
   }
   header.append(link('← Stories','stories'),actions);
@@ -196,6 +274,11 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       const item=el('li'),b=button(label,()=>navigate(i-1));
       if(page===i-1)b.setAttribute('aria-current','page');
       item.append(b);list.append(item);
+      for(const r of rounds.filter(r=>r.chapter===i-1)){
+        const li=el('li'),practice=button('Word practice '+r.round,()=>navigate(r.index));
+        if(page===r.index)practice.setAttribute('aria-current','page');
+        li.append(practice);list.append(li);
+      }
     });
     nav.replaceChildren(el('h2','Contents'),list);
   }
@@ -223,7 +306,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
         anchors.set(key,{...a,start:a.start+(index===a.first?delta:0),end:a.end+(index===a.last?delta:0)});
       }else if(left<end)anchors.set(key,null);
     }
-    p.text=text;p.translate=true;
+    p.text=text;p.translate=true;delete p.senses;
     delete draft.review['chapter-'+chapter];
     story.chapters.forEach((c,i)=>(c.questions??[]).forEach((q,k)=>{
       if(q.reviewRound&&(q.sourceChapter??i)===chapter&&q.paragraph===index)delete draft.review['card-'+i+'-'+k];
@@ -348,14 +431,23 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   }
   function revisionPanel(s){
     const panel=el('section',undefined,'revision-panel'),instructions=el('textarea',undefined,'revision-instructions');
-    instructions.setAttribute('aria-label','Revision instructions');instructions.value=feedback.find(r=>r.id===openReport)?.message??'';
+    const comments=passageComments(s,findings,feedback,anchors,draft.resolutions);
+    if(comments.length){
+      const details=el('details'),list=el('ul');
+      details.append(el('summary',comments.length+(comments.length===1?' comment included':' comments included')));
+      for(const comment of comments)list.append(el('li',comment.source+' · '+comment.problem));
+      details.append(list);panel.append(details);
+    }
+    instructions.setAttribute('aria-label','Revision instructions');
+    instructions.placeholder=comments.length?'Additional instructions (optional)':'Describe the change you want';
+    instructions.maxLength=4000;
     const send=button('Send revision request',async()=>{
-      if(!instructions.value.trim()||revisionJob)return;
+      if((!comments.length&&!instructions.value.trim())||revisionJob)return;
       const source=chapters[s.chapter].paragraphs.slice(s.first,s.last+1).map(p=>p.text);
       const live={...s};
       revisionJob={...s,live,message:'Queued'};selection=null;draw();
       try{
-        const {id:job}=await api(editor+'/revise-passage',{...draft,version:meta.version,selection:s,instructions:instructions.value});
+        const {id:job}=await api(editor+'/revise-passage',{...draft,version:meta.version,selection:s,comments,instructions:instructions.value.trim()});
         const state=await poll(job,msg=>{
           revisionJob.message=msg;const node=article.querySelector('.revision-progress');if(node)progress(node,msg);
         });
@@ -371,6 +463,8 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
         }
       }
     });
+    instructions.oninput=()=>{send.disabled=!comments.length&&!instructions.value.trim();};
+    instructions.oninput();
     panel.append(el('blockquote',chapters[s.chapter].paragraphs.slice(s.first,s.last+1).map((p,i)=>p.text.slice(i===0?s.start:0,i===s.last-s.first?s.end:undefined)).join('\n')),instructions,send,button('Dismiss',()=>{selection=null;draw();}));return panel;
   }
   function proposalCard(item){
@@ -384,15 +478,46 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     const proposed=el('p',merged().join('\n'));
     current.updateComparison=()=>{proposed.textContent=merged().join('\n');};
     box.append(el('h3','Passage revision'),el('small','Current wording'),current,el('small','Proposed paragraphs'),proposed,el('p',translations.join('\n')));
+    for(const change of item.senses??[])box.append(el('p',change.word+' · '+change.before+' → '+change.meaning));
     function remove(){proposals.splice(proposals.indexOf(item),1);draw();}
     box.append(button('Accept',()=>{merged().forEach((value,i)=>{
       updateText(s.chapter,s.first+i,value);
-      Object.assign(chapters[s.chapter].paragraphs[s.first+i],{english:translations[i],translate:value!==expected[i]});
+      const p=chapters[s.chapter].paragraphs[s.first+i];
+      Object.assign(p,{english:translations[i],translate:value!==expected[i]});
+      if(value===expected[i])for(const change of item.senses??[]){
+        if(change.paragraph===s.first+i)(p.senses??={})[change.token]=change.sense;
+      }
     });remove();}),button('Dismiss',remove));return box;
+  }
+  function practice({chapter,round}){
+    article.append(el('h1','Word practice '+round),
+      button('Verify round',()=>run('review',{only:'practice-'+round})),
+      button('Regenerate round',()=>run('regenerate-practice',{round})));
+    const cards=story.chapters[chapter].questions;
+    cards.forEach((q,question)=>{
+      if(q.reviewRound!==round)return;
+      const box=el('section',undefined,'review-check'),source=q.sourceChapter??chapter;
+      box.append(el('h3',q.word),el('p',questionText(q)),button('Chapter '+(source+1)+' · Paragraph '+(q.paragraph+1),()=>{
+        navigate(source);article.querySelector('[data-p="'+q.paragraph+'"]')?.scrollIntoView({block:'center'});
+      }));
+      const select=el('select');
+      for(const word of meta.practiceOptions?.[chapter]??[]){
+        if(cards.some(c=>c.reviewRound===round&&c.word===word))continue;
+        const option=el('option',word);option.value=word;select.append(option);
+      }
+      if(select.children.length)box.append(field('Replacement word',select),
+        button('Replace',()=>run('regenerate-practice',{round,question,word:select.value})),
+        button('Choose automatically',()=>run('regenerate-practice',{round,question})));
+      else box.append(el('p','No other eligible words yet.'));
+      for(const f of findings.filter(f=>f.round===round&&f.question===question))box.append(finding(f));
+      article.append(box);
+    });
+    for(const f of findings.filter(f=>f.round===round&&f.question==null))article.append(finding(f));
   }
   function chapter(){
     const c=chapters[page],source=story.chapters[page],pane=el('div',undefined,'editor-passages');
     article.append(el('small','Chapter '+(page+1)),editable('Chapter title',c.title,v=>{c.title=v;navigation();}));
+    article.append(button('Verify chapter',()=>run('review',{chapter:page})),button('Fix chapter',()=>run('fix',{chapter:page})));
     if(source.situation)article.append(el('p',source.situation));
     if(source.paper){pane.classList.add('chapter-text','scenario-paper');pane.dataset.layout=source.paper.layout??'note';}
     if(source.speakers)pane.classList.add('editor-dialogue');
@@ -432,18 +557,24 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       revise.className='request-revision';revise.disabled=!!revisionJob;
       revise.onpointerdown=e=>{selection=selectedRange();e.preventDefault();};
       english.append(el('summary','English translation'),editable('English paragraph '+(j+1),p.english,v=>{p.english=v;p.translate=false;},true));
-      tools.append(english,revise);block.append(node,tools);
+      tools.append(english,revise);
+      if(findings.some(f=>!f.round&&f.chapter===page&&f.paragraph===j&&f.question==null))
+        tools.append(button('Fix paragraph',()=>run('fix',{chapter:page,paragraph:j})));
+      block.append(node,tools);
       if(revisionJob?.chapter===page&&revisionJob.first===j){const line=el('span',undefined,'revision-progress');progress(line,revisionJob.message);block.append(line);}
       if(selection?.chapter===page&&selection.first===j)block.append(revisionPanel(selection));
       for(const proposal of proposals.filter(item=>item.s.chapter===page&&item.s.first===j))block.append(proposalCard(proposal));
-      for(const f of findings.filter(f=>f.chapter===page&&f.paragraph===j&&f.question==null))block.append(finding(f));
+      for(const f of findings.filter(f=>!f.round&&f.chapter===page&&f.paragraph===j&&f.question==null))block.append(finding(f));
       pane.append(block);
     });
     const comments=el('div',undefined,'passage-comments');
     if(openReport&&!selection){const report=feedback.find(f=>f.id===openReport);if(report)comments.append(feedbackCard(report));}
     article.append(pane,comments);
-    if(source.questions?.length){const qs=el('details');qs.append(el('summary','Questions and word practice'));source.questions.forEach((q,k)=>qs.append(editQuestion(q,k)));article.append(qs);}
-    for(const f of findings.filter(f=>f.chapter===page&&f.paragraph==null&&f.question==null))article.append(finding(f));
+    article.append(el('h2','Comprehension questions'),
+      button('Verify questions',()=>run('review',{only:'answers-'+page})),
+      button('Regenerate questions',()=>run('regenerate-questions',{chapter:page})));
+    source.questions?.forEach((q,k)=>{if(!q.reviewRound)article.append(editQuestion(q,k));});
+    for(const f of findings.filter(f=>!f.round&&f.chapter===page&&f.paragraph==null&&f.question==null))article.append(finding(f));
   }
   function draw(){
     controls();navigation();article.replaceChildren();article.inert=busy||!!saveJob;
@@ -455,7 +586,9 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       plan.rows=18;article.append(el('h1','Plan'),plan);
       const guidance=el('details');guidance.append(el('summary','Generation instructions'),el('p',meta.guidance,'editor-lines'));article.append(guidance);
       if(!meta.plan)article.append(el('p','Review as draft to reconstruct a missing plan from this story.'));
-    }else chapter();
+    }else if(page>checkPage&&rounds.some(r=>r.index===page))practice(rounds.find(r=>r.index===page));
+    else if(chapters[page])chapter();
+    else navigate(checkPage);
   }
   async function submit(){
     if(saveJob||busy)return;

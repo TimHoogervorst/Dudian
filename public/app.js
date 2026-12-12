@@ -76,10 +76,23 @@ async function settingsPage(context,onSaved) {
 }
 const pages={read:reader};
 const navigation=pageNavigation(error=>ui.notice(error.message));
-async function render() {
+let libraryReturn,dictionaryReturn;
+async function render(event) {
   const session=navigation.next();
   const [route='home',...parts]=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean).map(decodeURIComponent);
   const name=['reading','practice'].includes(route)?'stories':route;
+  const previous=event?.oldURL && new URL(event.oldURL).hash;
+  if(name==='exercises'||(name==='library'&&parts[1]==='entry')){
+    dictionaryReturn=history.state?.dictionaryReturn??(previous?.startsWith('#/library/browse/')?previous:dictionaryReturn);
+    if(dictionaryReturn)history.replaceState({...history.state,dictionaryReturn},'');
+  }else dictionaryReturn=undefined;
+  if(!['introduction','read','summary'].includes(name)){
+    libraryReturn=undefined;
+  }else{
+    // Keep the originating view on each reading entry for refresh and browser Back.
+    libraryReturn=history.state?.libraryReturn ?? (previous?.startsWith('#/stories/')?previous:libraryReturn);
+    if(libraryReturn)history.replaceState({...history.state,libraryReturn},'');
+  }
   const page=el('div',null,'page page-'+(Object.hasOwn(pages,name)||ui.routes.has(name)?name:'missing'));
   const stage=['library','stories','progression','home'].includes(name);
   if(stage && root.firstElementChild)root.firstElementChild.inert=true;
@@ -100,14 +113,15 @@ async function render() {
     if(session.signal.aborted)return;
     const draw=ui.routes.get(name)??(Object.hasOwn(pages,name)?pages[name]:null);
     if(!draw){page.replaceChildren(el('h1','Page not found.'),link('Back to reading desk','#/home','text-link'));root.replaceChildren(page);return;}
-    const context={root:page,parts,...session};
+    const context={root:page,parts,libraryReturn,...session};
     await draw(context);
     if(!session.signal.aborted && ['read','introduction'].includes(name))void recordVisit('story');
     if(session.signal.aborted)return;
     if(stage)root.replaceChildren(page);
+    if(!ui.guest&&name==='progression')await revealAvatars(page);
     if(name!=='read')await ui.emit(name,context);
     if(!session.signal.aborted)feedbackFooter(page,name,parts,session.signal);
-    if(!ui.guest && ['summary','profile','progression','home'].includes(name) && !session.signal.aborted)void revealAvatars(page);
+    if(!ui.guest && ['summary','profile','home'].includes(name) && !session.signal.aborted)void revealAvatars(page);
   } catch(e){ if(!session.signal.aborted) {window.reportBrowserError?.(e);page.replaceChildren(el('h1','Unable to open page'),el('p',e.message),link('Back to reading desk','#/home','text-link'));root.replaceChildren(page);} }
 }
 window.addEventListener('unhandledrejection',e=>{ui.notice(e.reason?.message||'The action could not be completed.');});
@@ -119,7 +133,7 @@ try {
     else {
       ui.guest=true;
       localStorage.setItem('dudian.exploring','1');
-      history.replaceState(null,'','/?explore'+location.hash);
+      history.replaceState(history.state,'','/?explore'+location.hash);
       await startReader(null);
     }
   }
@@ -140,7 +154,7 @@ try {
 }
 
 async function startReader(username) {
-  void setupReleaseDialog();
+  ui.releaseReady=setupReleaseDialog();
   startVisits();
   if(username)sessionStorage.setItem('dudian.reader',username);
   const assets=await api(ui.guest?'/api/guest/features':'/api/features');

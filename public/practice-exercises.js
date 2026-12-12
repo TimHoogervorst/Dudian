@@ -5,13 +5,14 @@ export {choicePrompt,matching} from './practice-formats.js';
 
 export function drawPractice(root,session,summary){
   root.replaceChildren();
+  const dictionary=history.state?.dictionaryReturn??'#/library';
   if(session.emptyMessage){
-    root.append(el('p',session.emptyMessage),link('Back to Dictionary','#/library','button'));
+    root.append(el('p',session.emptyMessage),link('Back to Dictionary',dictionary,'button'));
     return;
   }
   if(!session.exercise){summary(root,session);return;}
   const header=el('header',null,'card-heading');
-  header.append(link('← Dictionary','#/library','text-link'));
+  header.append(link('← Dictionary',dictionary,'text-link'));
   const card=el('section',null,'recall-card practice-exercise');
   const format=formats[session.exercise.type];
   const counter=el('p','Exercise '+(session.index+1)+' of '+session.total,'overline');
