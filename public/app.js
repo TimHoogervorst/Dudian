@@ -1,3 +1,4 @@
+import {clearTabs,changedTab,showTab,warmTabs,refreshTab} from './tab-views.js';
 import {beginVisit,clearVisit,expirePages,expireReading,cached} from './visit-cache.js';
 import {startSync,pendingCount} from './reader-sync.js';
 import {measure,installTimings} from './timings.js';
@@ -95,14 +96,28 @@ async function settingsPage(context,onSaved) {
 const pages={read:reader};
 const navigation=pageNavigation(error=>ui.notice(error.message));
 let libraryReturn,dictionaryReturn;
+function refreshVisible(path){
+  const changed=path?changedTab(displayed,path):refreshTab(displayed);
+  if(!displayed || !changed)return;
+  clearTimeout(refreshTimer);
+  refreshTimer=setTimeout(()=>{
+    if(!displayed)return;
+    const dialog=document.querySelector('dialog[open]');
+    const input=document.activeElement;
+    if(dialog)dialog.addEventListener('close',()=>refreshVisible(),{once:true});
+    else if(input?.matches('input,textarea,select'))input.addEventListener('blur',()=>refreshVisible(),{once:true});
+    else void render();
+  },100);
+}
 async function render(event) {
   if(event?.newURL && event.newURL!==location.href)return;
   clearTimeout(refreshTimer);
+  const fromTop=window.scrollY;
   if(displayed){
     const hash=event?.oldURL?new URL(event.oldURL).hash:location.hash;
     if(hash.startsWith('#/'+displayed) || (!hash && displayed==='home')){
       views.set(displayed,hash||'#/home');
-      scrolls.set(hash||'#/home',window.scrollY);
+      scrolls.set(hash||'#/home',fromTop);
       if(scrolls.size>64)scrolls.delete(scrolls.keys().next().value);
     }
   }
@@ -130,16 +145,19 @@ async function render(event) {
   }
   const page=el('div',null,'page page-'+(Object.hasOwn(pages,name)||ui.routes.has(name)?name:'missing'));
   const tab=tabs.find(([route])=>route===name);
-  if(tab || name==='profile')page.classList.add('page-with-footer');
+  if((name==='library' && parts[1]==='entry') || name==='profile')page.classList.add('page-with-footer');
   const tabPage=tab && !(name==='library' && parts[1]==='entry');
   // Keep the last view painted while the next route loads, including across redirects.
-  if(root.firstElementChild)root.firstElementChild.inert=true;
-  root.setAttribute('aria-busy','true');
+  if(root.firstElementChild){
+    for(const dialog of root.querySelectorAll('dialog[open]'))dialog.close();
+    if(!tabPage)root.firstElementChild.inert=true;
+  }
+  if(!tabPage)root.setAttribute('aria-busy','true');
   function present(){
     if(session.signal.aborted || page.isConnected || !page.hasChildNodes())return;
     root.replaceChildren(page);
     root.removeAttribute('aria-busy');
-    window.scrollTo({top:tabPage?(scrolls.get(location.hash||'#/home')??0):0,behavior:'instant'});
+    window.scrollTo({top:0,behavior:'instant'});
   }
   ui.notice('');
   document.title=(tab?.[1]??(name==='home'?'Reading desk':name.charAt(0).toUpperCase()+name.slice(1)))+' · Dudian';
@@ -148,13 +166,23 @@ async function render(event) {
   }
   positionNavPill();
   try {
+    const draw=ui.routes.get(name)??(Object.hasOwn(pages,name)?pages[name]:null);
+    if(tabPage && draw){
+      const hash=await showTab({name,label:tab[1],parts,draw,main:root,signal:session.signal,fromTop,
+        top:scrolls.get(location.hash||'#/home')??0,finish,pending:pendingCount});
+      if(hash && !session.signal.aborted){
+        displayed=name;
+        views.set(name,hash);
+        refreshVisible();
+      }
+      return;
+    }
     if(!pendingCount() && !['home','stories','library','progression','read','summary'].includes(name))await session.ready;
     if(!(await api('/api/catalog-readiness',undefined,session.signal)).ready){
       if(!session.signal.aborted)location.reload();
       return;
     }
     if(session.signal.aborted)return;
-    const draw=ui.routes.get(name)??(Object.hasOwn(pages,name)?pages[name]:null);
     if(!draw){page.replaceChildren(el('h1','Page not found.'),link('Back to reading desk','#/home','text-link'));present();return;}
     const context={root:page,parts,libraryReturn,present,...session};
     await draw(context);
@@ -162,20 +190,17 @@ async function render(event) {
     if(session.signal.aborted)return;
     present();
     if(!page.isConnected)return;
-    displayed=tabPage?name:null;
-    if(displayed)views.set(name,location.hash||'#/home');
     finish(page.querySelectorAll('.lib-tile,.managed-story').length,pendingCount(),context.cacheHit);
-    if(!ui.guest&&name==='progression')await revealAvatars(page);
     if(name!=='read')await ui.emit(name,context);
     if(!session.signal.aborted)feedbackFooter(page,name,parts,session.signal);
-    if(!ui.guest && ['summary','profile','home'].includes(name) && !session.signal.aborted)void revealAvatars(page);
+    if(!ui.guest && ['summary','profile'].includes(name) && !session.signal.aborted)void revealAvatars(page);
   } catch(e){ if(!session.signal.aborted) {window.reportBrowserError?.(e);page.replaceChildren(el('h1','Unable to open page'),el('p',e.message),link('Back to reading desk','#/home','text-link'));present();} }
 }
 window.addEventListener('unhandledrejection',e=>{ui.notice(e.reason?.message||'The action could not be completed.');});
 try {
   const session=await api('/api/session');
   const {username,appearance}=session;
-  beginVisit();
+  beginVisit(()=>{clearTabs();views.clear();scrolls.clear();});
   installTimings();
   await startSync(session,api);
   const refresh=async()=>{
@@ -189,19 +214,14 @@ try {
       }
       expirePages();
       if(!pendingCount())expireReading();
-      if(displayed && current===root.firstElementChild && !document.querySelector('dialog[open]') && !document.activeElement?.matches('input,textarea,select'))await render();
+      if(displayed && current===root.firstElementChild)refreshVisible();
     }catch{/* Keep the current reading visible during an interruption. */}
   };
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('focus',refresh);
   window.addEventListener('pageshow',e=>{if(e.persisted){foreground=0;void refresh();}});
-  window.addEventListener('reader-refresh',()=>{
-    if(!displayed)return;
-    clearTimeout(refreshTimer);
-    refreshTimer=setTimeout(()=>{
-      if(displayed && !document.querySelector('dialog[open]') && !document.activeElement?.matches('input,textarea,select'))void render();
-    },100);
-  });
+  window.addEventListener('reader-refresh',event=>refreshVisible(event.detail));
+
   if(!username) {
     const shared=/^#\/(read|introduction)\//.test(location.hash);
     if(sessionStorage.getItem('dudian.reader') || !(shared || location.search==='?explore' || localStorage.getItem('dudian.exploring')))location.replace('/login'+location.hash);
@@ -251,12 +271,8 @@ async function startReader(username) {
   pages.profile=ui.guest?guestAccountPrompt:context=>profilePage(context,username);
   const modules=await Promise.all(assets.js.map(name=>import('/features/'+encodeURIComponent(name))));
   for(const module of modules)await module.setup?.(ui);
+  if(!(await api('/api/catalog-readiness')).ready){location.reload();return;}
   window.addEventListener('hashchange',render);
   await render();
-  if(!navigator.connection?.saveData && displayed==='home'){
-    const warm=()=>{
-      if(displayed==='home'&&!document.hidden)api(ui.guest?'/api/guest/catalog':'/api/history?focus').catch(()=>{});
-    };
-    if(window.requestIdleCallback)requestIdleCallback(warm);else setTimeout(warm,1000);
-  }
+  warmTabs(tabs);
 }

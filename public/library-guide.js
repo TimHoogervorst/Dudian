@@ -166,14 +166,14 @@ export function setupGuide(ui,route,name,buildPages){
   let seen=false;
   const endpoint='/api/'+name.toLowerCase()+'-guide';
   const key='dudian.guest.'+name.toLowerCase()+'Guide';
-  ui.on(route,({root,signal,parts=[]})=>{
+  ui.on(route,({root,signal,parts=[],onShow})=>{
     const help=root.querySelector('.library-help');
     if(!help)return;
     const dialog=guideDialog(name,buildPages(ui.guest));
     root.append(dialog);
     async function open(automatic){
       await ui.releaseReady;
-      if(signal.aborted || dialog.open || (automatic && seen))return;
+      if((onShow && !root.isConnected) || signal.aborted || dialog.open || (automatic && seen))return;
       const blockingDialog=()=>document.querySelector('.avatar-reveal[open], .story-filters[open]')??document.querySelector('#beta-info');
       const blocker=blockingDialog();
       if(blocker?.open){
@@ -183,7 +183,7 @@ export function setupGuide(ui,route,name,buildPages){
       if(automatic){
         try{
           const saved=ui.guest?localStorage.getItem(key):(await ui.api(endpoint,undefined,signal)).seen;
-          if(signal.aborted || seen)return;
+          if((onShow && !root.isConnected) || signal.aborted || seen)return;
           if(saved){seen=true;return;}
           if(blockingDialog()?.open)return open(true);
         }catch(error){
@@ -202,6 +202,9 @@ export function setupGuide(ui,route,name,buildPages){
       }
     }
     help.onclick=()=>open(false);
-    if(route!=='progression'||!parts.length)void open(true);
+    if(route!=='progression'||!parts.length){
+      if(onShow)onShow(()=>void open(true));
+      else void open(true);
+    }
   });
 }

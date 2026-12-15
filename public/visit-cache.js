@@ -2,11 +2,14 @@ const entries=new Map(),requests=new Map();
 const pages=/^\/api\/(?:history\?|library\?|guest\/(?:dictionary\?|catalog$)|progression$|reading-progress\?|reading-week\?|catalog-readiness$|reader-preferences$)/;
 const reading=/^\/api\/(?:guest\/)?stories\/[^/?]+(?:\?read=1.*|\/check\/\d+\?instant|\/completion)?$/;
 let enabled=false;
-export function beginVisit(){
+let onClear;
+export function beginVisit(reset){
+  onClear=reset;
   enabled=true;
   clearVisit();
 }
 export function clearVisit(){
+  onClear?.();
   entries.clear();
   for(const request of requests.values())request.controller.abort();
   requests.clear();
@@ -31,6 +34,7 @@ export function updatePosition(base,position){
 export function invalidate(path,data,result){
   if(!enabled)return;
   if(['/api/logout','/api/progress-reset/confirm'].includes(path)){clearVisit();return;}
+  if(/^\/api\/(library|dictionary|progression)-guide$/.test(path))return;
   if(/^\/api\/(?:visit|story-activity|reading-interval|release-dismissal)/.test(path))return;
   expirePages();
   if(path==='/api/reader-preferences')entries.delete(path);
@@ -60,6 +64,7 @@ export function invalidate(path,data,result){
 export function remember(path,value){
   if(enabled && entries.has(path))entries.set(path,{value:structuredClone(value),time:Date.now()});
 }
+export function stale(path){return Date.now()-(entries.get(path)?.time??0)>=30000;}
 export function cached(path){return entries.has(path);}
 export function read(path,signal,load){
   if(!enabled || !(pages.test(path)||reading.test(path)))return load(signal);
@@ -68,7 +73,7 @@ export function read(path,signal,load){
   if(hit){
     entries.delete(path);
     entries.set(path,hit);
-    if(Date.now()-hit.time<30000)return Promise.resolve(structuredClone(hit.value));
+    if(!stale(path))return Promise.resolve(structuredClone(hit.value));
   }
   let task=requests.get(path);
   if(!task){

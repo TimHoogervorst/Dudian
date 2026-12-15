@@ -24,7 +24,7 @@ init({dsn,release,defaultIntegrations:false,integrations:[globalHandlersIntegrat
   }});
 Object.assign(window,{reportBrowserError:(error:unknown)=>captureException(error)});
 
-type Timing={budget:number,hit:boolean,items:number,pending:number,blocked:number,paintDelay:number,
+type Timing={view?:string,prepare:number,prepareBudget:number,budget:number,hit:boolean,items:number,pending:number,blocked:number,paintDelay:number,
   api:{start:number,end:number,server:number,database:number}[]};
 const slowReports=new Map<string,number>();
 function hex(bytes:number){
@@ -32,10 +32,11 @@ function hex(bytes:number){
 }
 function reportReaderTiming(action:string,start:number,end:number,detail:Timing){
   const {rate,slow}=monitoringConfig;
-  if(rate===undefined || !['home','stories','library','progression','chapter','answer','press','startup','save'].includes(action))return;
+  if(rate===undefined || !['skeleton','home','stories','library','progression','chapter','answer','press','startup','save'].includes(action))return;
   const baseline=Math.random()<rate;
   const duration=end-start;
-  const severity=!detail.budget?'unbudgeted':duration>3*detail.budget?'very_slow':duration>=detail.budget?'slow':'healthy';
+  const ratio=Math.max(detail.budget?duration/detail.budget:0,detail.prepareBudget?detail.prepare/detail.prepareBudget:0);
+  const severity=!detail.budget?'unbudgeted':ratio>3?'very_slow':ratio>=1?'slow':'healthy';
   if(!baseline){
     if(!slow || !['slow','very_slow'].includes(severity))return;
     const key=action+severity;
@@ -46,7 +47,7 @@ function reportReaderTiming(action:string,start:number,end:number,detail:Timing)
   const trace_id=hex(16),span_id=hex(8),event_id=hex(16);
   const ua=navigator.userAgent;
   const network=(navigator as Navigator & {connection?:{effectiveType?:string}}).connection?.effectiveType;
-  const tags={workflow:'reader',sample:baseline?'baseline':'diagnostic',severity,cache:detail.hit?'hit':'miss',
+  const tags={workflow:'reader',view:detail.view==='retained'?'retained':detail.view==='built'?'built':'other',sample:baseline?'baseline':'diagnostic',severity,cache:detail.hit?'hit':'miss',
     device:innerWidth<=640?'phone':innerWidth<=1000?'tablet':'desktop',
     browser:/Edg/.test(ua)?'Edge':/Firefox/.test(ua)?'Firefox':/Chrome/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'Other',
     platform:/Android/.test(ua)?'Android':/iPhone|iPad/.test(ua)?'iOS':/Windows/.test(ua)?'Windows':/Macintosh/.test(ua)?'macOS':'Other',
@@ -59,7 +60,7 @@ function reportReaderTiming(action:string,start:number,end:number,detail:Timing)
   }));
   const event={type:'transaction' as const,event_id,transaction:'reader.'+action,release,
     environment:'production',start_timestamp:time(start),timestamp:time(end),tags,spans,
-    contexts:{trace:{trace_id,span_id,op:'reader.interaction',data:{budget_ms:Number(detail.budget),
+    contexts:{trace:{trace_id,span_id,op:'reader.interaction',data:{budget_ms:Number(detail.budget),prepare_ms:Number(detail.prepare),prepare_budget_ms:Number(detail.prepareBudget),
       item_count:Number(detail.items),pending_count:Number(detail.pending),blocked_ms:Number(detail.blocked),paint_delay_ms:Number(detail.paintDelay)}}}};
   void getClient()?.getTransport()?.send([{event_id,sent_at:new Date().toISOString()},[[{type:'transaction'},event]]]).then(undefined,()=>{});
 }

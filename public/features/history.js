@@ -92,7 +92,7 @@ export function setup(ui) {
   }
   ui.route('home',async context=>{
     const {root,signal}=context;
-    const [{stories,current},progress]=ui.guest?[await api('/api/guest/catalog',undefined,signal),null]:await Promise.all([api('/api/history?home&focus',undefined,signal),api('/api/reading-progress?dashboard',undefined,signal)]);
+    const [{stories,current},progress]=ui.guest?[await context.load('/api/guest/catalog'),null]:await Promise.all([context.load('/api/history?home&focus'),context.load('/api/reading-progress?dashboard')]);
     if(signal.aborted)return;
     const featured=ui.guest?stories.find(s=>s.hskLevel===2)??stories[0]:current??stories[0];
     const overview=el('div',null,'dashboard-overview');
@@ -145,16 +145,22 @@ export function setup(ui) {
     shelf.append(bar,list);
     root.append(overview);
     if(ui.guest){
-      const previous=stories.find(s=>s.id===guestBookmark()?.id);
-      if(previous)root.append(link('Continue reading · '+previous.title,read(previous),'text-link'));
-      else if(guestBookmark()?.version)root.append(link('Continue bookmarked story','#/read/'+encodeURIComponent(guestBookmark().id),'text-link'));
+      const bookmark=el('div');
+      context.onShow(()=>{
+        bookmark.replaceChildren();
+        const saved=guestBookmark();
+        const previous=stories.find(s=>s.id===saved?.id);
+        if(previous)bookmark.append(link('Continue reading · '+previous.title,read(previous),'text-link'));
+        else if(saved?.version)bookmark.append(link('Continue bookmarked story','#/read/'+encodeURIComponent(saved.id),'text-link'));
+      });
+      root.append(bookmark);
       if(!localStorage.getItem('dudian.guest.dismissed'))root.append(guestNotice());
     }
     root.append(shelf);
   });
   ui.route('stories',async context=>{
     const {root,signal}=context;
-    const {stories}=await api(ui.guest?'/api/guest/catalog':'/api/history?focus',undefined,signal);
+    const {stories}=await context.load(ui.guest?'/api/guest/catalog':'/api/history?focus');
     if(signal.aborted)return;
     const saved=new URLSearchParams(context.parts[0]);
     const requestedSize=Number(saved.get('size')??localStorage.getItem('storiesPageSize'));
@@ -175,7 +181,7 @@ export function setup(ui) {
     function renderPage(requestedPage){
       const {filters}=search;
       const {items,total,page,pages:pageCount}=storyPage(stories,filters,requestedPage,size);
-      history.replaceState(null,'',storiesUrl(filters,page,size));
+      context.replaceHash(storiesUrl(filters,page,size));
       search.updateCount(total);
       const list=listing(items,true);
       if(!total && stories.length){

@@ -90,9 +90,9 @@ async function renderList(context){
     query.set('zone',Intl.DateTimeFormat().resolvedOptions().timeZone);
     const path=(ui.guest?'/api/guest/dictionary?':'/api/library?')+query;
     context.cacheHit=cached(path);
-    const result=await api(path,undefined,signal);
+    const result=await context.load(path);
     if(signal.aborted||request!==version)return;
-    history.replaceState(null,'',browse(result.page));
+    context.replaceHash(browse(result.page));
     toolbar.updateCount(result.total);
     practice.dueCount=result.dueCount;
     const due=toolbar.controls.querySelector('.story-filters > button[aria-pressed]');
@@ -120,7 +120,7 @@ async function renderList(context){
     version++;
     practice.dueCount=undefined;
     practice.update?.();
-    history.replaceState(null,'',browse(1));
+    context.replaceHash(browse(1));
     timer=setTimeout(()=>refresh(1).catch(error=>{
       if(!signal.aborted)ui.notice(error.message);
     }),typing?150:0);

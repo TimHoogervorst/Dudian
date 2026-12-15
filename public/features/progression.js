@@ -2,7 +2,7 @@ import {setupGuide,progressionPages} from '../library-guide.js';
 import {testActions} from '../test-actions.js';
 import {displayLevel} from '../reading-progress.js';
 import {icon} from '../icons.js';
-import {api,el,link,phoneLayout} from '../ui.js';
+import {el,link,phoneLayout} from '../ui.js';
 
 function phaseStatus(score,progress){
   if(score<=progress.passed)return progress.earnedPasses.includes(score)?'Passed':'Covered';
@@ -42,8 +42,8 @@ function hskScale(progress,filterButton){
 
 export function setup(ui){
   setupGuide(ui,'progression','Progression',progressionPages);
-  ui.route('progression',async({root,signal,parts})=>{
-    const progress=await api('/api/progression',undefined,signal);
+  ui.route('progression',async({root,signal,parts,load,replaceHash})=>{
+    const progress=await load('/api/progression');
     if(signal.aborted)return;
     const heading=el('h1','Progression','progression-heading');
     const filters=new Map();
@@ -72,10 +72,10 @@ export function setup(ui){
       const button=el('button',label);
       button.type='button';
       button.onclick=()=>{
-        history.replaceState(history.state,'','#/progression/'+score);
+        replaceHash('#/progression/'+score);
         if(phone.matches && button.getAttribute('aria-expanded')==='true'){
           test.hidden=true;button.setAttribute('aria-expanded','false');
-          history.replaceState(history.state,'','#/progression/'+score+'/closed');
+          replaceHash('#/progression/'+score+'/closed');
         }else select(score);
       };
       filters.set(score,button);

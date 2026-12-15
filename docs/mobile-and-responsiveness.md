@@ -22,13 +22,15 @@ Keep essentials visible. Reserve hover for supplementary previews and offer expl
 
 Use compact phone headers, generous touch targets and safe-area spacing. Avoid horizontal page overflow. Give tablets more room for grids and details. Keep Dudian's typography, illustrations and colours. Use brief press feedback and subtle transitions, respect reduced motion and skip repeated entrance animations on cached pages.
 
-Preserve scroll position, search, filters, selected levels, expanded sections and loaded results when returning during a visit. Tapping the active tab returns to the top. Show cached content with local changes immediately and refresh quietly. Keep the previous view visible until the next view has content. After 150 ms, show a thin loading line. Keep the phone tab labels stationary while the highlight slides between them.
+Preserve scroll position, search, filters, selected levels, expanded sections and loaded results when returning during a visit. Tapping the active tab returns to the top. Show cached content with local changes immediately and refresh quietly. Show a static layout on the first visit to an unprepared tab. Keep the previous view visible when opening a detail page until the new page has content. After 150 ms, show a thin loading line. Keep the phone tab labels stationary while the highlight slides between them.
 
 Use shared bottom sheets for filters, sorting and short explanations. Give Dictionary entries and account settings full pages. Use compact confirmation dialogs, brief success messages and persistent, dismissible notices for synchronization problems. Keep spacing, animation, close controls and browser Back behaviour consistent. Avoid stacking overlays.
 
 Retain paper textures, illustrations, typography, colour schemes, character artwork and growth symbols. Adjust their scale and prominence for smaller screens.
 
 ## Repeat visits and reading
+
+Keep one rendered view each for Home, Library, Dictionary and Progression. After the first page loads, prepare missing tabs one at a time during idle periods. Skip this on connections reporting data saving or 3G and slower. Preparing a tab must leave the address, guides and reading activity untouched. Restore the same elements on return, recheck stale data in the background and rebuild only affected views. Clear views on account change, logout and progress reset.
 
 Cache unchanged artwork across browser restarts and refresh it when replaced. Prioritize visible covers, then nearby ones. Reuse page results and opened stories in memory during a visit and refresh stale data in the background. Separate preloading from starting a reading so fetching content alone cannot select a learner's story version or record activity.
 
@@ -43,13 +45,16 @@ Measure a baseline before implementation. Measure from input to visible feedback
 | Interaction | Initial target |
 | --- | --- |
 | Button press or ordinary answer feedback | Under 100 ms |
-| Switch to a cached tab | Under 100 ms |
+| Prepare a retained tab or static placeholder | Under 5 ms of preparation and 32 ms to estimated paint |
+| Build a tab from cached data | Under 100 ms |
 | Open a cached chapter or continue to a loaded chapter | Under 150 ms |
 | Revisit Library with unchanged covers still cached | Zero redundant cover downloads |
 
 ## Reviewing performance in Sentry
 
 Start with manual review. Leave performance notifications off. Existing error and availability alerts stay unchanged. Consider a notification later only for a sustained cluster of slow interactions in a short period.
+
+Compare the `retained` and `built` view tags separately. The `reader.skeleton` transaction measures placeholder setup. Use `prepare_ms` and `paint_delay_ms` to distinguish preparation from the wait for the next frame.
 
 For each action, compare the representative sample's count, median, P95 and share within budget across releases. Match device category and cache state before comparing. Inspect slow traces to choose an optimization, then repeat the comparison after the patch. Flag sparse samples before drawing conclusions.
 

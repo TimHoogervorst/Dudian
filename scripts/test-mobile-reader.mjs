@@ -62,10 +62,14 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
     // Keep the first render independent of how fast the features API responds.
     document.addEventListener('readystatechange',()=>{
       if(document.readyState!=='interactive')return;
+      window.shelfReady=new Promise(resolve=>window.releaseShelf=resolve);
       const request=window.fetch;
       window.fetch=async(path,...args)=>{
         if(path==='/api/features'){
-          window.fetch=request;
+          window.fetch=async(path,...args)=>{
+            if(path==='/api/history?focus')await window.shelfReady;
+            return request(path,...args);
+          };
           await new Promise(resolve=>setTimeout(resolve,250));
         }
         return request(path,...args);
@@ -129,7 +133,11 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
     await page.waitForSelector('.story-filters[open] .library-help');
     await page.locator('.filter-show').click();
   }
+  assert.equal(await page.evaluate(()=>location.hash),'#/home');
   await page.locator('#nav a[href="#/stories"]').click();
+  await page.waitForSelector('.loading-stories .loading-toolbar');
+  assert.equal(await page.locator('.loading-grid > div').count(),6);
+  await page.evaluate(()=>window.releaseShelf());
   await page.waitForSelector('.page-stories');
   await checkToolbar();
   await page.waitForSelector('.managed-story');
@@ -150,11 +158,15 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
   assert.equal(await page.locator('.tile-gloss:visible').count(),0);
   assert.equal(await page.locator('.lib-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
   await page.evaluate(()=>window.scrollTo(0,400));
-  await page.locator('.lib-tile').nth(10).click();
+  const tile=page.locator('.lib-tile').nth(19);
+  await tile.evaluate(el=>el.addEventListener('click',()=>window.dictionaryTop=window.scrollY,{once:true}));
+  await tile.click();
   await page.waitForFunction(()=>location.hash.includes('/entry/')&&!document.querySelector('.lib-grid'));
   await page.locator('#nav a[href="#/library"]').click();
   await page.waitForSelector('.lib-grid');
-  await page.waitForFunction(()=>window.scrollY>0);
+  const [before,after]=await page.evaluate(()=>[window.dictionaryTop,window.scrollY]);
+  assert.ok(before>0);
+  assert.equal(after,before);
   await page.locator('#nav a[href="#/progression"]').click();
   await page.waitForSelector('.page-progression');
   assert.equal(documents,1,'tab switches should stay in the original document');
@@ -166,6 +178,20 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
   assert.ok(stop.width>=56 && stop.width===stop.height);
   await page.locator('.roadmap-tick.locked').last().click();
   await page.waitForSelector('.roadmap-rail .roadmap-test');
+  await page.evaluate(()=>{
+    window.savedProgress=document.querySelector('.page-progression');
+    const original=window.fetch;
+    window.pageReads=[];
+    window.fetch=(path,...args)=>{
+      if(/^\/api\/(history|reading-progress|reading-week|library|progression)(\?|$)/.test(path))pageReads.push(path);
+      return original(path,...args);
+    };
+    window.temporaryViews=[];
+    new MutationObserver(changes=>{
+      for(const change of changes)for(const node of change.addedNodes)
+        if(node.matches?.('.tab-placeholder'))temporaryViews.push(location.hash);
+    }).observe(document.querySelector('main'),{childList:true});
+  });
   for(const name of ['stories','home','library','progression']){
     await page.locator('#nav a[href="#/'+name+'"]').tap();
   }
@@ -175,10 +201,34 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
     const current=nav.querySelector('a[href="#/progression"][aria-current="page"]');
     return current && Math.abs(new DOMMatrix(getComputedStyle(nav,'::before').transform).m41-current.offsetLeft)<1;
   });
+  assert.equal(await page.evaluate(()=>window.savedProgress===document.querySelector('.page-progression')),true);
+  assert.deepEqual(await page.evaluate(()=>window.temporaryViews),[]);
+  assert.deepEqual(await page.evaluate(()=>window.pageReads),[]);
+  // Simulate fresh progress arriving while a retained view is visible.
+  await page.evaluate(async()=>{
+    const original=window.fetch;
+    window.fetch=async(path,...args)=>{
+      const response=await original(path,...args);
+      if(path!=='/api/progression')return response;
+      const progress=await response.json();
+      return Response.json({...progress,passed:5});
+    };
+    (await import('/visit-cache.js')).expirePages();
+    window.dispatchEvent(new Event('reader-refresh'));
+  });
+  await page.waitForFunction(()=>document.querySelector('.page-progression') && !window.savedProgress.isConnected);
+  assert.deepEqual(await page.evaluate(()=>window.temporaryViews),[]);
+  assert.match(await page.locator('.roadmap-tick').nth(5).getAttribute('aria-label'),/Covered|Passed/);
   await page.evaluate(()=>performance.clearResourceTimings());
   await visit('stories');
   await page.waitForFunction(()=>[...document.images].some(img=>img.src.includes('/art/image')&&img.naturalWidth>0));
   assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(r=>r.name.includes('/art/image')&&r.transferSize>0).length),0);
+  await page.locator('.lib-search').fill('Tea');
+  await page.locator('#nav a[href="#/home"]').tap();
+  await page.waitForSelector('.page-home');
+  await page.locator('#nav a[href="#/stories"]').tap();
+  await page.waitForSelector('.page-stories');
+  assert.equal(await page.locator('.lib-search').inputValue(),'Tea');
   await page.setViewportSize({width:812,height:375});
   await visit('progression');
   await page.waitForSelector('.roadmap-rail .roadmap-test');
@@ -235,6 +285,10 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
   await page.evaluate(async()=>await (await import('/reader-sync.js')).settled());
   assert.equal((await db.prepare("SELECT count(*) n FROM quiz_attempts WHERE story_id='mobile' AND choice=0").get())?.n,2);
   const diagnostics=reports.filter(text=>text.includes('"transaction":"reader.'));
+  const retained=diagnostics.map(text=>JSON.parse(text.split('\n')[2])).filter(event=>event.tags.view==='retained');
+  t.diagnostic('Retained tab preparation (ms): '+retained.map(event=>event.transaction+' '+event.contexts.trace.data.prepare_ms.toFixed(1)).join(', '));
+  assert.ok(diagnostics.some(text=>text.includes('reader.skeleton')));
+  assert.ok(diagnostics.some(text=>text.includes('"view":"retained"')&&text.includes('prepare_ms')));
   assert.ok(diagnostics.some(text=>text.includes('reader.answer')));
   assert.ok(diagnostics.some(text=>text.includes('database_ms')));
   for(const envelope of diagnostics){

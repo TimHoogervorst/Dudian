@@ -469,3 +469,21 @@ main:has(.reader-grid){padding-top:clamp(14px,1.4vw,22px)}
 .scenario-paper[data-mark=torn]:not(.clean-paper)::after{top:auto;bottom:0;left:0;width:100%;height:5px;transform:none;opacity:.65;background:linear-gradient(135deg,#a59476 25%,transparent 25%) 0 0/9px 7px repeat-x}
 
 @media(min-width:641px){#nav a[href="#/home"]{display:none}}
+
+/* Static geometry for a first visit. The real controls mount together with their results. */
+.loading-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.loading-toolbar{display:flex;gap:.45rem;margin:.35rem 0 1.1rem;font:600 .88rem var(--sans);color:var(--muted)}
+.loading-toolbar span{display:grid;align-items:center;padding:0 .8rem;min-height:44px;border:1px solid var(--line);border-radius:2rem}
+.loading-toolbar span:first-child{flex:1;border-radius:.45rem}
+.loading-grid{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fill,minmax(min(13rem,100%),1fr))}
+.loading-hero,.loading-grid>div{border-radius:.7rem;background:color-mix(in srgb,var(--soft) 55%,var(--paper));aspect-ratio:3/4}
+.loading-hero{aspect-ratio:auto;height:min(38vh,22rem);margin-bottom:2rem}
+.loading-library .loading-grid{grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.5rem}
+.loading-library .loading-grid>div{aspect-ratio:auto;min-height:6rem}
+.loading-progression .loading-grid{display:flex;justify-content:space-between;margin:3rem auto;width:min(100%,55rem);background:linear-gradient(var(--line),var(--line)) center/100% 2px no-repeat}
+.loading-progression .loading-grid>div{width:3.5rem;aspect-ratio:1;border-radius:50%;background:var(--soft)}
+@media(max-width:640px),(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+  .loading-grid{grid-template-columns:repeat(2,1fr)}
+  .loading-library .loading-grid{grid-template-columns:repeat(3,1fr)}
+  .loading-progression .loading-grid{flex-direction:column;align-items:center;background-size:2px 100%;margin-block:2rem;gap:1.75rem}
+}
