@@ -1,4 +1,5 @@
 /* Layout follows available space. Input capability is independent of width. */
+.story-filters .due-count{display:none}
 @media(hover:none){
   .story-focus-preview{display:none}
   .page-library .lib-tile:not(:focus-visible) .tile-gloss{display:none}
@@ -9,14 +10,35 @@
   .page-library .lib-grid{grid-template-columns:repeat(auto-fit,minmax(6rem,1fr))}
 }
 @media(max-width:640px),(orientation:landscape) and (max-height:500px) and (pointer:coarse){
-  .masthead .mast-inner{justify-content:space-between;padding:max(.5rem,env(safe-area-inset-top)) 1rem .5rem}
-  .masthead #nav{position:fixed;inset:auto 0 0;z-index:8;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);background:var(--paper);padding:5px max(4px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
-  .masthead #nav a{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:48px;gap:3px;padding:4px 0;font:600 clamp(.66rem,3vw,.82rem) var(--sans)}
-  .masthead #nav .ui-icon{width:20px;height:20px}
-  main:not(:has(.story-dock)){padding-inline:max(.8rem,env(safe-area-inset-left)) max(.8rem,env(safe-area-inset-right));padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
-  .page-library .dictionary-controls{position:sticky;top:0;z-index:3;background:var(--paper);padding-block:.35rem}
+  main:not(:has(.story-dock)){
+    padding:max(.85rem,env(safe-area-inset-top)) max(.8rem,env(safe-area-inset-right)) calc(5rem + env(safe-area-inset-bottom)) max(.8rem,env(safe-area-inset-left))
+  }
+  .page .home-footer{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:0 1.15rem;padding:.3rem 0 0}
+  .page .home-footer nav{display:contents}
+  .page .home-footer small{grid-column:1/3;grid-row:1;font-size:.86rem}
+  .page .home-footer .text-link{display:inline-flex;align-items:center;min-height:44px;padding:0;font:600 .82rem var(--sans);justify-self:start}
+  .page .home-footer button.text-link{grid-column:3;grid-row:1;justify-self:end;color:var(--red)}
+
+  /* Keep the same switch and guide when they move into the filter sheet. */
+  .page:is(.page-library,.page-stories) .lib-controls{
+    display:flex;align-items:center;gap:.45rem;margin:0 0 .75rem;
+    position:sticky;top:0;z-index:3;background:var(--paper);padding-block:.35rem
+  }
+  .page .lib-search-box{flex:1;min-width:0}
+  .page .lib-controls .lib-search{height:44px;padding-inline:2.1rem .25rem;font-size:1rem}
+  .page .lib-search-box .ui-icon{left:.65rem}
+  .page .filter-trigger{position:relative;min-width:44px;padding:.6rem}
+  .page .filter-trigger .ui-icon{width:20px;height:20px}
+  .page .filter-trigger span:not(:empty){position:absolute;top:-.35rem;right:-.25rem;font-size:.7rem;line-height:1.1rem;min-width:1.1rem}
+  .page .library-summary,.page-library .filter-label{display:none}
+  .page-library .lib-controls .lib-review{padding:.55rem .7rem;font-size:.88rem;min-height:44px}
+  .page-library .dictionary-controls .practice-empty{left:auto;right:0;top:calc(100% + .5rem);bottom:auto}
+  .page .story-filters .library-help{margin-right:auto}
+  .page .story-filters .due-count{display:inline}
+  .page .story-filters .reading-switch{width:100%;max-width:none}
+  .page .story-filters .reading-switch button{width:100%;padding:0;border:0;background:transparent}
   .page-library .lib-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
-  .page-library .lib-tile{min-height:6rem;height:auto;scroll-margin-top:14rem}
+  .page-library .lib-tile{min-height:6rem;height:auto;scroll-margin-top:4rem}
   .page-stories .story-shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
   .page-stories .managed-story .shelf-copy{padding:.65rem}
   .page-stories .managed-story h2,.page-stories .managed-story .shelf-title{font-size:1.05rem}
@@ -26,26 +48,46 @@
   .page-home .story-shelf{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding:.3rem 0 .75rem}
   .page-home .story-shelf>li{flex:0 0 min(68%,15rem);scroll-snap-align:start}
   .page-home .home-hero .hero-art{max-height:30svh;object-fit:cover}
-  .page-progression .roadmap-scale{padding:0;margin:1rem 0}
-  .page-progression .roadmap-rail{display:flex;flex-direction:column;gap:.45rem;background:none;height:auto}
-  .page-progression .roadmap-rail::after,.page-progression .roadmap-marker::after{display:none}
-  .roadmap-rail .roadmap-marker{position:static;transform:none;order:-1;align-self:start;margin-bottom:.5rem}
+
+  /* Each stop and its description share a row, so expanding a test extends the path. */
+  .page-progression .roadmap-scale{padding:0;margin:1.25rem auto;width:min(100%,29rem)}
+  .page-progression .roadmap-rail{
+    --node:4rem;
+    display:grid;grid-template-columns:var(--node) minmax(0,1fr);grid-auto-rows:minmax(5.35rem,auto);
+    column-gap:1.25rem;align-items:center;background:none;height:auto;margin-inline:.4rem
+  }
+  .roadmap-scale .roadmap-rail::after,.roadmap-rail .roadmap-marker::after,.roadmap-rail .roadmap-tick::before{display:none}
+  .roadmap-rail::before{
+    content:'';position:absolute;inset:2.675rem auto 2.675rem calc(var(--node)/2 - 2px);width:4px;
+    background:linear-gradient(to bottom,var(--red) var(--position),var(--line) var(--position))
+  }
+  .roadmap-rail .roadmap-marker{position:static;transform:none;grid-area:1/2;justify-self:start;padding:.4rem .65rem}
   .roadmap-rail .roadmap-marker::before{content:'Current level  '}
-  .roadmap-rail .roadmap-tick{position:relative;left:auto!important;transform:none;display:flex;align-items:center;gap:.5rem;width:100%;min-height:50px;padding:.65rem .85rem .65rem 2.4rem;background:var(--surface);border:1px solid var(--line);border-radius:.7rem;font-size:1rem}
-  .roadmap-rail .roadmap-tick[aria-expanded=true]{border-color:var(--red)}
-  .roadmap-rail .roadmap-tick::after{content:attr(data-phase);font:500 .83rem var(--sans);margin-left:auto}
-  .roadmap-rail .roadmap-tick::before,.roadmap-rail .roadmap-tick.locked .ui-icon{left:1.2rem;top:50%}
-  .roadmap-rail .roadmap-test{margin:0 0 .5rem;padding:1rem}
+  .roadmap-rail .roadmap-tick{
+    position:relative;left:auto!important;transform:none;grid-area:var(--step)/1;display:grid;place-content:center;
+    width:var(--node);height:var(--node);padding:0;border-radius:50%;font:700 .93rem var(--sans);
+    background:var(--soft);color:var(--muted);box-shadow:0 4px var(--line);border:1px solid var(--line)
+  }
+  .roadmap-rail .roadmap-tick.reached{background:var(--red);color:var(--on-accent);border-color:transparent}
+  .roadmap-rail .roadmap-tick[aria-expanded=true]{outline:3px solid var(--red);outline-offset:4px}
+  .roadmap-rail .roadmap-tick:focus-visible{outline:3px dashed var(--ink);outline-offset:5px}
+  .roadmap-rail .roadmap-tick.locked .ui-icon{position:static;transform:none;justify-self:center;margin-bottom:2px;background:none;width:.9rem;height:.9rem;grid-row:1}
+  .roadmap-rail .roadmap-tick:not(:first-child)[aria-expanded=false]::after{
+    content:attr(data-phase);position:absolute;left:calc(100% + 1.25rem);top:50%;transform:translateY(-50%);
+    font:600 .95rem var(--sans);color:var(--muted)
+  }
+  .roadmap-rail:has(.roadmap-tick:first-child[aria-expanded=true]) .roadmap-marker{display:none}
+  .roadmap-rail .roadmap-test{grid-area:var(--step)/2;min-width:0;margin:.5rem 0;padding:.85rem;border-color:var(--red);overflow-wrap:anywhere}
   .roadmap-rail .roadmap-test[hidden]{display:none}
+  .roadmap-rail .roadmap-test h2{font-size:1.2rem}
+  .roadmap-rail .roadmap-test p{font-size:.92rem}
   .profile-collection summary{font:600 1.5rem var(--serif);cursor:pointer}
   .library-guide[open]{margin:auto 0 0;width:100%;max-width:none;padding-bottom:calc(1.25rem + env(safe-area-inset-bottom));border-radius:1.5rem 1.5rem 0 0}
   .page-settings fieldset,.page-profile section{min-width:0;overflow-wrap:anywhere}
   .page :is(input,select,textarea){max-width:100%;font-size:1rem}
   .page :is(button,.button,summary){touch-action:manipulation}
 }
-@media(max-height:700px){
-  .page-library .dictionary-controls{position:static}
-}
+
 @media(max-width:350px){
   .page-stories .managed-story .shelf-copy{padding:.45rem}
   .page-stories .story-metadata{font-size:.75rem}

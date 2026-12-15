@@ -95,6 +95,11 @@ async function renderList(context){
     history.replaceState(null,'',browse(result.page));
     toolbar.updateCount(result.total);
     practice.dueCount=result.dueCount;
+    const due=toolbar.controls.querySelector('.story-filters > button[aria-pressed]');
+    if(due && result.dueCount!=null){
+      const count=el('span',' ('+result.dueCount+')','due-count');
+      due.replaceChildren('Due for review',count);
+    }
     practice.update?.();
     grid.replaceChildren(...result.items.map(tileFor));
     if(!result.total){

@@ -1,6 +1,7 @@
 import {read,invalidate} from './visit-cache.js';
 import {recordRequest} from './timings.js';
 import {storyFragment} from './resume-route.js';
+export const phoneLayout='(max-width:640px), (orientation:landscape) and (max-height:500px) and (pointer:coarse)';
 const listeners = new Map();
 const routes = new Map();
 export function el(tag, text, className) {

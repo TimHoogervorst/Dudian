@@ -19,7 +19,7 @@
 .feedback-composer textarea::placeholder{color:var(--muted)}
 .feedback-send{justify-self:end;background:var(--red);border-color:var(--red);color:var(--on-accent,#fff8ea)}
 .feedback-error{margin:0;font: .9rem var(--sans)}.feedback-error:empty{display:none}
-.feedback-more{display:none}.chapter-text rt{user-select:none;-webkit-user-select:none}
+.story-feedback-actions{display:none}.chapter-text rt{user-select:none;-webkit-user-select:none}
 .chapter-text [data-glyph]::selection{background:transparent;color:inherit}
 .passage-picked{background:color-mix(in srgb,var(--ochre-ink,#9b671d) 28%,transparent);color:inherit}
 .selecting-passage{user-select:none}
@@ -42,5 +42,6 @@ main:has(>.page-with-footer){flex:1;display:flex;flex-direction:column;width:100
 .home-footer button.text-link{border:0;background:transparent}
 @media(max-width:640px),(orientation:landscape) and (max-height:500px) and (pointer:coarse){
 .page:is(.page-read,.page-introduction,.page-summary)>.home-footer{display:none}
-.feedback-more{display:block;text-align:right}.feedback-more summary{cursor:pointer}.feedback-more button{margin:.25rem}
+.story-feedback-actions{display:flex;justify-content:center;gap:1rem;margin-top:1.5rem;border-top:1px solid var(--line)}
+.story-feedback-actions button{background:none;border:0;padding:.6rem .25rem;color:var(--muted);font:600 .85rem var(--sans)}
 }

@@ -15,7 +15,7 @@ function translationToggle(english){
   return details;
 }
 
-export async function reader({root,parts,signal,onLeave}) {
+export async function reader({root,parts,signal,onLeave,present}) {
   const id=parts[0]||'tea-shop';
   const endpoint=(ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(id);
   if(!ui.guest && !cached(endpoint))await api(endpoint+'/opened',{},signal);
@@ -43,7 +43,7 @@ export async function reader({root,parts,signal,onLeave}) {
   if(parts[2]==='review'){
     const round=Number(parts[3]);
     if(!chapter.reviews?.some(r=>r.round===round))throw Error('Unknown word review.');
-    await reviewPage({root,story,position,round,signal,onLeave});
+    await reviewPage({root,story,position,round,signal,onLeave,present});
     return;
   }
   if(parts[1]===undefined){
@@ -57,7 +57,7 @@ export async function reader({root,parts,signal,onLeave}) {
     label:'Chapter '+(position.chapter+1)+' of '+story.chapters.length,baby,signal,
     translation:index=>translationToggle(chapter.translations?.[index])
   });
-  await api('/api/story-activity',{storyId:id,event:'start'},signal).catch(error=>{if(!signal.aborted)ui.notice(error.message);});
+  void api('/api/story-activity',{storyId:id,event:'start'},signal).catch(error=>{if(!signal.aborted)ui.notice(error.message);});
   if(signal.aborted)return;
   const controls=el('div',null,'reader-controls');
   const cursor=el('div',null,'paragraph-nav');
@@ -114,6 +114,7 @@ export async function reader({root,parts,signal,onLeave}) {
       else if(story.chapters[n])api(endpoint+'/completion',undefined,signal).catch(()=>{});
     }
   }
+  present?.();
   await ui.emit('reader',context);
   if(signal.aborted)return;
   showPosition(position.paragraph>0);

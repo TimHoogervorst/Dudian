@@ -6,21 +6,23 @@ These design decisions cover the learner-facing reader, including its dashboard,
 
 Use dedicated phone CSS and share content, actions and business logic across layouts. Choose layout according to available space and handle hover capability separately. Check portrait phones, short landscape screens and tablets.
 
-Keep Home, Library, Dictionary and Progression in a persistent bottom bar on phones and account access at the top right. Inside the reader, keep its existing dock in place of the bar. Preserve desktop navigation.
+Keep Home, Library, Dictionary, Progression and the profile menu in a persistent bottom bar on phones. Open Profile and Settings above the bar. Omit the phone masthead and automatic release notes. Inside a story, keep the reading dock and place feedback and passage selection below the content. Preserve desktop navigation.
+
+Use one row for search, Filters and the Dictionary Practice action. Place reading type or reading strength, help and the live result count inside Filters. In the mobile footer, pair © Dudian with Give feedback and put project links on a second row.
 
 | Screen | Phone layout |
 | --- | --- |
 | Home | Keep Start or Continue visible without scrolling on typical phones. Follow with compact weekly activity, progression and a horizontally scrollable row of recommendations. |
 | Library | Show two columns with cover, title, difficulty, progress and locked or completed states. Keep direct access to reading. Put descriptions and vocabulary previews in the introduction. |
 | Dictionary | Aim for three columns, adapting to width and longer words. Keep search and filters accessible and test a sticky toolbar on long lists. Show Hanzi, pinyin, strength colours, dots and the Perfect treatment. Tap once for the full entry, including English definitions and strength labels. |
-| Progression | Stack levels vertically and expand the next relevant milestone by default. Allow inspection of completed levels and locked prerequisites. Preserve scoring and progression rules. |
+| Progression | Connect round HSK buttons along a vertical path. Show the selected test beside its button and expand the next relevant milestone by default. Allow inspection of completed levels and locked prerequisites. Preserve scoring and progression rules. |
 | Profile | Stack sections with expandable details. |
 
 Keep essentials visible. Reserve hover for supplementary previews and offer explicit controls for details on touch devices. Keep primary actions one tap away without requiring a long press.
 
 Use compact phone headers, generous touch targets and safe-area spacing. Avoid horizontal page overflow. Give tablets more room for grids and details. Keep Dudian's typography, illustrations and colours. Use brief press feedback and subtle transitions, respect reduced motion and skip repeated entrance animations on cached pages.
 
-Preserve scroll position, search, filters, selected levels, expanded sections and loaded results when returning during a visit. Tapping the active tab returns to the top. Show cached content with local changes immediately and refresh quietly. Reserve skeletons for missing content.
+Preserve scroll position, search, filters, selected levels, expanded sections and loaded results when returning during a visit. Tapping the active tab returns to the top. Show cached content with local changes immediately and refresh quietly. Keep the previous view visible until the next view has content. After 150 ms, show a thin loading line. Keep the phone tab labels stationary while the highlight slides between them.
 
 Use shared bottom sheets for filters, sorting and short explanations. Give Dictionary entries and account settings full pages. Use compact confirmation dialogs, brief success messages and persistent, dismissible notices for synchronization problems. Keep spacing, animation, close controls and browser Back behaviour consistent. Avoid stacking overlays.
 

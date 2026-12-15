@@ -6,7 +6,7 @@ Open the Dictionary with characters and words from HSK 1 through 6. Search Chine
 
 Use the Library toolbar layout. Start with search on the left, followed by a single-select reading strength switch, Filters and Practice. Start on All. Selecting one strength moves the highlight to that symbol. Selecting All clears the strength filter. Right-align the count and circled help button below the toolbar. Count entries when both kinds are included, characters or words when only one kind is selected.
 
-On mobile, give search its own row. Pair the strength switch with Filters where space permits. Place Practice alongside the count and help button. On narrow screens give the switch its own row.
+On phones, keep search, Filters and Practice in a single row. Put the reading strength switch, help, due count and live result count inside the filter sheet. The Library uses the same layout with reading type in the sheet.
 
 Put HSK levels, entry type (字 Characters and 词 Words) and Due for review in Filters. Use the Library popover and mobile sheet conventions, including live results and an active selection count. Empty categories include all choices.
 

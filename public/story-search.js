@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {el} from './ui.js';
+import {el,phoneLayout} from './ui.js';
 import {readingIcon,readingTypes,swipe} from './library-guide.js';
 
 export const storyStatuses={new:'Not started',reading:'In progress',finished:'Finished'};
@@ -60,8 +60,7 @@ export function storyFilters(saved,signedIn){
   return filters;
 }
 
-function filterPanel(trigger,panel,signal){
-  const mobile=matchMedia('(max-width:640px), (orientation:landscape) and (max-height:500px) and (pointer:coarse)');
+function filterPanel(trigger,panel,signal,mobile){
   const close=()=>panel.close();
   trigger.setAttribute('aria-haspopup','dialog');
   trigger.setAttribute('aria-expanded','false');
@@ -139,7 +138,7 @@ export function browseToolbar(root,signal,onChange,config){
   const anchor=el('div',null,'filter-anchor');
   const trigger=el('button',null,'filter-trigger');
   const badge=el('span');
-  trigger.append(icon('filters'),'Filters',badge);
+  trigger.append(icon('filters'),el('b','Filters','filter-label'),badge);
   const panel=el('dialog',null,'story-filters');
   panel.setAttribute('aria-label','Filters');
   const header=el('header'),reset=el('button','Reset','library-quiet');
@@ -175,26 +174,48 @@ export function browseToolbar(root,signal,onChange,config){
   if(keys.length>1)controls.append(types);
   controls.append(anchor);
   root.append(controls,summary);
-  filterPanel(trigger,panel,signal);
+  const mobile=matchMedia(phoneLayout);
+  filterPanel(trigger,panel,signal,mobile);
+  const group=el('fieldset',null,'filter-switch');
+  group.append(el('legend',switchLabel));
+  help.addEventListener('click',()=>{if(panel.open)panel.close();});
+  function layout(){
+    search.placeholder=mobile.matches?'Search':config.placeholder;
+    if(mobile.matches){
+      header.querySelector('h2').after(help);
+      if(keys.length>1){
+        group.append(types);
+        header.after(group);
+      }
+    }else{
+      summary.append(help);
+      if(keys.length>1)anchor.before(types);
+      group.remove();
+    }
+    sync();
+  }
+  mobile.addEventListener('change',layout,{signal});
 
   function sync(){
     types.style.setProperty('--position',keys.indexOf(filters[switchKey]));
     keys.forEach((type,i)=>types.children[i].setAttribute('aria-pressed',String(type===filters[switchKey])));
-    let total=0;
+    let total=mobile.matches && filters[switchKey]?1:0;
     for(const {button,active} of pills){
       const pressed=active();
       button.setAttribute('aria-pressed',String(pressed));
       if(pressed)total++;
     }
     badge.textContent=total?String(total):'';
+    trigger.setAttribute('aria-label',total?'Filters, '+total+' active':'Filters');
   }
   function change(){sync();onChange();}
   reset.onclick=()=>{
     for(const key of Object.keys(categories))if(filters[key])filters[key].length=0;
     if(toggle)filters[toggle[0]]=false;
+    if(mobile.matches)filters[switchKey]='';
     change();
   };
-  sync();
+  layout();
   return {filters,controls,summary,updateCount(total){
     count.textContent=total.toLocaleString('en')+' '+config.noun(total);
     show.textContent='Show '+count.textContent;

@@ -2,7 +2,7 @@ import {setupGuide,progressionPages} from '../library-guide.js';
 import {testActions} from '../test-actions.js';
 import {displayLevel} from '../reading-progress.js';
 import {icon} from '../icons.js';
-import {api,el,link} from '../ui.js';
+import {api,el,link,phoneLayout} from '../ui.js';
 
 function phaseStatus(score,progress){
   if(score<=progress.passed)return progress.earnedPasses.includes(score)?'Passed':'Covered';
@@ -22,6 +22,7 @@ function hskScale(progress,filterButton){
     const tick=filterButton(i,i?'HSK '+i:'0');
     tick.className='roadmap-tick';
     tick.dataset.phase=i?phaseStatus(i,progress):'Start';
+    tick.style.setProperty('--step',i+1);
     tick.style.left=i/6*100+'%';
     if(level>=i)tick.classList.add('reached');
     if(i>0){
@@ -80,7 +81,7 @@ export function setup(ui){
       filters.set(score,button);
       return button;
     }
-    const phone=matchMedia('(max-width:640px), (orientation:landscape) and (max-height:500px) and (pointer:coarse)');
+    const phone=matchMedia(phoneLayout);
     let selected;
     phone.addEventListener('change',()=>select(selected),{signal});
     function select(score){
@@ -89,6 +90,7 @@ export function setup(ui){
         if(phone.matches)button.setAttribute('aria-expanded',String(value===score));
         else button.removeAttribute('aria-expanded');
       }
+      test.style.setProperty('--step',score+1);
       if(phone.matches)filters.get(score).after(test);
       else scale.after(test);
       if(score>0)showTest(score);

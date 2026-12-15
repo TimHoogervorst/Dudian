@@ -33,6 +33,9 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
   await db.pool.query("INSERT INTO story_art(id,status,image) SELECT id,'ready',$1 FROM stories WHERE id LIKE 'fixture-%'",[await readFile(new URL('../public/baobao.png',import.meta.url))]);
   await advancePlacement(db,{action:'choose-level',revision:0});
   await advancePlacement(db,{action:'confirm',revision:1,value:15});
+  const {setStrength}=await import('../src/strength.ts');
+  await setStrength(db,'character','茶','red');
+  await db.prepare("UPDATE item_encounters SET due_at=1 WHERE text='茶'").run();
   const token=randomBytes(32).toString('hex');
   await db.pool.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest('hex'),db.accountId]);
   const text={zh:'茶',en:'Tea'};
@@ -49,24 +52,100 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
   const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
   await page.context().addCookies([{url,name:'dudian_session',value:token}]);
   const errors=[];
+  let documents=0;
+  page.on('request',request=>{if(request.isNavigationRequest() && request.frame()===page.mainFrame())documents++;});
   page.on('pageerror',err=>errors.push(err.message));
   page.on('response',response=>{if(response.status()>=400)errors.push(response.status()+' '+response.url());});
   page.setDefaultTimeout(6000);
-  await page.addLocatorHandler(page.locator('dialog[open]').first(),async dialog=>dialog.evaluate(el=>el.close()));
+  await page.addLocatorHandler(page.locator('.library-guide[open]').first(),async dialog=>dialog.evaluate(el=>el.close()));
+  await page.addInitScript(()=>{
+    // Keep the first render independent of how fast the features API responds.
+    document.addEventListener('readystatechange',()=>{
+      if(document.readyState!=='interactive')return;
+      const request=window.fetch;
+      window.fetch=async(path,...args)=>{
+        if(path==='/api/features'){
+          window.fetch=request;
+          await new Promise(resolve=>setTimeout(resolve,250));
+        }
+        return request(path,...args);
+      };
+    });
+    window.logoFrames=[];
+    function inspectFrame(){
+      if(document.querySelector('.brand img')?.getClientRects().length)
+        window.logoFrames.push(document.querySelector('main > .page')?'navigation':'startup');
+      window.inspectLogo=requestAnimationFrame(inspectFrame);
+    }
+    requestAnimationFrame(inspectFrame);
+  });
   await page.goto(url+'/#/home');
   async function visit(route){
     await page.evaluate(r=>location.hash='#/'+r,route);
     await page.waitForSelector('.page-'+route.split('/')[0]);
-    await page.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(x=>x.close()));
+    assert.equal(await page.locator('#beta-info[open]').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,route);
   }
   await visit('home');
+  await page.evaluate(()=>{
+    const request=window.fetch;
+    window.fetch=async(path,...args)=>{
+      if(path==='/api/profile'||path==='/api/stories/mobile/opened'){
+        await new Promise(resolve=>setTimeout(resolve,220));
+      }
+      return request(path,...args);
+    };
+    window.navFaults=new Set();
+    function inspectPage(){
+      const content=document.querySelector('main > .page');
+      if(!content?.textContent.trim())navFaults.add('empty '+location.hash.split('/')[1]);
+      if(innerWidth<640){
+        const hovered=document.querySelector('#nav a:hover:not([aria-current])');
+        if(hovered && getComputedStyle(hovered).backgroundColor!=='rgba(0, 0, 0, 0)')
+          navFaults.add('duplicate tab highlight');
+        for(const tab of document.querySelectorAll('#nav a')){
+          if(getComputedStyle(tab).translate.split(' ').some(value=>Math.abs(parseFloat(value))>0))
+            navFaults.add('moving tab labels');
+        }
+      }
+      window.inspectPage=requestAnimationFrame(inspectPage);
+    }
+    inspectPage();
+  });
   assert.equal(await page.locator('#nav a:visible').count(),4);
-  await visit('stories');
+  assert.equal(await page.locator('.brand-group:visible').count(),0);
+  await page.locator('.profile-link').click();
+  assert.equal(await page.locator('.account-menu-links a:visible').count(),2);
+  await page.locator('.account-menu-links a[href="#/profile"]').tap();
+  await page.waitForSelector('.profile-hero');
+  await page.locator('#nav a[href="#/home"]').tap();
+  await page.waitForSelector('.page-home');
+  async function checkToolbar(){
+    const box=await page.locator('.lib-controls').boundingBox();
+    assert.ok(box.height<65);
+    assert.equal(await page.locator('.library-summary:visible').count(),0);
+    await page.locator('.filter-trigger').click();
+    await page.waitForSelector('.story-filters[open] .reading-switch');
+    await page.waitForSelector('.story-filters[open] .library-help');
+    await page.locator('.filter-show').click();
+  }
+  await page.locator('#nav a[href="#/stories"]').click();
+  await page.waitForSelector('.page-stories');
+  await checkToolbar();
   await page.waitForSelector('.managed-story');
   await page.waitForFunction(()=>[...document.images].every(x=>x.complete||x.loading==='lazy'));
   await page.waitForFunction(()=>[...document.images].some(img=>img.src.includes('/art/image')&&img.naturalWidth>0));
-  await visit('library');
+  await page.locator('#nav a[href="#/library"]').click();
+  await page.waitForSelector('.page-library .lib-review');
+  await page.setViewportSize({width:320,height:680});
+  await checkToolbar();
+  await page.waitForSelector('.lib-review');
+  const visiblePractice=await page.locator('.lib-review').innerText();
+  const due=await page.locator('.due-count').textContent();
+  assert.match(due,/\([1-9]\d*\)/);
+  assert.equal(visiblePractice,'Practice'+due);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.setViewportSize({width:375,height:812});
   await page.waitForSelector('.lib-tile');
   assert.equal(await page.locator('.tile-gloss:visible').count(),0);
   assert.equal(await page.locator('.lib-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
@@ -76,9 +155,26 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
   await page.locator('#nav a[href="#/library"]').click();
   await page.waitForSelector('.lib-grid');
   await page.waitForFunction(()=>window.scrollY>0);
-  await visit('progression');
+  await page.locator('#nav a[href="#/progression"]').click();
+  await page.waitForSelector('.page-progression');
+  assert.equal(documents,1,'tab switches should stay in the original document');
+  assert.deepEqual(await page.evaluate(()=>{
+    cancelAnimationFrame(window.inspectLogo);
+    return window.logoFrames;
+  }),[]);
+  const stop=await page.locator('.roadmap-tick').nth(2).boundingBox();
+  assert.ok(stop.width>=56 && stop.width===stop.height);
   await page.locator('.roadmap-tick.locked').last().click();
   await page.waitForSelector('.roadmap-rail .roadmap-test');
+  for(const name of ['stories','home','library','progression']){
+    await page.locator('#nav a[href="#/'+name+'"]').tap();
+  }
+  await page.waitForSelector('main:not([aria-busy]) > .page-progression:not([inert])');
+  await page.waitForFunction(()=>{
+    const nav=document.querySelector('#nav');
+    const current=nav.querySelector('a[href="#/progression"][aria-current="page"]');
+    return current && Math.abs(new DOMMatrix(getComputedStyle(nav,'::before').transform).m41-current.offsetLeft)<1;
+  });
   await page.evaluate(()=>performance.clearResourceTimings());
   await visit('stories');
   await page.waitForFunction(()=>[...document.images].some(img=>img.src.includes('/art/image')&&img.naturalWidth>0));
@@ -88,8 +184,18 @@ test('touch navigation, cover reuse and progress during a delayed save',async t=
   await page.waitForSelector('.roadmap-rail .roadmap-test');
   await page.setViewportSize({width:1024,height:768});
   assert.equal(await page.locator('#nav a:visible').count(),3);
+  assert.equal(await page.locator('.brand-group:visible').count(),1);
   await page.setViewportSize({width:375,height:812});
+  await visit('introduction/mobile');
+  await page.waitForSelector('.story-feedback-actions');
+  assert.equal(await page.locator('summary:text-is("More")').count(),0);
   await visit('read/mobile/0');
+  await page.waitForSelector('.story-feedback-actions');
+  assert.deepEqual(await page.evaluate(()=>{
+    cancelAnimationFrame(window.inspectPage);
+    return [...window.navFaults];
+  }),[]);
+  assert.equal(await page.locator('summary:text-is("More")').count(),0);
   await page.waitForSelector('.check-choices button').catch(async error=>{
     console.log(errors,await page.locator('main').innerText());throw error;
   });

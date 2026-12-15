@@ -5,13 +5,14 @@ import {api,el,link,ui} from './ui.js';
 import {addSpeaker} from './reader-audio.js';
 import {readerLayout,reviewHref,addCheckmark,markCompleted} from './reader-layout.js';
 
-export async function reviewPage({root,story,position,round,signal,onLeave}){
+export async function reviewPage({root,story,position,round,signal,onLeave,present}){
   const chapter=position.chapter,id=encodeURIComponent(story.id);
   const {center}=readerLayout(root,story,chapter,round);
   const heading=el('header',null,'chapter-heading');
   heading.append(el('p','After chapter '+(chapter+1),'overline'),el('h1','Word review '+round));
   const panel=el('section');
   center.append(heading,panel);
+  present?.();
   const endpoint='/api/stories/'+id+'/check/'+chapter;
   let [state,{pinyin}]=await Promise.all([api(endpoint+'?instant',undefined,signal),api('/api/reader-preferences',undefined,signal)]);
   let pending;

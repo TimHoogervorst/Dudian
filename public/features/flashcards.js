@@ -21,8 +21,11 @@ function libraryAction({root,practice}) {
   anchor.append(button,message);
   let pending=false;
   practice.update=()=>{
-    button.textContent=practice.dueCount?'Practice ('+practice.dueCount+')':'Practice';
-    button.disabled=pending || practice.dueCount===undefined;
+    const due=practice.dueCount;
+    button.textContent=due==null?'Practice':'Practice ('+due+')';
+    if(due==null)button.removeAttribute('aria-label');
+    else button.setAttribute('aria-label','Practice ('+due+' due)');
+    button.disabled=pending || due==null;
   };
   practice.update();
   button.onclick = async () => {
@@ -179,10 +182,10 @@ function draw(root,session) {
 }
 export function setup(ui) {
   ui.on('library',libraryAction);
-  ui.route('exercises',async ({root,parts,signal})=>{
+  ui.route('exercises',async ({root,parts,signal,present})=>{
     const session=await api('/api/practice/sets/'+encodeURIComponent(parts[0])+'/show',{zone:Intl.DateTimeFormat().resolvedOptions().timeZone},signal);
     if(signal?.aborted)return;
-    drawPractice(root,session,drawSummary);
+    drawPractice(root,session,drawSummary,present);
   });
   ui.route('cards',async ({root,parts})=>{
     const session = await api('/api/flashcards/sessions/'+encodeURIComponent(parts[0]));

@@ -16,9 +16,6 @@ export function setup(ui) {
     let content=root;
     if(story.cover){
       const {center,aside,definition}=readerLayout(root,story,-1);
-      const completion=ui.guest?{chapters:[]}:await api('/api/stories/'+encodeURIComponent(story.id)+'/completion',undefined,context.signal);
-      if(context.signal.aborted)return;
-      markCompleted(root,completion.chapters);
       content=center;
       const heading=el('header',null,'chapter-heading');
       heading.append(el('p','Introduction','overline'),el('h1',story.title));
@@ -26,6 +23,10 @@ export function setup(ui) {
       const article=readingText([story.cover.tokens]);
       addSpeaker(article.firstElementChild,'Listen to introduction',[{text:story.cover.teaser}],context.signal);
       showCover({...context,root:center},story,article);
+      context.present?.();
+const completion=ui.guest?{chapters:[]}:await api('/api/stories/'+encodeURIComponent(story.id)+'/completion',undefined,context.signal);
+      if(context.signal.aborted)return;
+      markCompleted(root,completion.chapters);
       await ui.emit('cover-reader',{...context,story,article,aside,definition,position:{chapter:-1},onStrengthChange(text,color){
         const card=root.querySelector('.cover-focus [data-word-card="'+CSS.escape(text)+'"]');
         card?.querySelector('.focus-state')?.replaceWith(focusState(color));

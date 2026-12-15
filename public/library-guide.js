@@ -40,7 +40,7 @@ function libraryPages(guest){
       [el('b','2'),'Medium','More reading and a few more questions.'],
       [el('b','3'),'Hard','Longer passages and more questions to test your understanding.']
     ]],
-    ['Discover reading types','These icons show the reading type. Select one beside Filters to narrow your search.',
+    ['Discover reading types','Choose a reading type to narrow your search. On phones, open Filters to find these icons.',
       Object.entries(readingTypes).map(([type,[label,,description]])=>[readingIcon(type),label,description])]
   ];
   if(!guest)pages.push(['Find your next read',['Look for the ',el('span','Recommended','fit-label recommended'),' badge on stories picked for you.'],[
@@ -72,7 +72,7 @@ export function dictionaryPages(guest){
     ]],
     ['Keep practising','Revisit familiar entries to keep them fresh.',[
       [icon('short'),'Due for review','After a week away, an entry can be due for a recall check.'],
-      [icon('dictionary'),'Practice (24)','The number shows how many reviews are due. You can still practise at zero.'],
+      [icon('dictionary'),'Practice','Start a session even when no reviews are due. On phones, check the due count in Filters.'],
       [icon('filters'),'Focus your practice','Practise up to ten entries matching your search and filters across all pages.']
     ]]];
 }

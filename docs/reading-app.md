@@ -8,7 +8,7 @@ The TypeScript web app runs locally in Docker. Learners create accounts with a u
 
 The progression for Book, Article, and Dialogue is described in [Reading types and progression](reading-types.md).
 
-1. Start on a dashboard showing reading activity and progress. Put Practice, Library, Progression, and Settings in the bottom navigation on mobile and at the top on desktop. Progression shows the current HSK progress score and the unlock requirements for each reading milestone.
+1. Start on a dashboard showing reading activity and progress. On phones, put Home, Library, Dictionary, Progression and the profile menu in the bottom bar. Keep desktop navigation at the top. Progression shows the current HSK progress score and the unlock requirements for each reading milestone.
 2. Choose Practice → Reading. Short, medium, and long stories contain one, two, and five chapters respectively. In the existing children’s book format, each easy chapter has one paragraph, medium has two, and hard has three or four. Aim for about 40 segmented words per paragraph.
 3. Choose Easy, Medium, or Hard when generating a story. Tailor the story to introduce new characters or revisit material the learner struggles with or has had little practice reading. A story at any difficulty may focus entirely on review. Preview the new characters with their meanings and pronunciations before reading.
 4. Validate the entire story before showing its introduction. Check the promised targets and vocabulary budget, then save its chapters and word annotations together so resumed sessions show the same text.

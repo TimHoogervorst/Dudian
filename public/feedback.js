@@ -117,7 +117,6 @@ export function feedbackFooter(page,name,parts,signal){
   const context={page:titles[name]??name};
   if(storyPage)Object.assign(context,{version:Number(page.dataset.storyVersion),storyId:page.dataset.storyId??parts[0],title:page.dataset.storyTitle??page.querySelector('h1')?.textContent,chapter:page.dataset.feedbackChapter});
   const open=()=>feedbackForm(context,signal);
-  if(['home','library','stories','profile','progression'].includes(name))page.classList.add('page-with-footer');
   const footer=el('footer',null,'home-footer'),nav=el('nav');
   nav.setAttribute('aria-label','Project links');
   const repo='https://github.com/TimHoogervorst/Dudian';
@@ -126,11 +125,11 @@ export function feedbackFooter(page,name,parts,signal){
   nav.append(link('GitHub',repo,'text-link'),link('AGPL-3.0',repo+'/blob/main/LICENSE','text-link'),link('Data credits',repo+'/blob/main/data/NOTICE.md','text-link'),feedback);
   footer.append(el('small','© Dudian'),nav);page.append(footer);
   if(storyPage){
-    const more=el('details',null,'feedback-more');more.append(el('summary','More'),action('Give feedback',open));
-    const heading=page.querySelector('.chapter-heading')??page.querySelector('h1');
-    heading?.after(more);
+    const actions=el('div',null,'story-feedback-actions');
+    actions.append(action('Give feedback',open));
+    footer.before(actions);
     const article=page.querySelector('.chapter-text');
-    if(article)passageSelection(article,more,context,signal);
+    if(article)passageSelection(article,actions,context,signal);
   }
 }
 
@@ -203,7 +202,7 @@ function passageSelection(article,menu,context,signal){
   window.addEventListener('scroll',reposition,{signal,capture:true});
   window.addEventListener('resize',reposition,{signal});
   menu.append(action('Select passage',()=>{
-    clear();menu.open=false;picking=true;
+    clear();picking=true;
     article.closest('.reader-grid')?.querySelector('.dictionary')?.classList.remove('has-word');
     article.classList.add('selecting-passage');show([]);
   }));

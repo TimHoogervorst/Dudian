@@ -5,7 +5,7 @@ import {api,el,link,ui} from './ui.js';
 import {formats} from './practice-formats.js';
 export {choicePrompt,matching} from './practice-formats.js';
 
-export function drawPractice(root,session,summary){
+export function drawPractice(root,session,summary,present){
   root.replaceChildren();
   const dictionary=history.state?.dictionaryReturn??'#/library';
   if(session.emptyMessage){
@@ -26,6 +26,7 @@ export function drawPractice(root,session,summary){
   title.tabIndex=-1;
   card.append(counter,progress,title);
   root.append(header,card);
+  present?.();
   title.focus();
   const controls=el('fieldset',null,'practice-controls');
   controls.setAttribute('aria-label',format.title);

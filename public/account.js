@@ -15,7 +15,7 @@ export function accountMenu(username,guestLabel){
   const toggle=el('button',null,'profile-link');
   toggle.setAttribute('aria-label','Account menu for '+username);
   toggle.title='Account menu';
-  toggle.append(icon('person'));
+  toggle.append(icon('person'),el('span',guestLabel?'Account':'Profile','profile-tab-label'));
   const links=el('div',null,'account-menu-links');
   links.id='account-menu-links';
   toggle.setAttribute('aria-controls',links.id);
