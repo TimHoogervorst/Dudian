@@ -55,7 +55,7 @@ export async function readerChapters(store:ReadingStore,story:Story,statusFor?:A
   });
 }
 
-export async function chapterCheck(store:ReadingStore,id:string,index:number) {
+export async function chapterCheck(store:ReadingStore,id:string,index:number,instant=false) {
   const story=await store.story(id),chapter=story.chapters[index];
   if(!chapter?.questions)throw new HttpError(404,'This chapter has no comprehension check.');
   const completion=await completionFor(store,id);
@@ -74,10 +74,10 @@ export async function chapterCheck(store:ReadingStore,id:string,index:number) {
       const pinyin=(source?.text===q.word?source.pinyin:undefined)??catalog.get('word',q.word,String(q.sense))?.senses.find(s=>s.id===q.sense)?.pinyin
         ??catalog.get('word',q.word)?.senses[0]?.pinyin;
       return {questionIndex:i,reviewRound:q.reviewRound,prompt:{zh:q.word,pinyin},choices:q.choices.map(c=>({en:c.en})),
-        choice:row?.choice??null,correct:answered?q.correct:undefined};
+        choice:row?.choice??null,correct:answered||instant?q.correct:undefined};
     }
     return {questionIndex:i,prompt:display(q.prompt,languages.prompt),choices:q.choices.map(c=>display(c,languages.choices)),english,choice:row?.choice??null,
-      correct:answered?q.correct:undefined,evidence:answered?sentenceText(chapter.paragraphs[q.paragraph],q.token):undefined};
+      correct:answered||instant?q.correct:undefined,evidence:answered||instant?sentenceText(chapter.paragraphs[q.paragraph],q.token):undefined};
   }).filter(q=>q!==null);
   return {questionVersion:story.questionVersion,reviewVersion:story.reviewVersion,title:chapter.title,questions,completion,next:story.chapters.findIndex((_,i)=>!completion.chapters.includes(i))};
 }
@@ -124,5 +124,5 @@ export async function updateCheck(store:ReadingStore,id:string,index:number,inpu
     }
 
   });
-  return await chapterCheck(store,id,index);
+  return await chapterCheck(store,id,index,true);
 }

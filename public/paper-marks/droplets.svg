@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <g fill="#b49460" fill-opacity=".18" stroke="#896636" stroke-opacity=".86">
+    <path d="M16 83q-1-11 13-14c10-3 14 5 14 12q-1 12-15 12-10-1-12-10z"/>
+    <path d="M68 29c1-8 12-13 18-7q9 11-2 16c-11 3-17-1-16-9z"/>
+    <ellipse cx="54" cy="54" rx="6" ry="5"/><circle cx="95" cy="50" r="3"/>
+    <circle cx="63" cy="82" r="2"/><circle cx="44" cy="101" r="3.5"/>
+  </g>
+  <path fill="none" stroke="#79562a" stroke-width="1.6" d="M17 85q5 11 19 6M69 32q3 10 16 5"/>
+</svg>

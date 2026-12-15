@@ -1,3 +1,4 @@
+import {save} from '../reader-sync.js';
 import {el,link,api} from '../ui.js';
 
 import {mountCheck} from './check.js';
@@ -31,15 +32,17 @@ export function setup(ui) {
     finish.onclick=async ()=>{
       finish.disabled=true;
       try{
-        await context.flushWordActions?.();
-        await context.flushActiveTime?.();
-        if(context.signal.aborted)return;
-        const result=await api(base+'/complete',{chapter:position.chapter,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+        context.flushWordActions?.().catch(error=>ui.notice(error.message));
+        context.flushActiveTime?.().catch(error=>ui.notice(error.message));
+        const saving=save(base+'/complete',{chapter:position.chapter,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+        const chapters=[...state.chapters,position.chapter];
+        show({chapters,finished:chapters.length===story.chapters.length});
+        const result=await saving;
         if(context.signal.aborted)return;
         show(result);
         await ui.emit('finished',{...context,completion:result});
         if(result.finished && ui.routes.has('summary'))ui.navigate('/summary/'+encodeURIComponent(story.id));
-      }catch(error){ui.notice(error.message);}
+      }catch(error){if(!context.signal.aborted){show(state);ui.notice(error.message);}}
       finally{finish.disabled=false;}
     };
     show(state);

@@ -1,4 +1,7 @@
+import {read,invalidate} from './visit-cache.js';
+import {recordRequest} from './timings.js';
 import {storyFragment} from './resume-route.js';
+export const phoneLayout='(max-width:640px), (orientation:landscape) and (max-height:500px) and (pointer:coarse)';
 const listeners = new Map();
 const routes = new Map();
 export function el(tag, text, className) {
@@ -25,9 +28,17 @@ export function link(label,href,className) {
   return a;
 }
 export async function api(path,data,signal,keepalive=false,headers={}) {
+  if(data===undefined)return read(path,signal,s=>request(path,data,s,keepalive,headers));
+  const result=await request(path,data,signal,keepalive,headers);
+  invalidate(path,data,result);
+  return result;
+}
+async function request(path,data,signal,keepalive,headers){
+  const start=performance.now();
   const options = data===undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)};
   const res=await fetch(path,{...options,headers:{...options.headers,...headers},signal,keepalive});
   const result=await res.json();
+  recordRequest(start,res.headers?.get?.('Server-Timing'));
   if(res.status===401 && ['/','/index.html'].includes(location.pathname) && sessionStorage.getItem('dudian.reader')){
     sessionStorage.setItem('dudian.resume.user',sessionStorage.getItem('dudian.reader'));
     sessionStorage.setItem('dudian.resume.route',storyFragment(location.hash));

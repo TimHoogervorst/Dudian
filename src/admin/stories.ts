@@ -1,7 +1,9 @@
+import {ensureDraft,versionAction} from './versions.ts';
 import {generateText} from '../provider.ts';
 import {generateQuestions} from '../quiz-generation.ts';
 import {storyDifficulty} from '../story-difficulty.ts';
-import {catalogBackground} from './jobs.ts';
+import {catalogBackground} from './exercises.ts';
+import {checkList,textApproved} from './review.ts';
 import {isTranslation,untranslated} from '../paragraph-translation.ts';
 import {randomUUID,createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
@@ -30,17 +32,31 @@ async function finishAction(db:PoolClient,jobId?:string){
   if(jobId)await db.query("UPDATE catalog_jobs SET stage='completed',detail=NULL,checkpoint=NULL WHERE id=$1",[jobId]);
 }
 
-export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
-  const row=(await pool.query('SELECT content FROM stories WHERE id=$1',[id])).rows[0];
+async function exerciseSource(pool:Pool,id:string){
+  await transaction(pool,db=>ensureDraft(db,id));
+  const row=(await pool.query(`SELECT content,revision,checks,plan,
+    (SELECT rules FROM story_exceptions WHERE id=d.id) rules,
+    (SELECT s.content FROM stories s WHERE s.id=d.id AND d.checks='{}'::jsonb) AS published
+    FROM story_drafts d WHERE id=$1`,[id])).rows[0];
   if(!row)throw new HttpError(404,'Story not found.');
+  // Legacy catalog actions can replace exercises repeatedly on a published
+  // reading. Once draft review begins, require its own current approvals.
+  const reading=(story:Story)=>JSON.stringify([story.title,story.cover?.teaser,story.storyLevel,
+    story.chapters.map(c=>[c.title,c.translations,c.paragraphs.map(p=>p.map(t=>t.text))])]);
+  if(!(row.published&&reading(row.published)===reading(row.content))&&!textApproved(checkList(row,false)))
+    throw new HttpError(409,'Approve the text before generating exercises.');
+  return row;
+}
+
+export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
+  const row=await exerciseSource(pool,id);
   const story:Story=row.content;
-  const original=JSON.stringify(story);
+  const approved:Story|undefined=Object.keys(row.checks).length?structuredClone(story):undefined;
   const work=await chapterWork(pool,jobId,story);
-  const removed:{chapter:number,first:number}[]=[];
   const request=(await pool.query("SELECT request FROM catalog_jobs WHERE story_id=$1 AND NOT (request ? 'action') LIMIT 1",[id])).rows[0]?.request;
   const savedFocus=[...new Set([...(story.preview?.characters??[]).map(c=>c.text),
     ...story.chapters.flatMap(c=>c.focus??[]).filter(c=>[...c].length===1)])];
-  const teaching:string[]=request?.plannedCharacters??story.reviewTeachingCharacters??
+  const teaching:string[]=story.reviewTeachingCharacters??request?.plannedCharacters??
     (savedFocus.length?savedFocus:request?.characters??(request?.character?[request.character]:[]));
   const tokens=story.chapters.flatMap(c=>c.paragraphs.flat());
   // The bundled reading predates inline dictionary IDs.
@@ -54,8 +70,6 @@ export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
   const practiced=new Map<string,Token>();
   for(const [chapter,section] of story.chapters.entries()){
     const previous=section.questions??[];
-    const first=previous.findIndex(q=>q.reviewRound);
-    if(first>=0)removed.push({chapter,first});
     const questions=previous.filter(q=>!q.reviewRound);
     const round=rounds.findIndex(r=>r.chapter===chapter);
     if(round>=0){
@@ -67,7 +81,7 @@ export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
     if(section.questions||questions.length)section.questions=questions;
   }
   // A supporting review word does not expand the catalog's planned teaching budget.
-  const focus=new Set(teaching.length||request?.focusCount===0?teaching:
+  const focus=new Set(story.reviewTeachingCharacters!==undefined||teaching.length||request?.focusCount===0?teaching:
     [...practiced.keys()].flatMap(w=>[...w].filter(c=>catalog.characterLevel(c)===band)));
   const evidence=new Map<string,Token>();
   for(const c of story.chapters){
@@ -84,21 +98,23 @@ export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
   }),wordReview:[...practiced.values()].map(({text,pinyin,meaning})=>({text,pinyin,meaning}))};
   story.reviewTeachingCharacters=teaching;
   story.reviewVersion=randomUUID();
+  if(approved){
+    for(const [index,c] of approved.chapters.entries())c.questions=story.chapters[index].questions;
+    approved.reviewVersion=story.reviewVersion;
+    (approved.preview??={characters:[],review:[]}).wordReview=story.preview.wordReview;
+  }
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock(128015,hashtext($1))',[id]);
-    const updated=await db.query('UPDATE stories SET content=$2 WHERE id=$1 AND content=$3::jsonb',[id,JSON.stringify(story),original]);
+    const updated=await db.query('UPDATE story_drafts SET content=$2 WHERE id=$1 AND revision=$3',[id,JSON.stringify(approved??story),row.revision]);
     if(!updated.rowCount)throw new HttpError(409,'The story changed. Retry with the current story.');
-    for(const {chapter,first} of removed)await db.query('DELETE FROM quiz_attempts WHERE story_id=$1 AND chapter=$2 AND question >= $3',[id,chapter,first]);
     await finishAction(db,jobId);
     return {cards:rounds.reduce((n,r)=>n+r.words.length,0),focus:[...evidence.keys()]};
   });
 }
 
-export async function regenerateQuestions(pool:Pool,id:string,write=generateText,jobId?:string){
-  const row=(await pool.query('SELECT content FROM stories WHERE id=$1',[id])).rows[0];
-  if(!row)throw new HttpError(404,'Story not found.');
+export async function regenerateQuestions(pool:Pool,id:string,write=generateText,jobId?:string,target?:{chapter?:number;question?:number}){
+  const row=await exerciseSource(pool,id);
   const story:Story=row.content;
-  const original=JSON.stringify(story);
   const plan={difficulty:story.difficulty??'easy' as const,storyLevel:story.storyLevel,
     newCharacters:story.preview?.characters.map(c=>c.text)??[],reviewCharacters:story.preview?.reviewCharacters,
     newWords:story.preview?.words?.map(w=>w.text)??[],reviewWords:story.preview?.review.map(w=>w.text)??[],
@@ -107,6 +123,7 @@ export async function regenerateQuestions(pool:Pool,id:string,write=generateText
   const counts:{oldCount:number;count:number}[]=[];
   const work=await chapterWork(pool,jobId,story);
   for(const [index,chapter] of story.chapters.entries()){
+    if(target?.chapter!==undefined&&target.chapter!==index)continue;
     const previous=chapter.questions??[];
     const reviews=previous.filter(q=>q.reviewRound);
     const oldCount=previous.length-reviews.length;
@@ -117,57 +134,29 @@ export async function regenerateQuestions(pool:Pool,id:string,write=generateText
     const tokens=source.paragraphs.flat();
     const allowed=new Set([...catalogBackground,...chapter.names??[],...tokens.flatMap(t=>t.cast?[t.text]:t.entry?[t.entry]:[]),
       ...previous.filter(q=>!q.reviewRound).flatMap(q=>[q.prompt,...q.choices].flatMap(part=>part.words??[]))]);
-    const questions=await work(index,'questions',()=>generateQuestions(source,plan,[...allowed],write,undefined,count));
-    chapter.questions=[...questions,...reviews];
+    const siblings=target?.question===undefined?[]:previous.filter((q,i)=>!q.reviewRound&&i!==target.question);
+    const questions=await work(index,'questions',()=>generateQuestions(source,plan,[...allowed],write,undefined,target?.question===undefined?count:1,siblings));
+    if(target?.question!==undefined){
+      if(!previous[target.question]||previous[target.question].reviewRound)throw new HttpError(400,"Unknown question.");
+      previous[target.question]=questions[0];
+    }else chapter.questions=[...questions,...reviews];
     counts.push({oldCount,count});
-    total+=count;
+    total+=questions.length;
   }
   story.questionVersion=randomUUID();
   if(counts.some(({oldCount,count})=>oldCount!==count))story.reviewVersion=randomUUID();
   await transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock(128015,hashtext($1))',[id]);
-    const updated=await db.query('UPDATE stories SET content=$2 WHERE id=$1 AND content=$3::jsonb',[id,JSON.stringify(story),original]);
+    const updated=await db.query('UPDATE story_drafts SET content=$2 WHERE id=$1 AND revision=$3',[id,JSON.stringify(story),row.revision]);
     if(!updated.rowCount)throw new HttpError(409,'The story changed while questions were being generated. Retry with the current story.');
-    // Preserve completed learners' original quiz accuracy before replacing indexed answers.
-    await db.query(`UPDATE story_completions c SET quiz_result=(
-      SELECT jsonb_build_object('total',count(*),'correct',count(*) FILTER (WHERE a.choice=(q.value->>'correct')::int))
-      FROM quiz_attempts a CROSS JOIN LATERAL
-        (SELECT ($2::jsonb->'chapters'->a.chapter->'questions'->a.question) AS value) q
-      WHERE a.story_id=c.story_id AND a.account_id=c.account_id AND a.choice IS NOT NULL
-        AND q.value IS NOT NULL AND q.value->>'reviewRound' IS NULL
-    ) WHERE c.story_id=$1 AND c.quiz_result IS NULL`,[id,original]);
-    for(const [chapter,{oldCount,count}] of counts.entries()){
-      await db.query('DELETE FROM quiz_attempts WHERE story_id=$1 AND chapter=$2 AND question<$3',[id,chapter,oldCount]);
-      if(oldCount!==count){
-        await db.query(`WITH moved AS (DELETE FROM quiz_attempts WHERE story_id=$1 AND chapter=$2 RETURNING *)
-          INSERT INTO quiz_attempts(account_id,story_id,chapter,question,english,choice)
-          SELECT account_id,story_id,chapter,question+$3,english,choice FROM moved`,[id,chapter,count-oldCount]);
-      }
-    }
     await finishAction(db,jobId);
   });
   return {questions:total};
 }
 
-export async function deleteCatalogStory(pool:Pool,id:string){
-  await transaction(pool,async db=>{
-    await db.query("SELECT pg_advisory_xact_lock(128015,hashtext($1))",[id]);
-    if(!(await db.query('SELECT id FROM stories WHERE id=$1 FOR UPDATE',[id])).rowCount)throw new HttpError(404,'Story not found.');
-    for(const table of ['positions','hidden_stories','opened_stories','story_completions','chapter_completions',
-      'pending_story_points','story_awards','story_character_points','story_ratings','quiz_attempts','reading_advances',
-      'reading_intervals','word_actions']){
-      await db.query('DELETE FROM '+table+' WHERE story_id=$1',[id]);
-    }
-    await db.query('DELETE FROM story_art WHERE id=$1',[id]);
-    await db.query('DELETE FROM story_levels WHERE id=$1',[id]);
-    await db.query("UPDATE catalog_jobs SET stage='deleted',story_id=NULL,detail=NULL,pending_light=NULL,checkpoint=NULL WHERE story_id=$1",[id]);
-    await db.query('DELETE FROM generation_job WHERE "storyId"=$1',[id]);
-    await db.query('DELETE FROM stories WHERE id=$1',[id]);
-  });
-}
-
 export async function fillTranslations(pool:Pool,id:string,write=generateText){
-  const row=(await pool.query('SELECT content FROM stories WHERE id=$1',[id])).rows[0];
+  await transaction(pool,db=>ensureDraft(db,id));
+  const row=(await pool.query('SELECT content,revision FROM story_drafts WHERE id=$1',[id])).rows[0];
   if(!row)throw new HttpError(404,'Story not found.');
   let filled=0;
   const story:Story=row.content;
@@ -182,7 +171,7 @@ export async function fillTranslations(pool:Pool,id:string,write=generateText){
     if(!Array.isArray(english)||english.length!==missing.length||!english.every(isTranslation))
       throw new HttpError(502,'The chapter needs one English translation per missing paragraph. Retry this story.');
     filled+=await transaction(pool,async db=>{
-      const latest=(await db.query('SELECT content FROM stories WHERE id=$1 FOR UPDATE',[id])).rows[0]?.content as Story|undefined;
+      const latest=(await db.query('SELECT content FROM story_drafts WHERE id=$1 FOR UPDATE',[id])).rows[0]?.content as Story|undefined;
       const current=latest?.chapters[index];
       if(!current||JSON.stringify(current.paragraphs.map(tokens=>tokens.map(t=>t.text).join('')))!==JSON.stringify(paragraphs))
         throw new HttpError(409,'The chapter changed. Reopen the story before filling its translations.');
@@ -191,10 +180,13 @@ export async function fillTranslations(pool:Pool,id:string,write=generateText){
       missing.forEach((paragraph,i)=>{
         if(!isTranslation(translations[paragraph])){translations[paragraph]=english[i].trim();count++;}
       });
-      if(count)await db.query('UPDATE stories SET content=jsonb_set(content,$1::text[],$2::jsonb) WHERE id=$3',
+      if(count)await db.query('UPDATE story_drafts SET content=jsonb_set(content,$1::text[],$2::jsonb) WHERE id=$3',
         [['chapters',String(index),'translations'],JSON.stringify(translations),id]);
       return count;
     });
   }
   return {filled};
+}
+export async function deleteCatalogStory(pool:Pool,id:string){
+  return versionAction(pool,id,'delete',{});
 }

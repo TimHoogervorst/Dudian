@@ -64,7 +64,7 @@ Guests and signed-in learners can send written feedback privately to the team wi
 
 Readers can select and copy Chinese text while pinyin is visible. Copy only the selected Chinese text. Preserve tap-to-open word lookup. Allow feedback on a selection as short as one character and include the selected text, its surrounding sentence, and the pronunciation shown to the reader.
 
-Support direct text selection in introductions and chapters. On phones, offer **Select passage** and general **Give feedback** under **More**. Tap a character to select it and an end character to extend the range. Show a muted highlight and compact pencil, copy, and close controls beside the selection.
+Support direct text selection in introductions and chapters. On phones, offer **Give feedback** below the story content and **Select passage** when there is chapter text. Tap a character to select it and an end character to extend the range. Show a muted highlight and compact pencil, copy, and close controls beside the selection.
 
 The pencil opens **Story feedback** beside the passage. Show the story title and chapter above the comment field. Preserve the selected text, surrounding sentence, and displayed pronunciation with the submission. The completion screen also offers a whole-story comment.
 

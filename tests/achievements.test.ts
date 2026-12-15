@@ -29,7 +29,7 @@ test('historical Books count toward bronze while calendar awards use captured lo
   await Promise.all([finishChapter(store,'tea-shop',1,time,'Asia/Tokyo'),finishChapter(store,'tea-shop',1,time,'Asia/Tokyo')]);
   const [award]=(await storySummary(store,'tea-shop')).badges;
   assert.deepEqual(award,{id:'book',count:10,tier:1,next:50,gain:1,upgraded:true});
-  assert.deepEqual(await readingCounts(db),{book:10,dialogue:0,article:0,morning:1,weekday:1,weekdays:[1]});
+  assert.deepEqual(await readingCounts(db),{book:10,dialogue:0,scenario:0,morning:1,weekday:1,weekdays:[1]});
 });
 
 test('Library bronze counts finished sets once, including wrong answers',async()=>{

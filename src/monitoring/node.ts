@@ -49,5 +49,9 @@ export async function browserMonitoringScript(service:'reader'|'admin') {
   if (!config) return '';
   bundle ??= readFile(new URL('../../node_modules/.cache/dudian/monitor.js',import.meta.url),'utf8')
     .catch(error=>{bundle=undefined;throw error;});
-  return `(()=>{const monitoringConfig=${JSON.stringify(config)};\n${await bundle}\n})();`;
+  const rate=Number(process.env.SENTRY_PERFORMANCE_SAMPLE_RATE??0.1);
+  const settings=service==='reader' && process.env.SENTRY_PERFORMANCE_ENABLED==='true'
+    ?{...config,rate:rate>=0&&rate<=1?rate:0.1,slow:process.env.SENTRY_SLOW_INTERACTIONS_ENABLED!=='false'}
+    :config;
+  return `(()=>{const monitoringConfig=${JSON.stringify(settings)};\n${await bundle}\n})();`;
 }

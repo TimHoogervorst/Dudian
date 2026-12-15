@@ -17,16 +17,17 @@ export async function submitFeedback(pool:Pool,input:any){
   const storyId=field(source.storyId,256)||null;
   if(kind==='story'&&!storyId)throw new HttpError(400,'Choose a story.');
   const context:Record<string,string|number>={};
-  for(const name of ['paragraph','quoteOffset']){
+  for(const name of ['paragraph','quoteOffset','paragraphOffset']){
     if(Number.isSafeInteger(source[name])&&source[name]>=0)context[name]=source[name];
   }
   for(const name of ['page','title','chapter','quote','sentence','pinyin']){
     context[name]=field(source[name],name==='page'?120:12000);
   }
   if(storyId){
-    const row=(await pool.query('SELECT title FROM stories WHERE id=$1',[storyId])).rows[0];
+    const row=(await pool.query(`SELECT coalesce(v.content->>'title',s.title) title,coalesce(v.version,s.publication) version
+      FROM stories s LEFT JOIN story_versions v ON v.id=s.id AND v.version=$2 WHERE s.id=$1`,[storyId,Number.isSafeInteger(source.version)?source.version:null])).rows[0];
     if(!row)throw new HttpError(404,'Story no longer available.');
-    context.title=row.title;
+    context.title=row.title;context.version=row.version;
   }
   const id=input.requestId;
   if(typeof id!=='string'||!/^[a-f0-9]{32}$/i.test(id))throw new HttpError(400,'Open the feedback form and try again.');

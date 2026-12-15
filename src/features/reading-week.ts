@@ -8,7 +8,7 @@ export default readerFeature(store=>({
   if(req.method==='GET'&&url.pathname==='/api/reading-week'){
     json(200,await operations.readingWeek(Date.now(),url.searchParams.get('zone')??'UTC'));
   }else if(req.method==='POST'&&url.pathname==='/api/reading-interval'){
-    const value=await body();await operations.recordInterval(value?.storyId,value?.chapter,value?.duration);
+    const value=await body();await operations.recordInterval(value?.storyId,value?.chapter,value?.duration,Date.now(),value?.actionKey);
     json(200,{ok:true});
   }else return false;
   return true;

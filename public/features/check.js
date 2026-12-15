@@ -1,3 +1,6 @@
+import {remember} from '../visit-cache.js';
+import {save} from '../reader-sync.js';
+import {measure} from '../timings.js';
 import {answerFeedback,comprehensionChoices,gradeChoice,questionCard} from '../question-card.js';
 import {markCompleted,reviewHref} from '../reader-layout.js';
 
@@ -12,9 +15,9 @@ export async function mountCheck(ui,context){
   const root=el('section',null,'inline-check');
   controls.after(root);
   const endpoint='/api/stories/'+id+'/check/'+chapter;
-  let [state,{pinyin}]=await Promise.all([api(endpoint,undefined,signal),api('/api/reader-preferences',undefined,signal)]);
+  let [state,{pinyin}]=await Promise.all([api(endpoint+'?instant',undefined,signal),api('/api/reader-preferences',undefined,signal)]);
   const visibleTranslations=new Set();
-  let pending;
+  let pending,sequence=0;
   onLeave(()=>pending);
   function chinese(item,interactive){
     if(item.lang==='en'){const span=el('span',item.en);span.lang='en';return span;}
@@ -55,6 +58,39 @@ export async function mountCheck(ui,context){
     root.replaceChildren();
     async function act(input){
       if(pending)return;
+      const q=state.questions[input.question];
+      if(input.action==='answer' && q.choice===null && Number.isInteger(q.correct)){
+        const finish=measure('answer',true);
+        const turn=++sequence;
+        q.choice=input.choice;
+        const body={...input,question:q.questionIndex,questionVersion:state.questionVersion,zone:Intl.DateTimeFormat().resolvedOptions().timeZone};
+        // Both flushes enqueue synchronously, before the answer.
+        context.flushWordActions?.().catch(error=>ui.notice(error.message));
+        context.flushActiveTime?.().catch(error=>ui.notice(error.message));
+        const result=save(endpoint,body);
+        if(state.questions.every(item=>item.choice!==null) && !state.completion.chapters.includes(chapter)){
+          state.completion.chapters.push(chapter);
+          state.next=story.chapters.findIndex((_,i)=>!state.completion.chapters.includes(i));
+          state.completion.finished=state.next<0;
+        }
+        remember(endpoint+'?instant',state);
+        render(input.question,input.action);
+        finish();
+        try{
+          const confirmed=await result;
+          if(signal.aborted)return;
+          if(confirmed.questions.find(item=>item.questionIndex===q.questionIndex)?.choice!==input.choice)
+            ui.notice('This question already had a saved answer. Showing the saved choice.');
+          if(sequence===turn){
+            state=confirmed;
+            remember(endpoint+'?instant',state);
+            render();
+          }
+        }catch(error){
+          if(!signal.aborted){ui.notice(error.message);location.reload();}
+        }
+        return;
+      }
       const buttons=root.querySelectorAll('button:enabled');
       buttons.forEach(b=>b.disabled=true);
       try{
@@ -63,7 +99,7 @@ export async function mountCheck(ui,context){
             await context.flushWordActions?.();
             await context.flushActiveTime?.();
           }
-          return api(endpoint,{...input,question:state.questions[input.question].questionIndex,questionVersion:state.questionVersion,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+          return save(endpoint,{...input,question:state.questions[input.question].questionIndex,questionVersion:state.questionVersion,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
         })();
         state=await pending;
         if(!signal.aborted){
@@ -108,7 +144,7 @@ export async function mountCheck(ui,context){
           const en=el('small',c.en);en.lang='en';en.hidden=!translation.open;button.append(en);
         }
         button.disabled=q.choice!==null;
-        gradeChoice(button,j,q.choice,q.correct);
+        if(q.choice!==null)gradeChoice(button,j,q.choice,q.correct);
         button.onclick=()=>act({action:'answer',question:i,choice:j});
         choices.append(button);
       });

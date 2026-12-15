@@ -11,7 +11,7 @@ export function storyStops(story){
   if(story.cover)stops.push({label:'Introduction',icon:'book',href:'#/introduction/'+id});
   story.chapters.forEach((chapter,index)=>{
     const format=story.format?.type;
-    const symbol=format==='dialogue'||chapter.speakers?'conversation':format==='article'?'newspaper':'closedBook';
+    const symbol=format==='dialogue'||chapter.speakers?'conversation':format==='scenario'?'newspaper':'closedBook';
     stops.push({label:chapter.title,chapter:index,icon:symbol,href:'#/read/'+id+'/'+index,done:chapter.readingDone});
     for(const review of chapter.reviews??[]){
       stops.push({label:'Word review '+review.round,chapter:index,round:review.round,icon:'books',

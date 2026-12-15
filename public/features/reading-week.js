@@ -1,4 +1,5 @@
-import {el,api} from '../ui.js';
+import {actionKey,save} from '../reader-sync.js';
+import {el} from '../ui.js';
 
 // Limit unattended foreground time. Continued interaction extends the reading window.
 const attentiveFor=75000;
@@ -22,8 +23,7 @@ export function setup(ui) {
       advance();
       const duration=Math.min(30000,Math.floor(accrued));accrued=0;
       if(duration<=0)return Promise.all(writes);
-      const request=fetch('/api/reading-interval',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storyId:story.id,chapter,duration}),keepalive:true})
-        .then(response=>{if(!response.ok)throw Error('Could not record reading time.');});
+      const request=save('/api/reading-interval',{storyId:story.id,chapter,duration,actionKey:actionKey()});
       writes.add(request);request.then(()=>writes.delete(request),()=>writes.delete(request));
       return Promise.all(writes);
     }
@@ -43,9 +43,9 @@ export function setup(ui) {
     context.flushActiveTime=flush;
     context.onLeave(async ()=>{clearInterval(timer);controller.abort();await flush();});
   });
-  ui.on('home',async ({root})=>{
+  ui.on('home',async ({root,load})=>{
     const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const week=await api('/api/reading-week?zone='+encodeURIComponent(zone));
+    const week=await load('/api/reading-week?zone='+encodeURIComponent(zone));
     const panel=root.querySelector('.home-week')??el('section',null,'home-week');
     const days=el('ol',null,'week-days');
     const weekday=new Intl.DateTimeFormat(undefined,{weekday:'short',timeZone:'UTC'});
@@ -61,6 +61,6 @@ export function setup(ui) {
       li.append(circle,el('span',name));days.append(li);
     }
     panel.replaceChildren(el('h2','This week'),days);
-    if(!panel.isConnected)root.append(panel);
+    if(!panel.parentElement)root.append(panel);
   });
 }

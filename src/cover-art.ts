@@ -65,8 +65,8 @@ async function renderer(store:ReadingStore,request:typeof fetch,subscription:typ
   const key=String(credential.key);
   return (prompt:string,bytes?:Buffer)=>paidCover(key,settings.apiModel,prompt,bytes,request);
 }
-export async function artworkPairRenderer(store:ReadingStore,id:string){
-  const story=await store.story(id);
+export async function artworkPairRenderer(store:ReadingStore,id:string,draft?:import("./store.ts").Story){
+  const story=draft??await store.story(id);
   const tokens=numberSentences(story.chapters[0].paragraphs[0]).filter(t=>t.sentence===0);
   const cover=story.cover??{...coverTemplate(story),tokens,teaser:tokens.map(t=>t.text).join('')};
   const draw=await renderer(store,fetch,subscriptionCover);

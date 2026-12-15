@@ -1,3 +1,4 @@
+import {loadVersion} from '../src/admin/versions.ts';
 import { testStore } from './postgres-fixture.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,24 +21,19 @@ test('catalog reviews cover distinct focus characters, exact sublevel and wider 
   assert.deepEqual(round.words.slice(2),['送',at(1.1),at(1.0)]);
 });
 
-test('regeneration updates saved practice and coverage, rejects stale answers and deletion survives a signup',async()=>{
+test('regeneration updates draft practice while protecting the published version and learner records',async()=>{
   const store=await testStore(),pool=store.db.pool;
   const id='tea-shop';
   const original=await store.story(id);
   const {cards,focus}=await regeneratePractice(pool,id);
   assert.equal(cards,2);assert.ok(focus.length);
-  const story=await store.story(id);
-  assert.equal(story.title,original.title);
-  assert.equal(story.chapters.length,original.chapters.length);
-  const question=story.chapters[1].questions![0];
-  const answer={action:'answer',question:0,choice:question.correct};
-  await assert.rejects(updateCheck(store,id,1,answer),/changed/);
-  await updateCheck(store,id,1,{...answer,reviewVersion:story.reviewVersion});
+  const draft=await loadVersion(pool,id);
+  assert.ok(draft.story.chapters[1].questions?.some(q=>q.reviewRound));
+  assert.deepEqual(await store.story(id),original);
   await regeneratePractice(pool,id);
-  assert.equal((await chapterCheck(store,id,1)).questions[0].choice,null);
-  await deleteCatalogStory(pool,id);
-  await testStore(pool);
-  assert.equal((await pool.query('SELECT id FROM stories WHERE id=$1',[id])).rowCount,0);
+  assert.equal((await loadVersion(pool,id)).version,2);
+  await assert.rejects(deleteCatalogStory(pool,id),/unpublished/);
+  assert.deepEqual(await store.story(id),original);
 });
 
 test('catalog rounds use verified vocabulary available at each chapter break',()=>{

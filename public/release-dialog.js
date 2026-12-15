@@ -1,4 +1,4 @@
-import {api,el,ui} from './ui.js';
+import {api,el,ui,phoneLayout} from './ui.js';
 
 // Release files use paragraphs, second-level headings, and unordered lists.
 function renderNotes(notes) {
@@ -70,6 +70,7 @@ export function setupReleaseDialog() {
       ui.notice('Couldn’t save your dismissal. These notes may appear again.');
     }
   };
+  if(globalThis.matchMedia?.(phoneLayout).matches)return Promise.resolve();
   return api(endpoint).then(status => {
     dismissed ||= status.dismissed;
     if (!opened && !dismissed && status.version === installedVersion) return openNotes();

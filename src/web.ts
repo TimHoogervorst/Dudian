@@ -62,6 +62,13 @@ export function createWeb(upstream:string){
           res.writeHead(404);res.end();return;
         }
         res.setHeader('Content-Type',mime[extname(file)]??'application/octet-stream');
+        if(/\.(png|webp|svg|woff2)$/.test(file)){
+          const {mtimeMs,size}=await stat(file);
+          const tag='W/"'+mtimeMs+'-'+size+'"';
+          res.setHeader('ETag',tag);
+          res.setHeader('Cache-Control','private, max-age=86400');
+          if(req.headers['if-none-match']===tag){res.writeHead(304);res.end();return;}
+        }
         if(req.method==='HEAD')res.end();
         else if(page==='/index.html')res.end(readerPage);
         else createReadStream(file).on('error',()=>res.destroy()).pipe(res);
@@ -78,6 +85,8 @@ export function createWeb(upstream:string){
       for(const name of ['content-type','content-length','cookie','origin','accept','user-agent']){
         const value=req.headers[name];if(typeof value==='string')headers[name]=value;
       }
+      headers['x-reader-host']=req.headers.host??'';
+      if(typeof req.headers['x-reader-revision']==='string')headers['x-reader-revision']=req.headers['x-reader-revision'];
       const transfer=transferRequest(path,req.headers['x-dudian-transfer']);
       if(transfer)headers['x-dudian-transfer']=JSON.stringify(transfer);
       const proxy=forward(backend,{method:req.method,path:url.pathname+url.search,headers},up=>{

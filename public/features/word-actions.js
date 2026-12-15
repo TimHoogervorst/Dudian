@@ -1,3 +1,4 @@
+import {save} from '../reader-sync.js';
 import {readingWord} from '../reader-layout.js';
 import {api,el,link} from '../ui.js';
 import {icon} from '../icons.js';
@@ -99,11 +100,10 @@ export function setup(ui) {
       const action=++sequence;
       const paragraph=Number(word.dataset.paragraph),token=Number(word.dataset.token);
       const id=cover && kind==='difficulty'?'cover/'+story.id+'/'+token:actionId();
-      const meaning=ui.guest || kind==='preview'?(cover?story.cover.tokens[token]:story.chapters[chapter].paragraphs[paragraph][token]):
-        await api('/api/word-action',{storyId:story.id,chapter,paragraph,token,kind,id});
-      if(cover && kind==='difficulty' && !meaning.cast)word.classList.add('marked-word');
-      if(cover && meaning.color)context.onStrengthChange?.(meaning.text,meaning.color);
-      if(action!==sequence || !article.isConnected)return;
+      const tokenData=cover?story.cover.tokens[token]:story.chapters[chapter].paragraphs[paragraph][token];
+      const request=ui.guest || kind==='preview'?null:save('/api/word-action',{storyId:story.id,chapter,paragraph,token,kind,id});
+      const meaning=tokenData.meaning || !request?tokenData:await request;
+      if(action!==sequence || !article.isConnected)return request;
       article.querySelector('.selected-word')?.classList.remove('selected-word');
       word.classList.add('selected-word');
       const form=el('strong',meaning.text,'dictionary-word');form.lang='zh-Hans';
@@ -130,6 +130,12 @@ export function setup(ui) {
       dismiss.setAttribute('aria-label','Close dictionary');
       dismiss.onclick=()=>{word.focus({preventScroll:true});aside.classList.remove('has-word');};
       definition.append(dismiss);
+      if(request){
+        const confirmed=await request;
+        if(!article.isConnected)return;
+        if(cover && kind==='difficulty' && !confirmed.cast)word.classList.add('marked-word');
+        if(cover && confirmed.color)context.onStrengthChange?.(confirmed.text,confirmed.color);
+      }
     }
     function write(word,kind) {
       const request=select(word,kind);

@@ -4,7 +4,7 @@ import type { ItemKind } from './catalog.ts';
 import { HttpError,type Story } from './store.ts';
 
 export async function storedExample(db:LearnerDatabase,kind:ItemKind,text:string,target?:{senseId?:string;pinyin:string;meaning:string}){
-  const stories=await db.prepare(`SELECT content FROM stories WHERE strpos(content::text,$1)>0 ORDER BY created_at DESC`).all(text);
+  const stories=await db.prepare(`SELECT content FROM stories WHERE NOT archived AND strpos(content::text,$1)>0 ORDER BY created_at DESC`).all(text);
   for(const row of stories){
     const story:Story=JSON.parse(String(row.content));
     for(const chapter of story.chapters)for(const paragraph of chapter.paragraphs){

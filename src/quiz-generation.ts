@@ -10,7 +10,7 @@ const segmenter=new Intl.Segmenter('zh-Hans',{granularity:'word'});
 const punctuation=/^[，。！？、；：“”‘’（）…—《》,.!?:;]+$/u;
 
 export async function generateQuestions(chapter:Chapter,plan:QuestionPlan,words:string[],write:CandidateWriter,
-  examTargets?:string[],requestedCount?:number) {
+  examTargets?:string[],requestedCount?:number,siblings:ChapterQuestion[]=[]) {
   const count=requestedCount??examTargets?.length??(plan.characters?.beginner?1:storyDifficulty[plan.difficulty].questions);
   const allowed=new Set(words);
   const beginner=plan.storyLevel!==undefined && plan.storyLevel<=0.5;
@@ -20,7 +20,9 @@ export async function generateQuestions(chapter:Chapter,plan:QuestionPlan,words:
     'Paragraph '+i+(chapter.names && chapter.speakers?' (speaker '+chapter.names[chapter.speakers[i]]+')':'')+(chapter.sections?' ('+chapter.sections[i]+')':'')+': '+tokens.map((t,j)=>j+'='+t.text+(t.generalMeaning?' (general meaning only; cannot cite)':'')).join(' '));
   const instructions=[
     'Write a chapter comprehension check. Return JSON {"questions":[...]} only.',
+    ...(chapter.situation?['Situation: '+chapter.situation+'. Ask what the learner should do. Verify every detail against the situation and document. Cite the decisive word in the document.']:[]),
     'Write exactly '+count+' factual comprehension question(s) about this chapter. Test a different detail in each, drawing on different sentences and teaching targets where possible. Use three plausible distinct choices per question, exactly one supported by the cited sentence. Vary correct answer positions.',
+    ...(siblings.length?['Avoid the details already tested by these other questions: '+JSON.stringify(siblings.map(q=>q.prompt))]:[]),
     'Choose a template that fits the evidence. Include template: event-detail (who, what, where, when), meaning-in-context (interpret a word or a quoted sentence with a ___ blank), speaker-intent (purpose of a line), or apply-rule (apply a stated rule or schedule to a concrete case).',
     'Assume the passage is open. Character matching alone must never solve the question. For a blank, use meaning-in-context: quote the Chinese sentence with ___ in place of the cited word in both versions of the prompt. The correct English choice is its meaning in that sentence.',
     'At every level, prompt.en must ask the question in English, even when the learner sees prompt.zh. For a blank, wrap the chapter excerpt in an English question, for example "en":"Which meaning fits the blank in “他等了___。”?"',
@@ -97,7 +99,11 @@ export async function generateQuestions(chapter:Chapter,plan:QuestionPlan,words:
         }
       });
       if(examTargets?.some(word=>!checked.some(q=>q.word===word)))throw Error('Test every assigned word exactly once.');
-      if(new Set(checked.map(q=>(beginner?q.prompt.en:q.prompt.zh).toLowerCase().replace(/[\p{P}\s]/gu,''))).size!==count)throw Error('Ask a distinct question about a different chapter detail each time.');
+      const key=(q:ChapterQuestion)=>(beginner?q.prompt.en:q.prompt.zh).toLowerCase().replace(/[\p{P}\s]/gu,'');
+      const seen=new Set(siblings.map(key));
+      const expected=seen.size+count;
+      for(const q of checked)seen.add(key(q));
+      if(seen.size!==expected)throw Error('Ask a distinct question about a different chapter detail each time.');
       return checked;
     }catch(error){
       const message=error instanceof Error?error.message:'Invalid question.';
