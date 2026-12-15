@@ -5,6 +5,8 @@
   .page-library .lib-tile:not(:focus-visible) .tile-gloss{display:none}
   .page-library .lib-tile:not(:focus-visible){padding-block:1rem}
   .page :is(button,.button,summary,.lib-pages a){min-height:44px}
+  .page .reader-speaker{width:44px;height:44px;flex-shrink:0;padding:0}
+  .message-thread .reader-speaker ~ .message-author{min-height:44px;padding-right:calc(44px + .5rem)}
 }
 @media(min-width:641px) and (max-width:1000px){
   .page-library .lib-grid{grid-template-columns:repeat(auto-fit,minmax(6rem,1fr))}
@@ -81,6 +83,11 @@
   .roadmap-rail .roadmap-test[hidden]{display:none}
   .roadmap-rail .roadmap-test h2{font-size:1.2rem}
   .roadmap-rail .roadmap-test p{font-size:.92rem}
+  .roadmap-test .test-actions{flex-wrap:nowrap;align-items:stretch;gap:.4rem}
+  .roadmap-test .test-actions :is(.button,button):not(:only-child){
+    display:grid;place-items:center;flex:1;min-height:44px;padding:.35rem .25rem;
+    font:600 .82rem/1.2 var(--sans);text-align:center;text-wrap:balance
+  }
   .profile-collection summary{font:600 1.5rem var(--serif);cursor:pointer}
   .library-guide[open]{margin:auto 0 0;width:100%;max-width:none;padding-bottom:calc(1.25rem + env(safe-area-inset-bottom));border-radius:1.5rem 1.5rem 0 0}
   .page-settings fieldset,.page-profile section{min-width:0;overflow-wrap:anywhere}

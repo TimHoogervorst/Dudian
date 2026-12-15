@@ -341,10 +341,8 @@ main:has(.reader-grid){padding-top:clamp(14px,1.4vw,22px)}
   .story-symbols .ui-icon { width:18px;height:18px }
   .page:has(.story-dock) .chapter-heading {
     display:flex;
-    flex-wrap:wrap;
-    align-items:baseline;
-    justify-content:center;
-    gap:.25rem .65rem;
+    flex-direction:column-reverse;
+    gap:.25rem;
     margin:.6rem 0;
   }
   .page:has(.story-dock) .chapter-heading :is(.overline,h1) { margin:0 }
