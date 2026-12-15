@@ -56,6 +56,10 @@ A reader exploring Dudian while signed out. A guest can read published stories a
 
 A period of reader activity in one browser as a guest or as one learner account. Signing in, signing out, or switching accounts starts a new visit.
 
+**Pending progress**
+
+Reading or practice activity a learner has completed on one device that their learner account has yet to confirm. Other devices may still show the last confirmed progress.
+
 **Appearance**
 
 A learner account preference that selects Light or Dark for the reading app.

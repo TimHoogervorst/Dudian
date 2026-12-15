@@ -165,6 +165,49 @@ test('editor separates practice from questions and sends one story-wide ignore d
   assert.deepEqual(requests.at(-1),['stories/test/improve',{version:1,chapter:0}]);
 });
 
+test('stage tabs keep reading text locked and require confirmation for a fresh exercise set',async t=>{
+  const {document}=parseHTML('<html><body><main></main></body></html>');
+  const main=document.querySelector('main')!;
+  const el=(tag:string,text?:string,cls?:string)=>{
+    const node=document.createElement(tag);
+    if(tag==='select')Object.defineProperty(node,'value',{writable:true,value:''});
+    if(text)node.textContent=text;
+    if(cls)node.className=cls;
+    return node;
+  };
+  const button=(label:string,action:()=>void)=>{const b=el('button',label);b.onclick=action;return b;};
+  const requests:any[]=[];
+  const api=async(path:string,input:any)=>{
+    if(path.endsWith('/editor'))return {
+      story:{title:'Tea',chapters:[{title:'One',paragraphs:[[{text:'茶'}]],translations:['Tea'],
+        questions:[{prompt:{en:'Which drink?'},choices:[{en:'Tea'},{en:'Milk'},{en:'Water'}],correct:0,paragraph:0,token:0}]}]},
+      version:1,draft:1,editing:true,revision:'current',versions:[],feedback:[],words:[],textApproved:true,
+      checks:['text','coherence','exercises'].map((stage,i)=>({stage,key:['language-0','coherence','answers-0'][i],
+        label:stage,status:i===2?'Waiting':'Passed',findings:[],attempts:[]}))};
+    if(path.endsWith('/jobs/job'))return {stage:'completed'};
+    if(input)requests.push(input);
+    return {id:'job'};
+  };
+  await storyEditor('test',{main,api,el,button,field:(_:string,n:HTMLElement)=>n,link:()=>el('a'),active:()=>true,refresh:()=>{}},3);
+  const click=async(label:string)=>[...main.querySelectorAll('button')].find(b=>b.textContent===label)!.onclick!({} as any);
+  assert.equal(main.querySelectorAll('[role=tab]').length,4);
+  assert.equal(main.querySelector('[aria-selected=true]')?.id,'stage-exercises');
+  let accept=false;
+  Object.defineProperty(globalThis,'confirm',{configurable:true,value:()=>accept});
+  t.after(()=>{Reflect.deleteProperty(globalThis,'confirm');});
+  await click('Regenerate all');
+  assert.deepEqual(requests,[]);
+  await click('Keep and verify');
+  accept=true;
+  await click('Regenerate all');
+  assert.deepEqual(requests.map(r=>[r.exercises,r.revision]),[['keep','current'],['fresh','current']]);
+  await click('One');
+  const translation=()=>main.querySelector('textarea[aria-label="English paragraph 1"]') as HTMLTextAreaElement;
+  assert.ok(translation().disabled);
+  await click('Unlock text');
+  assert.ok(!translation().disabled);
+});
+
 test('Contents shows passed chapters live during Retry and removes the mark on edit',async()=>{
   const {document}=parseHTML('<html><body><main></main></body></html>');
   const main=document.querySelector('main')!;

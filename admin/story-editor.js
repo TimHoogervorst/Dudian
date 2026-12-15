@@ -74,10 +74,23 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   const checkPage=chapters.length+2;
   const rounds=story.chapters.flatMap((c,chapter)=>[...new Set((c.questions??[]).map(q=>q.reviewRound).filter(Boolean))]
     .map(round=>({round,chapter,index:checkPage+round})));
-  let filter='Critical';
+  let filter='Critical',selectedStage;
+  const staged=meta.editing&&typeof meta.textApproved==='boolean';
+  const stages=[['text','Chapter text'],['coherence','Cohesion'],['exercises','Exercises'],['final','Publication']];
+  const stagePassed=key=>meta.checks.filter(c=>c.stage===key).every(c=>c.status==='Passed'&&!c.progress&&!c.staged);
+  const currentStage=()=>stages.find(([key])=>!stagePassed(key))?.[0]??'final';
+  let unlocked=false;
+  const locked=()=>staged&&meta.textApproved&&!unlocked;
+  const exerciseCount=story.chapters.flatMap(c=>c.questions??[]);
+  const canExercise=()=>!staged||meta.textApproved&&!dirty();
+  function exerciseReview(exercises){
+    if(!canExercise())return;
+    if(exercises==='fresh'&&exerciseCount.length&&!confirm('Replace all questions and word practice in this draft? The approved reading text stays unchanged.'))return;
+    return run('review',{exercises,revision:meta.revision,retry:true});
+  }
   let allFindings,findings,warnings;
   function collectFindings(){
-    allFindings=meta.checks.flatMap(c=>c.findings.map(f=>({...f,label:c.label,stale:['Outdated','Unavailable'].includes(c.status)})));
+    allFindings=meta.checks.filter(c=>!staged||c.stage!=='exercises'||meta.textApproved).flatMap(c=>c.findings.map(f=>({...f,label:c.label,stale:['Outdated','Unavailable'].includes(c.status)})));
     findings=allFindings.filter(f=>f.severity!=='warning');
     warnings=allFindings.filter(f=>f.severity==='warning');
   }
@@ -95,9 +108,12 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   }
   const passed=meta.checks.length&&meta.checks.every(c=>c.status==='Passed');
   const outdated=meta.checks.some(c=>['Waiting','Outdated'].includes(c.status));
-  const retryable=meta.checks.some(c=>c.status==='Unavailable'||c.hash&&c.status==='Failed');
+  const retryable=meta.checks.some(c=>(!staged||c.stage===currentStage())&&(c.status==='Unavailable'||c.hash&&c.status==='Failed'));
   const primary=button('',async()=>{
     if(busy)return;
+    if(!dirty()&&staged&&!passed&&meta.textApproved){
+      selectedStage=currentStage();filter='Critical';navigate(checkPage);return;
+    }
     if(!dirty()&&meta.editing&&retryable)return run('review',{retry:true});
     if(!dirty()&&meta.editing&&findings.length&&!outdated){filter='Critical';navigate(checkPage);return;}
     if(!dirty()&&((!meta.editing&&meta.version!==meta.live)||passed)){
@@ -140,6 +156,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   function showSummary(){
     summary.replaceChildren();
     for(const c of meta.checks){
+      if(staged&&c.stage==='exercises'&&!meta.textApproved)continue;
       const row=el('div',c.label,c.staged||c.progress?'outdated':c.status.toLowerCase());
       row.append(el('strong',checkSummary(c)));summary.append(row);
     }
@@ -152,12 +169,12 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   if(meta.editing&&meta.live)actions.append(button('Discard draft',async()=>{
     if(confirm('Discard this draft and all its edits?')){await api(path+'/discard',{version:meta.version});await refresh(-1);}
   }));
-  const fixAll=button('Fix all critical',()=>run('fix'));
-  const showWarnings=button('',()=>{filter='Warnings';navigate(checkPage);});
+  const fixAll=button(staged?'Fix text':'Fix all critical',()=>run('fix'));
+  const showWarnings=button('',()=>{filter='Warnings';selectedStage=meta.checks.find(c=>c.findings.some(f=>f.severity==='warning'))?.stage;navigate(checkPage);});
   function findingActions(){
     fixAll.remove();showWarnings.remove();
     if(!meta.editing)return;
-    if(findings.length)actions.append(fixAll);
+    if(findings.some(f=>!f.stale)&&(!staged||!meta.textApproved))actions.append(fixAll);
     if(warnings.length){
       showWarnings.textContent=warnings.length+' warning'+(warnings.length===1?'':'s');
       actions.append(showWarnings);
@@ -200,7 +217,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       return card;
     }
     const p=chapters[f.chapter]?.paragraphs[f.paragraph];
-    if(f.replacement&&p){
+    if(f.replacement&&p&&!locked()){
       card.append(el('p',f.replacement));
       if(!f.stale&&p.text===joined(story.chapters[f.chapter].paragraphs[f.paragraph]))
         card.append(button('Accept suggestion',()=>{updateText(f.chapter,f.paragraph,f.replacement);draw();}));
@@ -210,51 +227,112 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       const target=article.querySelector(f.question!=null?'[data-question="'+f.question+'"]':'[data-p="'+f.paragraph+'"]');
       if(target){const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'center'});}
     }));
-    if(p&&page===f.chapter)card.append(button('Request another revision',()=>{
+    if(!locked()&&p&&page===f.chapter)card.append(button('Request another revision',()=>{
       openReport=null;selection={chapter:page,first:f.paragraph,last:f.paragraph,start:0,end:p.text.length};draw();
       article.querySelector('.revision-instructions')?.focus();
     }));
     return card;
   }
+  function stageTabs(){
+    const current=currentStage(),key=selectedStage??current;
+    const tabs=el('div',undefined,'review-stages');
+    tabs.setAttribute('role','tablist');
+    tabs.setAttribute('aria-label','Review stages');
+    const activeIndex=stages.findIndex(([id])=>id===current);
+    stages.forEach(([id,label],i)=>{
+      const done=i<activeIndex||passed;
+      const select=()=>{
+        selectedStage=id;filter='Critical';draw();
+        article.querySelector('[aria-selected="true"]')?.focus();
+      };
+      const tab=button('',select);
+      tab.append(el('strong',(done?'✓ ':i+1+' · ')+label),el('small',done?'Complete':i===activeIndex?'Current':'Waiting'));
+      tab.id='stage-'+id;
+      tab.setAttribute('role','tab');
+      tab.setAttribute('aria-selected',String(id===key));
+      tab.setAttribute('aria-controls','stage-panel');
+      tab.tabIndex=id===key?0:-1;
+      tab.dataset.done=String(done);
+      tab.onkeydown=e=>{
+        const next={ArrowLeft:(i+3)%4,ArrowRight:(i+1)%4,Home:0,End:3}[e.key];
+        if(next===undefined)return;
+        e.preventDefault();tabs.children[next].click();
+      };
+      tabs.append(tab);
+    });
+    const panel=el('div',undefined,'stage-panel');
+    panel.id='stage-panel';panel.setAttribute('role','tabpanel');
+    panel.setAttribute('aria-labelledby','stage-'+key);
+    article.append(tabs,panel);
+    if(dirty())panel.append(el('p','Stages reflect the saved draft. Review your edits to update them.'));
+    if(key==='text')panel.append(el('p','Check length, vocabulary, meanings and translations in each chapter. Existing exercises are set aside.'));
+    if(key==='coherence')panel.append(el('p','Read across chapters for consistency in the characters, events and ending.'));
+    if(key==='final'){
+      panel.append(el('p',passed?'All checks passed. Publish when you’re ready.':'Complete all stages and required artwork before publication.'));
+      for(const [id,label] of stages.slice(0,3))panel.append(el('p',(stagePassed(id)?'✓ ':'○ ')+label));
+    }
+    if(key==='exercises'){
+      const cards=exerciseCount.filter(q=>q.reviewRound).length;
+      if(exerciseCount.length)panel.append(el('p','Found '+(exerciseCount.length-cards)+' comprehension questions and '+cards+' word practice cards.'));
+      if(!canExercise()){
+        panel.append(el('p','Approve chapter text and cohesion first. Your existing exercises will stay intact.'));
+        return;
+      }
+      panel.append(el('p','Text locked. Exercise generation preserves the approved reading.'));
+      const choices=el('div',undefined,'editor-paragraph-tools');
+      if(exerciseCount.length)choices.append(button('Keep and verify',()=>exerciseReview('keep'),'primary'));
+      choices.append(button(exerciseCount.length?'Regenerate all':'Generate exercises',()=>exerciseReview('fresh')));
+      panel.append(choices);
+    }
+    if(key==='coherence'&&!stagePassed('text')){
+      panel.append(el('p','Cohesion runs once every chapter passes.'));return;
+    }
+    return panel;
+  }
   function showChecks(){
     article.append(el('h1','Checks'));
+    const panel=staged?stageTabs():article;
+    if(!panel)return;
+    const checks=meta.checks.filter(c=>!staged||c.stage===(selectedStage??currentStage()));
+    const visible=items=>items.filter(f=>checks.some(c=>c.label===f.label));
+    const critical=visible(findings),optional=visible(warnings);
     if(meta.editing){
       const tabs=el('div',undefined,'editor-paragraph-tools');
       for(const name of ['Critical','Warnings','Resolved','Ignored']){
-        const label=name==='Critical'?name+' ('+findings.length+')':name==='Warnings'?name+' ('+warnings.length+')':name;
+        const label=name==='Critical'?name+' ('+critical.length+')':name==='Warnings'?name+' ('+optional.length+')':name;
         const b=button(label,()=>{filter=name;draw();});
         b.setAttribute('aria-pressed',String(filter===name));b.disabled=filter===name;tabs.append(b);
       }
-      article.append(tabs);
+      panel.append(tabs);
       if(filter==='Warnings'){
-        article.append(el('p',warnings.length?'Warnings are optional and do not prevent publication.':'No warnings.'));
-        for(const f of warnings)article.append(finding(f));
+        panel.append(el('p',optional.length?'Warnings are optional and do not prevent publication.':'No warnings.'));
+        for(const f of optional)panel.append(finding(f));
         return;
       }
       if(filter==='Ignored'){
         for(const rule of meta.exceptions??[]){
           const card=el('section',undefined,'editor-comment');
           card.append(el('strong',rule.category+' · '+rule.subject),el('p',rule.problem),button('Revoke',()=>decision('revoke',rule.key)));
-          article.append(card);
+          panel.append(card);
         }
-        if(!meta.exceptions?.length)article.append(el('p','No story exceptions.'));
+        if(!meta.exceptions?.length)panel.append(el('p','No story exceptions.'));
         return;
       }
       if(filter==='Resolved'){
-        const history=meta.checks.flatMap(c=>(c.resolved??[]).map(f=>({...f,label:c.label})));
+        const history=checks.flatMap(c=>(c.resolved??[]).map(f=>({...f,label:c.label})));
         for(const item of history){
           const card=el('section',undefined,'editor-comment');
           card.append(el('strong',item.label+(item.pending?' · Awaiting verification':'')),el('p',item.problem));
           for(const event of item.history??[])card.append(el('small',event));
-          article.append(card);
+          panel.append(card);
         }
-        if(!history.length)article.append(el('p','No resolved findings yet.'));
+        if(!history.length)panel.append(el('p','No resolved findings yet.'));
         return;
       }
     }
     if(!meta.editing)article.append(el('p','This version was approved for publication. Review a draft to run current checks.'));
-    if(dirty())article.append(el('p','Results apply to the saved draft. Review to include your edits.'));
-    for(const c of meta.checks){
+    if(!staged&&dirty())article.append(el('p','Results apply to the saved draft. Review to include your edits.'));
+    for(const c of checks){
       const section=el('section',undefined,'review-check'),details=el('details');
       section.dataset.state=c.staged||c.progress?'Outdated':c.status;
       section.append(el('h3',(c.staged||c.progress?'○ ':c.status==='Passed'?'✓ ':c.status==='Failed'?'✕ ':'○ ')+c.label+' · '+checkSummary(c)));
@@ -262,7 +340,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       c.attempts.forEach((v,i)=>details.append(el('p','Attempt '+(i+1)+' · '+v)));
       section.append(details);
       if(c.error)section.append(el('p',c.error));
-      if(c.hash)section.append(button('Run again',()=>run('review',{only:c.key})));
+      if(c.hash&&(!staged||c.key!=='coherence'||stagePassed('text')))section.append(button('Run again',()=>run('review',{only:c.key})));
       if(c.key==='questions'){
         for(const chapter of new Set(c.findings.map(f=>f.chapter)))section.append(button('Regenerate chapter '+(chapter+1)+' questions',()=>run('regenerate-questions',{chapter})));
       }
@@ -270,7 +348,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       if(c.key==='translations'&&c.findings.length)section.append(button('Fix all critical',()=>run('fix')));
       if(c.key==='art')section.append(button('Generate covers',()=>run('regenerate-artwork')));
       for(const f of findings.filter(f=>f.label===c.label))section.append(finding(f));
-      article.append(section);
+      panel.append(section);
     }
   }
   function editQuestion(q,k){
@@ -306,7 +384,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     const dirty=JSON.stringify(draft)!==baseline;
     primary.disabled=busy||!!saveJob;
     primary.title=!dirty&&retryable?'Retry all outstanding AI checks. Passed checks are reused.':meta.editing&&(dirty||outdated)?'Review changed or incomplete checks and reuse current results.':'';
-    primary.textContent=busy?'Working…':dirty?'Review':!meta.editing?(meta.version===meta.live?'Review as draft':'Publish'):passed?'Publish':retryable?'Retry review':outdated?'Review':findings.length+' critical';
+    primary.textContent=busy?'Working…':dirty?'Review':!meta.editing?(meta.version===meta.live?'Review as draft':'Publish'):passed?'Publish':staged&&meta.textApproved?(currentStage()==='final'?'View final checks':'Review exercises'):retryable?'Retry review':outdated?'Review':findings.length+' critical';
     versionPicker.disabled=busy||!!saveJob;
     save.disabled=!dirty||busy||!!saveJob;cancel.disabled=!dirty&&!revisionJob&&!proposals.length&&!saveJob;
   }
@@ -323,9 +401,9 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       const changed=saved&&(saved.plan!==draft.plan||JSON.stringify(saved.focus)!==JSON.stringify(draft.focus)||
         JSON.stringify(saved.chapters[i])!==JSON.stringify(chapters[i])||
         Object.keys(draft.questions).some(k=>k.startsWith(i+'-')&&JSON.stringify(saved.questions[k])!==JSON.stringify(draft.questions[k])));
-      const checks=['language-'+i,'answers-'+i].map(key=>meta.checks.find(c=>c.key===key));
+      const checks=(staged?['language-'+i]:['language-'+i,'answers-'+i]).map(key=>meta.checks.find(c=>c.key===key));
       const complete=!changed&&checks.every(c=>c?.status==='Passed'&&!c.progress&&!c.staged)&&
-        !findings.some(f=>!f.round&&f.chapter===i);
+        !findings.some(f=>!f.round&&f.chapter===i&&(!staged||f.question==null));
       b.classList.toggle('chapter-passed',complete);
       if(complete)b.setAttribute('aria-label',chapters[i].title+' · Chapter checks passed');
       else b.removeAttribute('aria-label');
@@ -426,7 +504,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
         if(finished!==done){
           const current=await api(editor);
           if(!active()||generation!==epoch)return;
-          meta.checks=current.checks;finished=done;
+          meta.checks=current.checks;meta.textApproved=current.textApproved;finished=done;
         }
         for(const c of meta.checks){
           const child=children.find(item=>item.key===c.key);
@@ -458,7 +536,7 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     },'cover-action');
     article.append(artButton);
     if(story.cover){
-      const art=el('details');art.append(el('summary','Cover artwork'),el('p',story.cover.prompt),upload('Import cover',path+'/art/image'));
+      const art=el('details');art.dataset.artwork='';art.append(el('summary','Cover artwork'),el('p',story.cover.prompt),upload('Import cover',path+'/art/image'));
       if(story.cover.reference!==false)art.append(button('Download reference portrait',async()=>{
         const response=await fetch('/api/cast/baobao/portrait',{headers:{Authorization:'Bearer '+sessionStorage.getItem(tokenKey)}});
         if(!response.ok)throw Error('Portrait unavailable.');
@@ -628,14 +706,14 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     if(meta.editing)article.append(el('p',counts(local)));
     article.append(button('Verify chapter',()=>run('review',{chapter:page})));
     if(local.some(f=>f.severity!=='warning'))article.append(button('Fix chapter',()=>run('fix',{chapter:page})));
-    if(meta.editing)article.append(button('Improve writing',()=>run('improve',{chapter:page})));
+    if(meta.editing&&!locked())article.append(button('Improve writing',()=>run('improve',{chapter:page})));
     warningList(local.filter(f=>f.severity==='warning'));
     if(source.situation)article.append(el('p',source.situation));
     if(source.paper){pane.classList.add('chapter-text','scenario-paper');pane.dataset.layout=source.paper.layout??'note';}
     if(source.speakers)pane.classList.add('editor-dialogue');
     c.paragraphs.forEach((p,j)=>{
       const block=el('section',undefined,'editor-paragraph'),node=el('div',undefined,'chapter-text editor-prose');
-      node.contentEditable='plaintext-only';node.dataset.p=j;node.lang='zh-Hans';node.setAttribute('role','textbox');node.setAttribute('aria-label','Chinese paragraph '+(j+1));
+      node.contentEditable=locked()?'false':'plaintext-only';node.dataset.p=j;node.lang='zh-Hans';node.setAttribute('role','textbox');node.setAttribute('aria-label','Chinese paragraph '+(j+1));
       if(source.speakers){block.dataset.speaker=source.speakers[j];block.append(el('small',source.names?.[source.speakers[j]]??'Speaker'));}
       if(source.sections)block.dataset.section=source.sections[j];
       renderMarks(node,j);
@@ -682,7 +760,11 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
     const comments=el('div',undefined,'passage-comments');
     if(openReport&&!selection){const report=feedback.find(f=>f.id===openReport);if(report)comments.append(feedbackCard(report));}
     article.append(pane,comments);
-    article.append(el('h2','Comprehension questions'),
+    if(!canExercise()){article.append(el('p','Questions are available after text approval.'));return;}
+    const questionActions=el('div',undefined,'editor-paragraph-tools');
+    questionActions.dataset.exercise='';
+    article.append(el('h2','Comprehension questions'),questionActions);
+    questionActions.append(
       button('Verify questions',()=>run('review',{only:'answers-'+page})),
       button('Regenerate questions',()=>run('regenerate-questions',{chapter:page})));
     source.questions?.forEach((q,k)=>{if(!q.reviewRound)article.append(editQuestion(q,k));});
@@ -690,6 +772,11 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
   }
   function draw(){
     controls();navigation();article.replaceChildren();article.inert=busy||!!saveJob;
+    if(locked()&&(page===-1||chapters[page]||page===chapters.length+1)){
+      const unlock=button('Unlock text',()=>{unlocked=true;draw();});
+      unlock.dataset.unlock='';
+      article.append(el('small','Text approved. Edits will require a new review. '),unlock);
+    }
     if(page===-1)introduction();
     else if(page===chapters.length)activity();
     else if(page===checkPage)showChecks();
@@ -698,9 +785,17 @@ export async function storyEditor(id,{main,api,el,button,field,link,upload,finis
       plan.rows=18;article.append(el('h1','Plan'),plan);
       const guidance=el('details');guidance.append(el('summary','Generation instructions'),el('p',meta.guidance,'editor-lines'));article.append(guidance);
       if(!meta.plan)article.append(el('p','Review as draft to reconstruct a missing plan from this story.'));
-    }else if(page>checkPage&&rounds.some(r=>r.index===page))practice(rounds.find(r=>r.index===page));
+    }else if(page>checkPage&&!canExercise())article.append(el('p','Word practice is available after text approval.'));
+    else if(page>checkPage&&rounds.some(r=>r.index===page))practice(rounds.find(r=>r.index===page));
     else if(chapters[page])chapter();
-    else navigate(checkPage);
+    else return navigate(checkPage);
+    if(locked()&&(page===-1||chapters[page]||page===chapters.length+1)){
+      for(const field of article.querySelectorAll('input,textarea,select,button,[contenteditable]')){
+        if(field.closest('.review-check,[data-exercise],[data-artwork],.cover-action,[data-unlock]'))continue;
+        if(field.hasAttribute('contenteditable'))field.contentEditable='false';
+        else field.disabled=true;
+      }
+    }
   }
   async function submit(){
     if(saveJob||busy)return;

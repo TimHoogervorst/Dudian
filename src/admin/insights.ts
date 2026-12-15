@@ -4,7 +4,7 @@ import {storyLevels,sublevels} from '../story-levels.ts';
 import type { Pool,PoolClient } from 'pg';
 import {scenarioSubjects} from '../scenarios.ts';
 import {storySubjects} from '../practice-subjects.ts';
-import {catalogBackground} from './jobs.ts';
+import {catalogBackground} from './exercises.ts';
 import { transaction } from '../postgres/database.ts';
 import { catalog,type ItemKind } from '../catalog.ts';
 import { perfectScore } from '../encounters.ts';

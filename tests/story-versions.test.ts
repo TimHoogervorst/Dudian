@@ -419,8 +419,11 @@ test('accepted sense corrections stay resolved across Save, require review and r
   assert.equal(history[0].pending,undefined);
 });
 
-test('Retry batches only outstanding checks and saves progress before the slowest child finishes',async t=>{
+test('Retry saves each chapter before the slowest finishes and leaves existing exercises for a decision',async t=>{
   const {pool,id,review}=await fixture();
+  await versionAction(pool,id,'draft',{version:1});
+  await pool.query(`UPDATE story_drafts SET content=jsonb_set(content,'{chapters}',
+    (content->'chapters') || (content->'chapters')) WHERE id=$1`,[id]);
   await pool.query('UPDATE catalog_generation_settings SET concurrency=2');
   await review(async p=>p.startsWith('Check subject')?pass(p):
     p.startsWith('Check HSK')||p.startsWith('Verify every')?JSON.stringify({findings:[{problem:p.split(' ')[0]}]}):pass(p));
@@ -429,7 +432,7 @@ test('Retry batches only outstanding checks and saves progress before the slowes
   const gate=new Promise<void>(resolve=>release=resolve);
   const admin=await createAdmin(pool,'operator','test-password',async prompt=>{
     calls.push(prompt.split(' ')[0]);
-    if(prompt.startsWith('Check HSK'))await gate;
+    if(prompt.startsWith('Check HSK')&&payload(prompt).chapter===0)await gate;
     return pass(prompt);
   });
   admin.listen(0,'127.0.0.1');await once(admin,'listening');
@@ -457,15 +460,65 @@ test('Retry batches only outstanding checks and saves progress before the slowes
   assert.equal(progress.children.find((c:any)=>c.key==='language-0').stage,'checking');
   const editing=await api(path+'/editor');
   assert.equal(editing.activeJob,parent.id);
-  assert.equal(editing.checks.find((c:any)=>c.key==='answers-0').status,'Passed');
+  assert.equal(editing.checks.find((c:any)=>c.key==='language-1').status,'Passed');
+  assert.equal(editing.checks.find((c:any)=>c.key==='answers-0').status,'Failed');
   assert.equal(editing.checks.find((c:any)=>c.key==='language-0').status,'Failed');
   release();
   const done=await wait(state=>state.stage==='completed');
   assert.ok(done.children.every((c:any)=>c.detail==='Passed'));
-  assert.deepEqual(calls.sort(),['Check','Verify']);
+  assert.deepEqual(calls,['Check','Check']);
   const history=await api('jobs?group='+parent.id);
   assert.equal(history.filter((r:any)=>r.batch_id===parent.id).length,2);
+  const approved=await api(path+'/editor');
+  assert.equal(approved.textApproved,true);
+  assert.equal(ready(approved.checks),false);
+  const keep=await api(path+'/review',{exercises:'keep',revision:approved.revision,retry:true});
+  parent.id=keep.id;
+  await wait(state=>state.stage==='completed');
+  assert.deepEqual(calls,['Check','Check','Verify','Verify']);
   assert.ok(ready((await loadVersion(pool,id)).checks));
+});
+
+test('staged review blocks exercises until approved and replaces existing work only on explicit success',async()=>{
+  const {pool,id}=await fixture();
+  const prompts:string[]=[];
+  let blocked=true,fail=true,offline=false;
+  const write=async(p:string)=>{
+    prompts.push(p.split(' ')[0]);
+    if(offline&&p.startsWith('Verify every'))throw Error('Verifier offline');
+    if(p.startsWith('Check HSK')&&blocked)return JSON.stringify({findings:[{problem:'Check the meaning',severity:'critical'}]});
+    if(p.startsWith('Write a chapter')){
+      if(fail)throw Error('Generation interrupted');
+      return JSON.stringify({questions:[{word:'茶',characters:[],paragraph:0,token:0,correct:0,
+        prompt:{en:'Which drink is mentioned?'},choices:[{en:'Tea'},{en:'Milk'},{en:'Water'}]}]});
+    }
+    return pass(p);
+  };
+  async function run(exercises?:'keep'|'fresh',revision?:string){
+    const job=await enqueueAction(pool,id,'review');
+    await runReview(pool,id,job.id,write,undefined,0,undefined,{staged:true,retry:true,exercises,revision});
+    return loadVersion(pool,id);
+  }
+  const first=await run();
+  assert.deepEqual(prompts,['Reconstruct','Check']);
+  await assert.rejects(run('fresh',first.revision),/Approve the text/);
+  blocked=false;
+  const approved=await run();
+  assert.deepEqual(prompts.splice(0),['Reconstruct','Check','Check','Check']);
+  assert.deepEqual(approved.story,first.story);
+  await assert.rejects(run('fresh',approved.revision),/Generation interrupted/);
+  assert.deepEqual((await loadVersion(pool,id)).story,first.story);
+  fail=false;
+  offline=true;
+  await assert.rejects(run('fresh',approved.revision),/unavailable/);
+  assert.deepEqual((await loadVersion(pool,id)).story,first.story);
+  offline=false;
+  const fresh=await run('fresh',approved.revision);
+  assert.deepEqual(prompts,['Write','Write','Verify','Write','Verify']);
+  assert.ok(ready(fresh.checks));
+  assert.deepEqual(fresh.story.chapters[0].paragraphs,first.story.chapters[0].paragraphs);
+  assert.equal(fresh.story.chapters[0].questions![0].prompt.en,'Which drink is mentioned?');
+  await assert.rejects(run('fresh',approved.revision),/Draft changed/);
 });
 
 test('one unavailable child leaves passing siblings reusable and the remaining critical issue visible',async()=>{

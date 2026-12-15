@@ -1,5 +1,5 @@
 import {eligible} from './practice.ts';
-import {writingGuidance} from './review.ts';
+import {writingGuidance,reviewStage,textApproved} from './review.ts';
 import {loadVersion,versionAction,ensureDraft} from './versions.ts';
 import {createServer} from 'node:http';
 import {visitReport} from '../visits.ts';
@@ -190,7 +190,7 @@ export async function createAdmin(pool:Pool,username:string,password:string,writ
           const {story}=selected;
           const feedback=await pool.query("SELECT id,message,context,resolved FROM reader_feedback WHERE story_id=$1 AND kind='story' ORDER BY created_at DESC",[id]);
           const active=await pool.query("SELECT id FROM catalog_jobs WHERE story_id=$1 AND request->>'action' IS DISTINCT FROM 'review-check' AND stage NOT IN ('completed','published','deleted','failed') ORDER BY created_at DESC LIMIT 1",[id]);
-          json(200,{...selected,practiceOptions:story.chapters.map((c,i)=>c.questions?.some(q=>q.reviewRound)?eligible(story,i):[]),guidance:writingGuidance(story),checks:selected.checks.map(({input,...check})=>check),edition:edition(story),words:focusWords(story),feedback:feedback.rows,activeJob:active.rows[0]?.id});return;
+          json(200,{...selected,textApproved:textApproved(selected.checks),practiceOptions:story.chapters.map((c,i)=>c.questions?.some(q=>q.reviewRound)?eligible(story,i):[]),guidance:writingGuidance(story),checks:selected.checks.map(({input,...check})=>({...check,stage:reviewStage(check.key)})),edition:edition(story),words:focusWords(story),feedback:feedback.rows,activeJob:active.rows[0]?.id});return;
         }
         if(editor[3] && req.method==='GET'){
           const job=(await pool.query(`SELECT stage,detail,error,checkpoint->'result' AS result,

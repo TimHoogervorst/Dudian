@@ -2,7 +2,8 @@ import {ensureDraft,versionAction} from './versions.ts';
 import {generateText} from '../provider.ts';
 import {generateQuestions} from '../quiz-generation.ts';
 import {storyDifficulty} from '../story-difficulty.ts';
-import {catalogBackground} from './jobs.ts';
+import {catalogBackground} from './exercises.ts';
+import {checkList,textApproved} from './review.ts';
 import {isTranslation,untranslated} from '../paragraph-translation.ts';
 import {randomUUID,createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
@@ -31,11 +32,26 @@ async function finishAction(db:PoolClient,jobId?:string){
   if(jobId)await db.query("UPDATE catalog_jobs SET stage='completed',detail=NULL,checkpoint=NULL WHERE id=$1",[jobId]);
 }
 
-export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
+async function exerciseSource(pool:Pool,id:string){
   await transaction(pool,db=>ensureDraft(db,id));
-  const row=(await pool.query('SELECT content,revision FROM story_drafts WHERE id=$1',[id])).rows[0];
+  const row=(await pool.query(`SELECT content,revision,checks,plan,
+    (SELECT rules FROM story_exceptions WHERE id=d.id) rules,
+    (SELECT s.content FROM stories s WHERE s.id=d.id AND d.checks='{}'::jsonb) AS published
+    FROM story_drafts d WHERE id=$1`,[id])).rows[0];
   if(!row)throw new HttpError(404,'Story not found.');
+  // Legacy catalog actions can replace exercises repeatedly on a published
+  // reading. Once draft review begins, require its own current approvals.
+  const reading=(story:Story)=>JSON.stringify([story.title,story.cover?.teaser,story.storyLevel,
+    story.chapters.map(c=>[c.title,c.translations,c.paragraphs.map(p=>p.map(t=>t.text))])]);
+  if(!(row.published&&reading(row.published)===reading(row.content))&&!textApproved(checkList(row,false)))
+    throw new HttpError(409,'Approve the text before generating exercises.');
+  return row;
+}
+
+export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
+  const row=await exerciseSource(pool,id);
   const story:Story=row.content;
+  const approved:Story|undefined=Object.keys(row.checks).length?structuredClone(story):undefined;
   const work=await chapterWork(pool,jobId,story);
   const request=(await pool.query("SELECT request FROM catalog_jobs WHERE story_id=$1 AND NOT (request ? 'action') LIMIT 1",[id])).rows[0]?.request;
   const savedFocus=[...new Set([...(story.preview?.characters??[]).map(c=>c.text),
@@ -82,9 +98,14 @@ export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
   }),wordReview:[...practiced.values()].map(({text,pinyin,meaning})=>({text,pinyin,meaning}))};
   story.reviewTeachingCharacters=teaching;
   story.reviewVersion=randomUUID();
+  if(approved){
+    for(const [index,c] of approved.chapters.entries())c.questions=story.chapters[index].questions;
+    approved.reviewVersion=story.reviewVersion;
+    (approved.preview??={characters:[],review:[]}).wordReview=story.preview.wordReview;
+  }
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock(128015,hashtext($1))',[id]);
-    const updated=await db.query('UPDATE story_drafts SET content=$2 WHERE id=$1 AND revision=$3',[id,JSON.stringify(story),row.revision]);
+    const updated=await db.query('UPDATE story_drafts SET content=$2 WHERE id=$1 AND revision=$3',[id,JSON.stringify(approved??story),row.revision]);
     if(!updated.rowCount)throw new HttpError(409,'The story changed. Retry with the current story.');
     await finishAction(db,jobId);
     return {cards:rounds.reduce((n,r)=>n+r.words.length,0),focus:[...evidence.keys()]};
@@ -92,9 +113,7 @@ export async function regeneratePractice(pool:Pool,id:string,jobId?:string){
 }
 
 export async function regenerateQuestions(pool:Pool,id:string,write=generateText,jobId?:string,target?:{chapter?:number;question?:number}){
-  await transaction(pool,db=>ensureDraft(db,id));
-  const row=(await pool.query('SELECT content,revision FROM story_drafts WHERE id=$1',[id])).rows[0];
-  if(!row)throw new HttpError(404,'Story not found.');
+  const row=await exerciseSource(pool,id);
   const story:Story=row.content;
   const plan={difficulty:story.difficulty??'easy' as const,storyLevel:story.storyLevel,
     newCharacters:story.preview?.characters.map(c=>c.text)??[],reviewCharacters:story.preview?.reviewCharacters,
@@ -115,7 +134,8 @@ export async function regenerateQuestions(pool:Pool,id:string,write=generateText
     const tokens=source.paragraphs.flat();
     const allowed=new Set([...catalogBackground,...chapter.names??[],...tokens.flatMap(t=>t.cast?[t.text]:t.entry?[t.entry]:[]),
       ...previous.filter(q=>!q.reviewRound).flatMap(q=>[q.prompt,...q.choices].flatMap(part=>part.words??[]))]);
-    const questions=await work(index,'questions',()=>generateQuestions(source,plan,[...allowed],write,undefined,target?.question===undefined?count:1));
+    const siblings=target?.question===undefined?[]:previous.filter((q,i)=>!q.reviewRound&&i!==target.question);
+    const questions=await work(index,'questions',()=>generateQuestions(source,plan,[...allowed],write,undefined,target?.question===undefined?count:1,siblings));
     if(target?.question!==undefined){
       if(!previous[target.question]||previous[target.question].reviewRound)throw new HttpError(400,"Unknown question.");
       previous[target.question]=questions[0];

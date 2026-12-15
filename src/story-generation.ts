@@ -372,6 +372,7 @@ export async function generateStory(store:ReadingStore,plan:StoryPlan,write:Cand
 
 // Exam readings use the same writer and validation without creating a Library story.
 export interface DraftCheckpoint {
+  textOnly?:boolean;
   candidate?:any;
   partial?:(story:Story)=>void;
   savePlan?:(plan:StoryPlan)=>Promise<void>;
@@ -457,7 +458,7 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
         if(missing.length)throw new CandidateError('Include these word-review targets in the chapter: '+missing.join(', '),chapter);
       }
       const tokens=accepted.chapters.flatMap(c=>c.paragraphs.flat());
-      const rounds=plannedRounds??(plan.catalogTargets?catalogWordReviews(finalPlan,accepted.chapters):[]);
+      const rounds=checkpoint?.textOnly?[]:plannedRounds??(plan.catalogTargets?catalogWordReviews(finalPlan,accepted.chapters):[]);
       const wordReview=[...new Set(rounds.flatMap(r=>r.words))].map(text=>{
         const {pinyin,meaning}=tokens.find(t=>t.entry===text&&!t.generalMeaning)!;
         return {text,pinyin,meaning};
@@ -467,6 +468,7 @@ export async function generateReading(plan:StoryPlan,write:CandidateWriter,plann
         preview:{...previewFor(finalPlan,accepted.chapters),wordReview}};
       assignStoryLevel(story);
       checkpoint?.partial?.(story);
+      if(checkpoint?.textOnly)return story;
       const questionPlan={...finalPlan,storyLevel:story.storyLevel};
       for(const [index,section] of story.chapters.entries()){
         report('questions','Chapter '+(index+1)+' of '+story.chapters.length);

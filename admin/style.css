@@ -206,3 +206,12 @@ main > label { width:max-content; max-width:100% }
 .checks-summary .passed {color:#287453}
 .checks-summary .failed {color:var(--red)}
 @media(max-width:640px){.review-check label {grid-template-columns:1fr}.checks-summary {right:0;min-width:15rem}}
+
+.review-stages {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem;margin:1.2rem 0}
+.review-stages [role=tab] {display:grid;align-content:space-between;gap:.45rem;padding:.8rem .55rem;text-align:left;white-space:normal;border:0;border-bottom:3px solid var(--line);border-radius:.5rem .5rem 0 0;background:transparent;color:var(--ink);font:.9rem var(--sans)}
+.review-stages [data-done=true] {color:#287453}
+.review-stages small {font-size:.77rem;color:var(--muted)}
+.review-stages [role=tab]:hover {background:#886a4210}
+.review-stages [aria-selected=true] {border-color:var(--red);background:#ab40240c}
+.stage-panel>.editor-paragraph-tools {margin:.9rem 0}
+@media(max-width:760px){.review-stages {grid-template-columns:repeat(2,minmax(0,1fr))}}

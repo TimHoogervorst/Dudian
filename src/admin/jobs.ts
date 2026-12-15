@@ -4,7 +4,7 @@ import {reportFailure} from '../monitoring/node.ts';
 import {runEditorJob} from './story-editor.ts';
 import {planScenario} from '../scenarios.ts';
 import type { Pool,PoolClient } from 'pg';
-import {randomUUID,randomInt,createHash} from 'node:crypto';
+import {randomUUID,randomInt} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {catalogReadiness} from '../catalog-readiness.ts';
 import {storySubjects} from '../practice-subjects.ts';
@@ -22,8 +22,7 @@ import {planChapters,focusExamples,roster} from '../catalog-chapters.ts';
 import {scenarioFormat} from '../scenarios.ts';
 import { storyVocabulary } from '../story-levels.ts';
 import {assignStoryLevel} from '../catalog-metadata.ts';
-
-export const catalogBackground=['我','是','你','好','吗'];
+import {catalogBackground} from './exercises.ts';
 
 export function catalogPlan(input:any):StoryPlan {
   const {character,storyLevel,difficulty,chapterCount,type}=input??{};
@@ -113,8 +112,7 @@ export async function fillCatalog(pool:Pool){
   });
 }
 
-type ChapterQuestions={source:string,cards:NonNullable<Story['chapters'][number]['questions']>};
-type ClaimedJob={capacity:number,id:string,story_id:string|null,request:{action?:string;round?:number;only?:string;chapter?:number;question?:number},checkpoint:{plan?:StoryPlan,candidate?:unknown,questions?:ChapterQuestions[]}|null};
+type ClaimedJob={capacity:number,id:string,story_id:string|null,request:{action?:string;exercises?:'keep'|'fresh';revision?:string;round?:number;only?:string;chapter?:number;question?:number},checkpoint:{plan?:StoryPlan,candidate?:unknown}|null};
 
 async function regenerateArtwork(pool:Pool,store:ReadingStore,jobId:string,storyId:string,standalone:boolean){
   let light:Buffer|null=(await pool.query('SELECT pending_light FROM catalog_jobs WHERE id=$1',[jobId])).rows[0].pending_light;
@@ -166,12 +164,12 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
     try{
       if(job.story_id){
         if(job.request.action==='review'||job.request.action==='fix'||job.request.action==='improve'||job.request.action==='regenerate-practice'&&job.request.round)
-          await runReview(pool,job.story_id,job.id,write,job.request.round?'practice-'+job.request.round:job.request.only,0,undefined,job.request,slots);
+          await runReview(pool,job.story_id,job.id,write,job.request.round?'practice-'+job.request.round:job.request.only,0,undefined,{...job.request,staged:true},slots);
         else if(job.request.action==='check-edits'||job.request.action==='revise-passage')await runEditorJob(pool,job.id,job.story_id,job.request.action,write);
         else if(job.request.action==='regenerate-questions')await regenerateQuestions(pool,job.story_id,write,job.id,job.request);
         else if(job.request.action==='regenerate-practice')await regeneratePractice(pool,job.story_id,job.id);
         else if(job.request.action==='regenerate-artwork')await regenerateArtwork(pool,store,job.id,job.story_id,true);
-        else await runReview(pool,job.story_id,job.id,write);
+        else await runReview(pool,job.story_id,job.id,write,undefined,3,undefined,{staged:true},slots);
         return;
       }
       let plan:StoryPlan=job.checkpoint?.plan??catalogPlan(job.request);
@@ -183,23 +181,16 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
         await pool.query('UPDATE catalog_jobs SET checkpoint=$1 WHERE id=$2',[JSON.stringify({...job.checkpoint,plan}),job.id]);
       }
       let partial:Story|undefined,candidate=job.checkpoint?.candidate;
-      const questions=job.checkpoint?.questions??[];
+
       const story=await generateReading(plan,write,undefined,(stage,detail)=>{
         progress=progress.then(async()=>{await pool.query('UPDATE catalog_jobs SET stage=$1,detail=$3 WHERE id=$2',[stage,job.id,detail??null]);});
         void progress.catch(()=>{});
-      },undefined,{partial:s=>{partial=s;},candidate,savePlan:async updated=>{
+      },undefined,{textOnly:true,partial:s=>{partial=s;},candidate,savePlan:async updated=>{
         plan=updated;
         await pool.query("UPDATE catalog_jobs SET checkpoint=jsonb_set(checkpoint,'{plan}',$2) WHERE id=$1",[job.id,JSON.stringify(plan)]);
-      },chapterQuestions:async(index,chapter,generate)=>{
-        const source=createHash('sha256').update(JSON.stringify(chapter)).digest('hex');
-        if(questions[index]?.source!==source){
-          questions[index]={source,cards:await generate()};
-          await pool.query("UPDATE catalog_jobs SET checkpoint=jsonb_set(checkpoint,'{questions}',$2) WHERE id=$1",[job.id,JSON.stringify(questions)]);
-        }
-        return [...questions[index].cards];
       },save:async(value,fallbacks)=>{
         candidate=value;
-        await pool.query('UPDATE catalog_jobs SET checkpoint=$1,fallbacks=$2 WHERE id=$3',[JSON.stringify({plan,candidate,questions}),JSON.stringify(fallbacks),job.id]);
+        await pool.query('UPDATE catalog_jobs SET checkpoint=$1,fallbacks=$2 WHERE id=$3',[JSON.stringify({plan,candidate}),JSON.stringify(fallbacks),job.id]);
       }}).catch(error=>{
         const usable=partial??recover(plan,candidate);
         if(!usable)throw error;
@@ -218,7 +209,7 @@ export function catalogWorker(pool:Pool,store:ReadingStore,write:CandidateWriter
         await pool.query("UPDATE catalog_jobs SET detail=$2 WHERE id=$1",[job.id,'Cover unavailable: '+error.message]);
         return created;
       }):created;
-      await runReview(pool,story.id,job.id,write,undefined,3,expected);
+      await runReview(pool,story.id,job.id,write,undefined,3,expected,{staged:true,bandOnly:plan.storyLevel===undefined},slots);
     }catch(error){
       await progress.catch(()=>{});
       reportFailure(error,'generation','admin');

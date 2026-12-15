@@ -14,6 +14,18 @@ const blank={template:'meaning-in-context',prompt:{en:'What goes in “喝___”
 const plan={difficulty:'easy' as const,newWords:[],newCharacters:[],reviewWords:[]};
 const write=async()=>JSON.stringify({questions:[blank]});
 
+test('one question replacement cannot repeat an existing sibling prompt',async()=>{
+  const siblings=await generateQuestions(chapter,plan,['喝','茶'],write);
+  let attempts=0;
+  const [replacement]=await generateQuestions(chapter,plan,['喝','茶'],async prompt=>{
+    assert.ok(prompt.includes(blank.prompt.en));
+    if(!attempts++)return write();
+    return JSON.stringify({questions:[{...blank,prompt:{en:'What does 茶 mean?',zh:['茶','？']}}]});
+  },undefined,1,siblings);
+  assert.equal(attempts,2);
+  assert.equal(replacement.prompt.zh,'茶？');
+});
+
 test('blank prompt retry identifies the question and recovers at both display levels',async()=>{
   const first={...blank,prompt:{en:'What does “茶” mean?',zh:['茶','？']}};
   for(const storyLevel of [0.5,0.6]){
