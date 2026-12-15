@@ -1,3 +1,4 @@
+import {pendingCount,settled} from './reader-sync.js';
 import {api,el,link,ui} from './ui.js';
 import {icon} from './icons.js';
 import {showBadgeCollection} from './badges.js';
@@ -108,8 +109,15 @@ export async function profilePage({root,signal},username){
   }
   hero.append(stats);
   const collection=el('section',null,'profile-collection');
-  collection.append(el('h2','Badges'));
-  showBadgeCollection(collection,profile.badges);
+  const badges=el('details');
+  const label=el('summary','Badges');
+  badges.open=true;
+  badges.append(label);
+  const items=el('div');
+  showBadgeCollection(items,profile.badges);
+  badges.append(items);
+  if(window.matchMedia('(max-width:640px)').matches)collection.append(badges);
+  else collection.append(el('h2','Badges'),...items.childNodes);
   root.append(hero,collection);
 }
 
@@ -185,6 +193,12 @@ function logoutButton(){
   logout.prepend(icon('logout'));
   logout.onclick=async()=>{
     logout.disabled=true;
+    if(pendingCount()){
+      await Promise.race([settled(),new Promise(resolve=>setTimeout(resolve,2000))]);
+      if(pendingCount()&&!confirm("Some progress hasn't been saved yet. Log out anyway and resume saving when you sign back in on this device?")){
+        logout.disabled=false;return;
+      }
+    }
     try{await api('/api/logout',{});sessionStorage.removeItem('dudian.reader');localStorage.removeItem('dudian.exploring');location.replace('/login');}
     catch(error){logout.disabled=false;ui.notice(error.message);}
   };

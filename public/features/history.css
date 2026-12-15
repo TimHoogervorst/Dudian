@@ -113,7 +113,7 @@
 @media(prefers-reduced-motion:reduce){
   .managed-story,.managed-story .shelf-copy,.managed-story .story-focus-preview{transition:none}
 }
-@media(max-width:620px){
+@media(max-width:640px),(orientation:landscape) and (max-height:500px) and (pointer:coarse){
   .page-stories .story-controls{grid-template-columns:minmax(0,1fr) auto;gap:.6rem}
   .story-controls .lib-search-box{grid-column:1/-1}
   .reading-switch{max-width:14rem}
@@ -220,5 +220,4 @@
   .page-home .shelf-copy{padding:.6rem}
 }
 @media(max-width:340px){.page-home .story-shelf{grid-template-columns:1fr}}
-@media(hover:none){.hero-copy .story-focus-preview{opacity:1}}
 @media(prefers-reduced-motion:reduce){.managed-story:is(:hover,:focus-within){transform:none}}

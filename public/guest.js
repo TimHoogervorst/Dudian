@@ -1,3 +1,4 @@
+import {measure} from './timings.js';
 import {api,el,link,ui} from './ui.js';
 import {storyRating} from './feedback.js';
 import {answerFeedback,comprehensionChoices,gradeChoice,questionCard} from './question-card.js';
@@ -48,7 +49,11 @@ export function guestChapter({root,story,position,chapter,controls,signal}){
         const buttons=[...choices.children];
         for(const b of buttons)b.disabled=true;
         try{
-          const {correct}=await api('/api/guest/check',{id:story.id,version:story.version,chapter:position.chapter,question:q.index,choice},signal);
+          const finish=measure('answer',Number.isInteger(q.correct));
+          const request=api('/api/guest/check',{id:story.id,version:story.version,chapter:position.chapter,question:q.index,choice});
+          if(Number.isInteger(q.correct))request.catch(()=>{});
+          const correct=q.correct??(await request).correct;
+          finish();
           buttons.forEach((b,i)=>gradeChoice(b,i,choice,correct));
           card.append(answerFeedback(options,choice,correct));
         }catch(error){if(!signal.aborted){for(const b of buttons)b.disabled=false;ui.notice(error.message);}}

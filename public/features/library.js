@@ -1,3 +1,4 @@
+import {cached} from '../visit-cache.js';
 import {api,el,link,ui} from '../ui.js';
 import {browseToolbar} from '../story-search.js';
 import {setupGuide,dictionaryPages} from '../library-guide.js';
@@ -87,7 +88,9 @@ async function renderList(context){
     const query=params(pageNumber);
     query.set('kind',kind());
     query.set('zone',Intl.DateTimeFormat().resolvedOptions().timeZone);
-    const result=await api((ui.guest?'/api/guest/dictionary?':'/api/library?')+query,undefined,signal);
+    const path=(ui.guest?'/api/guest/dictionary?':'/api/library?')+query;
+    context.cacheHit=cached(path);
+    const result=await api(path,undefined,signal);
     if(signal.aborted||request!==version)return;
     history.replaceState(null,'',browse(result.page));
     toolbar.updateCount(result.total);
@@ -161,10 +164,11 @@ function strengthMeter(text){
   return {meter,update};
 }
 
-async function renderDetail(root,kind,text,sense) {
+async function renderDetail(root,kind,text,sense,signal) {
   const query = new URLSearchParams({kind,text});
   if (sense) query.set('sense',sense);
-  const item = await api((ui.guest?'/api/guest/dictionary?':'/api/library?')+query);
+  const item = await api((ui.guest?'/api/guest/dictionary?':'/api/library?')+query,undefined,signal);
+  if(signal.aborted)return;
   const primary = item.senses.find(s=>s.id===item.primarySense) ?? item.senses[0];
   const current = item.senses.find(s=>s.id===sense) ?? primary;
   const entry = el('article',null,'lib-entry');
@@ -261,7 +265,7 @@ export function setup(ui) {
         location.replace(detail('character',parts[2],parts[3]));
         return;
       }
-      return renderDetail(root,kind,parts[2],parts[3]);
+      return renderDetail(root,kind,parts[2],parts[3],context.signal);
     }
     await renderList(context);
   });

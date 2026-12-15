@@ -28,7 +28,7 @@ export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'j
   }
   if(await dictionary(ctx))return;
   if(url.pathname==='/api/guest/catalog'){
-    const {rows}=await pool.query(`SELECT id,title,coalesce(content#>>'{format,type}','book') AS "readingType",content->'preview' preview,content->>'difficulty' difficulty,
+    const {rows}=await pool.query(`SELECT id,(SELECT a.xmin::text FROM story_art a WHERE a.id=stories.id) AS "artRevision",title,coalesce(content#>>'{format,type}','book') AS "readingType",content->'preview' preview,content->>'difficulty' difficulty,
       content->>'targetBand' band,content->>'storyLevel' level,content->'cover' IS NOT NULL AS "hasCover"
       FROM stories WHERE NOT archived ORDER BY id`);
     return json(200,{stories:rows.map(({preview,band,level,...item})=>({...item,
@@ -41,7 +41,7 @@ export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'j
   if(match[2]){
     const {rows}=await pool.query('SELECT CASE WHEN $2 THEN coalesce(dark_image,image) ELSE image END image FROM (SELECT image,dark_image FROM story_versions WHERE id=$1 AND version=$3 UNION ALL SELECT image,dark_image FROM story_art WHERE id=$1 AND $3 IS NULL) art',[id,url.searchParams.get('appearance')==='dark',version]);
     if(!rows[0]?.image){res.writeHead(302,{Location:'/baobao.png'});res.end();return;}
-    res.writeHead(200,{'Content-Type':imageType(rows[0].image)});res.end(rows[0].image);return;
+    res.writeHead(200,{'Content-Type':imageType(rows[0].image),'Cache-Control':url.searchParams.has('art')?'private, max-age=31536000, immutable':'private, max-age=60'});res.end(rows[0].image);return;
   }
   const result=await pool.query(`SELECT coalesce(v.content,s.content) content,coalesce(v.version,s.publication) version
     FROM stories s LEFT JOIN story_versions v ON v.id=s.id AND v.version=$2 WHERE s.id=$1 AND (NOT s.archived OR v.id IS NOT NULL)`,[id,version]);
@@ -54,7 +54,7 @@ export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'j
     questions:questions?.flatMap((q,index)=>{
       if(q.reviewRound)return [];
       const language=questionLanguages(story.storyLevel,q);
-      return [{index,prompt:q.prompt[language.prompt],choices:q.choices.map(c=>c[language.choices])}];
+      return [{index,correct:url.searchParams.has('read')?q.correct:undefined,prompt:q.prompt[language.prompt],choices:q.choices.map(c=>c[language.choices])}];
     })
   })),cover:cover && {teaser:cover.teaser,tokens:cover.tokens}},
     focus:storyFocusEntries(story.preview)});

@@ -61,7 +61,7 @@ export function storyFilters(saved,signedIn){
 }
 
 function filterPanel(trigger,panel,signal){
-  const mobile=matchMedia('(max-width:620px)');
+  const mobile=matchMedia('(max-width:640px), (orientation:landscape) and (max-height:500px) and (pointer:coarse)');
   const close=()=>panel.close();
   trigger.setAttribute('aria-haspopup','dialog');
   trigger.setAttribute('aria-expanded','false');

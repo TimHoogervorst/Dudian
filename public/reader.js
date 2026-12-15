@@ -1,3 +1,5 @@
+import {cached} from './visit-cache.js';
+import {save} from './reader-sync.js';
 import {guestVersion,guestPosition,saveGuestPosition} from './guest.js';
 import {ui,el,link,api} from './ui.js';
 import {trackParagraph} from './paragraph-scroll.js';
@@ -16,7 +18,7 @@ function translationToggle(english){
 export async function reader({root,parts,signal,onLeave}) {
   const id=parts[0]||'tea-shop';
   const endpoint=(ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(id);
-  if(!ui.guest)await api(endpoint+'/opened',{},signal);
+  if(!ui.guest && !cached(endpoint))await api(endpoint+'/opened',{},signal);
   const data=await api(endpoint+(ui.guest?'?read=1'+guestVersion(id):''),undefined,signal);
   const {story}=data;
   const position=ui.guest?guestPosition(story):data.position;
@@ -27,9 +29,10 @@ export async function reader({root,parts,signal,onLeave}) {
     const chapter=Number(parts[1]);
     if(!Number.isInteger(chapter)||!story.chapters[chapter])throw Error('Unknown chapter.');
     if(chapter!==position.chapter){
-      const change=ui.guest?saveGuestPosition(id,{chapter,paragraph:0}):api(endpoint+'/position',{chapter,paragraph:0});
-      onLeave(()=>change);
-      Object.assign(position,await change);
+      const next={chapter,paragraph:0};
+      Object.assign(position,next);
+      if(ui.guest)saveGuestPosition(id,next);
+      else save(endpoint+'/position',next).catch(error=>ui.notice(error.message));
       if(signal.aborted)return;
     }
   }
@@ -83,7 +86,7 @@ export async function reader({root,parts,signal,onLeave}) {
     position.paragraph=p;
     showPosition(scroll);
     const update={...position};
-    writing=writing.catch(()=>{}).then(()=>ui.guest?saveGuestPosition(id,update):api(endpoint+'/position',update,undefined,true))
+    writing=Promise.resolve(ui.guest?saveGuestPosition(id,update):save(endpoint+'/position',update))
       .then(()=>ui.emit('position',{...context,previous}));
     writing.catch(error=>ui.notice(error.message));
     return writing;
@@ -104,6 +107,13 @@ export async function reader({root,parts,signal,onLeave}) {
   window.addEventListener('scroll',tracking.scrolled,options);
   window.addEventListener('pagehide',tracking.flush,options);
   showPosition(false);
+  if(!ui.guest){
+    for(const n of [position.chapter,position.chapter+1]){
+      if(n!==position.chapter && navigator.connection?.saveData)continue;
+      if(story.chapters[n]?.hasCheck)api(endpoint+'/check/'+n+'?instant',undefined,signal).catch(()=>{});
+      else if(story.chapters[n])api(endpoint+'/completion',undefined,signal).catch(()=>{});
+    }
+  }
   await ui.emit('reader',context);
   if(signal.aborted)return;
   showPosition(position.paragraph>0);

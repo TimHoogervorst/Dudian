@@ -1,3 +1,5 @@
+import {localSummary} from '../visit-cache.js';
+import {hasPending,settled} from '../reader-sync.js';
 import {summaryHeading} from '../summary-heading.js';
 import {storyRating} from '../feedback.js';
 import {showBadges} from '../badges.js';
@@ -59,6 +61,15 @@ export function setup(ui) {
   ui.route('summary',async({root,parts,signal,libraryReturn='#/stories'})=>{
     const id=encodeURIComponent(parts[0]);
     const base='/api/stories/'+id;
+    if(hasPending(base+'/')){
+      const local=localSummary(base);
+      root.append(el('h1',local?.title??'Story summary'));
+      if(local?.total)root.append(el('p',local.correct+' of '+local.total+' recent comprehension answers correct'));
+      root.append(el('p','Saving your reading and calculating results...'));
+      await settled();
+      if(signal.aborted)return;
+      root.replaceChildren();
+    }
     const [{story},completion]=await Promise.all([api(base,undefined,signal),api(base+'/completion',undefined,signal)]);
     if(signal.aborted)return;
     root.dataset.storyVersion=story.version;root.dataset.storyTitle=story.title;

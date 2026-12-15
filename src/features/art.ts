@@ -15,7 +15,7 @@ export default readerFeature(store=>({
 }),async function readArt({url,req,res,json},operations){
   if(req.method!=='GET')return false;
   function image(bytes:Buffer){
-    res.writeHead(200,{'Content-Type':imageType(bytes),'Cache-Control':'no-store'});
+    res.writeHead(200,{'Content-Type':imageType(bytes),'Cache-Control':url.searchParams.has('art')?'private, max-age=31536000, immutable':'private, max-age=60'});
     res.end(bytes);
   }
   if(url.pathname==='/api/cast/baobao/portrait'){

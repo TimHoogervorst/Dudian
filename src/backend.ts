@@ -1,3 +1,4 @@
+import {queuedWrite,verifyProgress} from './reader-sync.ts';
 import {recordVisit} from './visits.ts';
 import {readReleaseHistory} from './release-history.ts';
 import {serveGuest} from './guest.ts';
@@ -5,7 +6,7 @@ import {submitFeedback,storyActivity} from './feedback.ts';
 import Fastify from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import {reportFailure,startMonitoring} from './monitoring/node.ts';
-import { readerOrigin } from './reader-origin.ts';
+import { allowedOrigin } from './reader-origin.ts';
 import { body } from './http-body.ts';
 import { readFileSync as readSecret } from 'node:fs';
 import { type IncomingMessage,type ServerResponse } from 'node:http';
@@ -63,7 +64,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
     const path=decodeURIComponent(new URL(req.url??'/','http://localhost').pathname);
     if(!path.startsWith('/api/'))return;
     reply.header('Cache-Control','no-store');
-    if(req.method!=='GET' && req.method!=='HEAD' && req.headers.origin && req.headers.origin!==readerOrigin)
+    if(req.method!=='GET' && req.method!=='HEAD' && req.headers.origin && !allowedOrigin(req.headers.origin,req.headers['x-reader-host']))
       return reply.code(403).send({error:'Cross-origin writes are unavailable.'});
     const operation=req.method+' '+path;
     const guestRead=req.method==='GET' && path.startsWith('/api/guest/');
@@ -89,6 +90,7 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
   });
   app.all('/*',async(request,reply)=>{
     reply.hijack();
+    const started=performance.now();
     const req=request.raw,res=reply.raw;
     function json(status:number,value:unknown) {
       res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
@@ -140,8 +142,8 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
         const account=await sessionAccount(pool,req);
         if(!account)return json(200,{username:null});
         const db=new LearnerDatabase(pool,account.id);
-        const preferences=await db.prepare('SELECT avatar,appearance FROM reader_preferences WHERE id=1').get();
-        return json(200,{username:account.username,avatar:preferences?.avatar??'baobao',appearance:preferences?.appearance??'dark'});
+        const preferences=await db.prepare('SELECT avatar,appearance,sync_owner,sync_revision FROM reader_preferences WHERE id=1').get();
+        return json(200,{username:account.username,syncOwner:preferences?.sync_owner,syncRevision:preferences?.sync_revision,avatar:preferences?.avatar??'baobao',appearance:preferences?.appearance??'dark'});
       }
       if(operation==='GET /api/account')return json(200,(await pool.query('SELECT username,email FROM accounts WHERE id=$1',[request.learnerId])).rows[0]);
       if(operation==='POST /api/account')return json(200,await updateAccount(pool,req,request.learnerId!,await body(req)));
@@ -157,8 +159,25 @@ export async function createBackend(pool: Pool, adminSecret?:string, clock:()=>n
         let response: {status:number,value:unknown} | undefined;
         const reply=(status:number,value:unknown)=>{response={status,value};};
         const ctx = {req,res,url,store,json:reply,body:()=>body(req)};
-        for (const feature of features) if (await feature(ctx)) {
-          if(response) json(response.status,response.value);
+        const dispatch=async()=>{
+          for(const feature of features)if(await feature(ctx))return true;
+          return false;
+        };
+        const revision=req.headers['x-reader-revision'];
+        let handled;
+        if(typeof revision==='string' && req.method==='POST' && queuedWrite.test(path)){
+          const input=await body(req);
+          ctx.body=async()=>input;
+          handled=await store.db.transaction(async()=>{
+            await verifyProgress(store,revision,path,input);
+            return dispatch();
+          });
+        }else handled=await dispatch();
+        if(handled){
+          if(response){
+            res.setHeader('Server-Timing','server;dur='+(performance.now()-started).toFixed(1)+', db;dur='+store.db.queryMillis.toFixed(1));
+            json(response.status,response.value);
+          }
           return;
         }
         if (path==='/api/features' && req.method==='GET') {

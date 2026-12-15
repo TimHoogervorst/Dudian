@@ -55,7 +55,6 @@ main:has(.lib-controls){padding:clamp(14px,2vw,26px) clamp(16px,2.8vw,44px) 5rem
   .lib-tile:not(:hover):not(:focus-visible) .tile-reading {transform:translateY(.175rem)}
   .lib-tile:is(:hover,:focus-visible) {--preview-opacity:1;--badge-width:1fr;--badge-bg:var(--raised,#f3e7d5);--badge-padding:4px;transform:translateY(-2px) scale(1.035);box-shadow:0 3px 10px #50321826;z-index:1}
 }
-@media(hover:none){.lib-tile {--preview-opacity:1;--badge-width:1fr;--badge-bg:var(--raised,#f3e7d5);--badge-padding:4px}}
 @media(prefers-reduced-motion:reduce){.lib-grid .lib-tile,.lib-tile .tile-badge,.tile-gloss,.tile-reading {transition:none}.lib-grid .lib-tile:is(:hover,:focus-visible){transform:none}}
 .lib-gold {--strength:#bd860f}
 [data-appearance=dark] .lib-tile.lib-gold{background:linear-gradient(125deg,#514021 0 17%,#62502c 17% 24%,#49391f 24% 82%,#3d2d1e 82%)}

@@ -1,3 +1,4 @@
+import {actionKey,save} from '../reader-sync.js';
 import {el,api} from '../ui.js';
 
 // Limit unattended foreground time. Continued interaction extends the reading window.
@@ -22,8 +23,7 @@ export function setup(ui) {
       advance();
       const duration=Math.min(30000,Math.floor(accrued));accrued=0;
       if(duration<=0)return Promise.all(writes);
-      const request=fetch('/api/reading-interval',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storyId:story.id,chapter,duration}),keepalive:true})
-        .then(response=>{if(!response.ok)throw Error('Could not record reading time.');});
+      const request=save('/api/reading-interval',{storyId:story.id,chapter,duration,actionKey:actionKey()});
       writes.add(request);request.then(()=>writes.delete(request),()=>writes.delete(request));
       return Promise.all(writes);
     }

@@ -21,6 +21,7 @@ function hskScale(progress,filterButton){
   for(let i=0;i<=6;i++){
     const tick=filterButton(i,i?'HSK '+i:'0');
     tick.className='roadmap-tick';
+    tick.dataset.phase=i?phaseStatus(i,progress):'Start';
     tick.style.left=i/6*100+'%';
     if(level>=i)tick.classList.add('reached');
     if(i>0){
@@ -69,11 +70,27 @@ export function setup(ui){
     function filterButton(score,label){
       const button=el('button',label);
       button.type='button';
-      button.onclick=()=>select(score);
+      button.onclick=()=>{
+        history.replaceState(history.state,'','#/progression/'+score);
+        if(phone.matches && button.getAttribute('aria-expanded')==='true'){
+          test.hidden=true;button.setAttribute('aria-expanded','false');
+          history.replaceState(history.state,'','#/progression/'+score+'/closed');
+        }else select(score);
+      };
       filters.set(score,button);
       return button;
     }
+    const phone=matchMedia('(max-width:640px), (orientation:landscape) and (max-height:500px) and (pointer:coarse)');
+    let selected;
+    phone.addEventListener('change',()=>select(selected),{signal});
     function select(score){
+      selected=score;test.hidden=false;
+      for(const [value,button] of filters){
+        if(phone.matches)button.setAttribute('aria-expanded',String(value===score));
+        else button.removeAttribute('aria-expanded');
+      }
+      if(phone.matches)filters.get(score).after(test);
+      else scale.after(test);
       if(score>0)showTest(score);
       else test.replaceChildren(el('h2','Milestone tests'),el('p','Reach HSK 1 to unlock your first test.'));
       for(const [value,button] of filters)button.setAttribute('aria-pressed',String(value===score));
@@ -88,6 +105,10 @@ export function setup(ui){
     header.append(heading,help);
     root.append(header,scale,test);
     const requested=Number(parts[0]);
-    select(Number.isInteger(requested)&&requested>=1&&requested<=6?requested:defaultLevel);
+    select(Number.isInteger(requested)&&requested>=0&&requested<=6?requested:defaultLevel);
+    if(parts[1]==='closed' && phone.matches){
+      test.hidden=true;
+      filters.get(selected).setAttribute('aria-expanded','false');
+    }
   });
 }

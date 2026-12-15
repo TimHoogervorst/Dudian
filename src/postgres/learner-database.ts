@@ -17,6 +17,7 @@ export class LearnerDatabase {
   readonly #pool: Pool;
   readonly #accountId: string;
   private readonly active = new AsyncLocalStorage<Scope>();
+  queryMillis=0;
   readonly catalogWriter:boolean;
   constructor(pool: Pool, accountId: string,catalogWriter=false) {
     this.catalogWriter=catalogWriter;
@@ -47,7 +48,11 @@ export class LearnerDatabase {
   prepare(sql: string) {
     const query = (...values: unknown[]) => this.scoped(async () => {
       const scope=this.active.getStore()!;
-      const result=scope.pending.then(()=>scope.client.query({text:sql, values, types:readerTypes}));
+      const result=scope.pending.then(async()=>{
+        const start=performance.now();
+        try{return await scope.client.query({text:sql,values,types:readerTypes});}
+        finally{this.queryMillis+=performance.now()-start;}
+      });
       scope.pending=result;
       return result;
     },'query');

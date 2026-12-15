@@ -1,3 +1,6 @@
+import {beginVisit,clearVisit,expirePages,expireReading,cached} from './visit-cache.js';
+import {startSync,pendingCount} from './reader-sync.js';
+import {measure,installTimings} from './timings.js';
 import {storyFragment} from './resume-route.js';
 import {feedbackFooter} from './feedback.js';
 import {startVisits,recordVisit} from './visits.js';
@@ -11,10 +14,13 @@ import {scoringSettings} from './scoring-settings.js';
 import {revealAvatars} from './avatar-unlocks.js';
 import {icon} from './icons.js';
 import {setupReleaseDialog} from './release-dialog.js';
+const views=new Map(),scrolls=new Map();
+let displayed,refreshTimer,foreground=0,started=false;
 const root=document.querySelector('main');
 const nav=document.querySelector('#nav');
 document.querySelector('.skip').onclick=event=>{event.preventDefault();root.focus();};
 const tabs=[
+  ['home','Home','home'],
   ['stories','Library','book'],
   ['library','Dictionary','dictionary'],
   ['progression','Progression','flag'],
@@ -22,6 +28,14 @@ const tabs=[
 for(const [route,name,mark] of tabs) {
   const a=link(name,'#/'+route);
   a.prepend(icon(mark));nav.append(a);
+  a.addEventListener('click',event=>{
+    if((!a.hasAttribute('aria-current') || !displayed) && views.has(route) && !event.ctrlKey && !event.metaKey){
+      event.preventDefault();location.hash=views.get(route);return;
+    }
+    if(displayed && a.hasAttribute('aria-current') && !event.ctrlKey && !event.metaKey){
+      event.preventDefault();window.scrollTo(0,0);
+    }
+  });
 }
 function positionNavPill(){
   const active=nav.querySelector('[aria-current=page]');
@@ -78,9 +92,23 @@ const pages={read:reader};
 const navigation=pageNavigation(error=>ui.notice(error.message));
 let libraryReturn,dictionaryReturn;
 async function render(event) {
+  if(displayed){
+    const hash=event?.oldURL?new URL(event.oldURL).hash:location.hash;
+    if(hash.startsWith('#/'+displayed) || (!hash && displayed==='home')){
+      views.set(displayed,hash||'#/home');
+      scrolls.set(hash||'#/home',window.scrollY);
+      if(scrolls.size>64)scrolls.delete(scrolls.keys().next().value);
+    }
+  }
+  displayed=null;
   const session=navigation.next();
   const [route='home',...parts]=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean).map(decodeURIComponent);
   const name=['reading','practice'].includes(route)?'stories':route;
+  const stagePath=ui.guest && ['stories','home'].includes(name)?'/api/guest/catalog':{stories:'/api/history?focus',home:'/api/history?home&focus',progression:'/api/progression'}[name];
+  const action=!started?'startup':event && !(name==='library' && parts[1]==='entry')?(name==='read'?'chapter':name):'refresh';
+  started=true;
+  const finish=measure(action,
+    stagePath?cached(stagePath):name==='read'?cached('/api/stories/'+encodeURIComponent(parts[0])):views.has(name));
   const previous=event?.oldURL && new URL(event.oldURL).hash;
   if(name==='exercises'||(name==='library'&&parts[1]==='entry')){
     dictionaryReturn=history.state?.dictionaryReturn??(previous?.startsWith('#/library/browse/')?previous:dictionaryReturn);
@@ -105,7 +133,7 @@ async function render(event) {
   }
   positionNavPill();
   try {
-    await session.ready;
+    if(!pendingCount() && !['home','stories','library','progression','read','summary'].includes(name))await session.ready;
     if(!(await api('/api/catalog-readiness',undefined,session.signal)).ready){
       if(!session.signal.aborted)location.reload();
       return;
@@ -118,6 +146,12 @@ async function render(event) {
     if(!session.signal.aborted && ['read','introduction'].includes(name))void recordVisit('story');
     if(session.signal.aborted)return;
     if(stage)root.replaceChildren(page);
+    displayed=stage && !(name==='library' && parts[1]==='entry')?name:null;
+    if(displayed){
+      views.set(name,location.hash||'#/home');
+      window.scrollTo(0,scrolls.get(location.hash||'#/home')??0);
+    }
+    finish(page.querySelectorAll('.lib-tile,.managed-story').length,pendingCount(),context.cacheHit);
     if(!ui.guest&&name==='progression')await revealAvatars(page);
     if(name!=='read')await ui.emit(name,context);
     if(!session.signal.aborted)feedbackFooter(page,name,parts,session.signal);
@@ -126,7 +160,34 @@ async function render(event) {
 }
 window.addEventListener('unhandledrejection',e=>{ui.notice(e.reason?.message||'The action could not be completed.');});
 try {
-  const {username,appearance}=await api('/api/session');
+  const session=await api('/api/session');
+  const {username,appearance}=session;
+  beginVisit();
+  installTimings();
+  await startSync(session,api);
+  const refresh=async()=>{
+    if(document.hidden||Date.now()-foreground<5000)return;
+    foreground=Date.now();
+    try{
+      const latest=await api('/api/session');
+      if(latest.syncOwner!==session.syncOwner || latest.syncRevision!==session.syncRevision){
+        clearVisit();location.reload();return;
+      }
+      expirePages();
+      if(!pendingCount())expireReading();
+      if(displayed && !document.querySelector('dialog[open]') && !document.activeElement?.matches('input,textarea,select'))await render();
+    }catch{/* Keep the current reading visible during an interruption. */}
+  };
+  document.addEventListener('visibilitychange',refresh);
+  window.addEventListener('focus',refresh);
+  window.addEventListener('pageshow',e=>{if(e.persisted){foreground=0;void refresh();}});
+  window.addEventListener('reader-refresh',()=>{
+    if(!displayed)return;
+    clearTimeout(refreshTimer);
+    refreshTimer=setTimeout(()=>{
+      if(displayed && !document.querySelector('dialog[open]') && !document.activeElement?.matches('input,textarea,select'))void render();
+    },100);
+  });
   if(!username) {
     const shared=/^#\/(read|introduction)\//.test(location.hash);
     if(sessionStorage.getItem('dudian.reader') || !(shared || location.search==='?explore' || localStorage.getItem('dudian.exploring')))location.replace('/login'+location.hash);
@@ -174,7 +235,14 @@ async function startReader(username) {
     menu.querySelector('.profile-link').setAttribute('aria-label','Account menu for '+username);
   });
   pages.profile=ui.guest?guestAccountPrompt:context=>profilePage(context,username);
-  for(const name of assets.js){const module=await import('/features/'+encodeURIComponent(name));await module.setup?.(ui);}
+  const modules=await Promise.all(assets.js.map(name=>import('/features/'+encodeURIComponent(name))));
+  for(const module of modules)await module.setup?.(ui);
   window.addEventListener('hashchange',render);
   await render();
+  if(!navigator.connection?.saveData && displayed==='home'){
+    const warm=()=>{
+      if(displayed==='home'&&!document.hidden)api(ui.guest?'/api/guest/catalog':'/api/history?focus').catch(()=>{});
+    };
+    if(window.requestIdleCallback)requestIdleCallback(warm);else setTimeout(warm,1000);
+  }
 }

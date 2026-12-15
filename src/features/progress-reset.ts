@@ -40,6 +40,12 @@ export async function resetProgress(store:ReadingStore,input:any,confirm:boolean
     const revision=createHash('sha256').update(JSON.stringify([level,type,ids,preview])).digest('hex');
     if(confirm){
       if(input.revision!==revision)throw new HttpError(409,'Your progress changed. Open the reset preview again.');
+      // A stale device must never replay a save into a reset reading.
+      await db.prepare(`UPDATE reader_preferences SET sync_revision=sync_revision+1,
+        sync_resets=sync_resets || coalesce((SELECT jsonb_object_agg(scope,sync_revision+1)
+          FROM unnest($1::text[]) AS scope),'{}'::jsonb) WHERE id=1`).run([
+        ...ids.map(id=>'story:'+id),...(type==='library'?[]:['scores:'+level])
+      ]);
       if(ids.length){
         await db.prepare('UPDATE story_completions SET current_reading=false,reset_at=$2 WHERE story_id=ANY($1) AND current_reading').run(ids,now);
         for(const table of ['chapter_completions','word_actions'])

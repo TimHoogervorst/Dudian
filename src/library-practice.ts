@@ -46,7 +46,7 @@ async function renderSet(db:LearnerDatabase,set:Awaited<ReturnType<typeof load>>
   const remainingDue=!current&&!set.request.words?
     (await practiceSelection(db,set.request,day,visited(set))).due.size:0;
   const testedTargets=current?[]:set.exercises.flatMap(ex=>ex.targets);
-  return {id,index,total:set.exercises.length,kind:set.request.kind,exercise,remainingDue,...(!current?{badges:set.badges}:{}),
+  return {id,index,total:set.exercises.length,kind:set.request.kind,exercise,answerKey:current?.targets.map(t=>t.meaning),remainingDue,...(!current?{badges:set.badges}:{}),
     results:current?undefined:(await readSession(db,id)).results?.map((row,i)=>({...row,pinyin:testedTargets[i].pinyin}))};
 }
 // Claim targets only when the browser opens the exercise, including after feedback.

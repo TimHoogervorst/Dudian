@@ -1,3 +1,6 @@
+import {remember} from './visit-cache.js';
+import {measure} from './timings.js';
+import {save} from './reader-sync.js';
 import {api,el,link,ui} from './ui.js';
 import {addSpeaker} from './reader-audio.js';
 import {readerLayout,reviewHref,addCheckmark,markCompleted} from './reader-layout.js';
@@ -10,7 +13,7 @@ export async function reviewPage({root,story,position,round,signal,onLeave}){
   const panel=el('section');
   center.append(heading,panel);
   const endpoint='/api/stories/'+id+'/check/'+chapter;
-  let [state,{pinyin}]=await Promise.all([api(endpoint,undefined,signal),api('/api/reader-preferences',undefined,signal)]);
+  let [state,{pinyin}]=await Promise.all([api(endpoint+'?instant',undefined,signal),api('/api/reader-preferences',undefined,signal)]);
   let pending;
   if(signal.aborted)return;
   onLeave(()=>pending);
@@ -40,10 +43,28 @@ export async function reviewPage({root,story,position,round,signal,onLeave}){
       const button=el('button',choice.en);
       button.onclick=async()=>{
         if(pending)return;
+        const current=state.questions[index];
+        if(current.choice===null && Number.isInteger(current.correct)){
+          const finishTiming=measure('answer',true);
+          current.choice=i;
+          if(state.questions.every(item=>item.choice!==null)){
+            if(!state.completion.chapters.includes(chapter))state.completion.chapters.push(chapter);
+            state.next=story.chapters.findIndex((_,n)=>!state.completion.chapters.includes(n));
+            state.completion.finished=state.next<0;
+          }
+          remember(endpoint+'?instant',state);
+          refresh(index);
+          finishTiming();
+          try{
+            const confirmed=await save(endpoint,{action:'answer',reviewVersion:state.reviewVersion,question:q.questionIndex,choice:i,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+            if(!signal.aborted && confirmed.questions[index]?.choice!==i)location.reload();
+          }catch{if(!signal.aborted)location.reload();}
+          return;
+        }
         const enabled=panel.querySelectorAll('.check-choices button:enabled');
         enabled.forEach(b=>b.disabled=true);
         try{
-          pending=api(endpoint,{action:'answer',reviewVersion:state.reviewVersion,question:q.questionIndex,choice:i,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+          pending=save(endpoint,{action:'answer',reviewVersion:state.reviewVersion,question:q.questionIndex,choice:i,zone:Intl.DateTimeFormat().resolvedOptions().timeZone});
           state=await pending;
           if(!signal.aborted)refresh(index);
         }catch(error){
@@ -63,6 +84,7 @@ export async function reviewPage({root,story,position,round,signal,onLeave}){
       const buttons=card.querySelectorAll('.check-choices button');
       buttons.forEach((button,i)=>{
         button.disabled=q.choice!==null;
+        if(q.choice===null)return;
         if(q.correct===i)button.className='check-correct';
         else if(q.choice===i)button.className='check-wrong';
         if(q.correct===i || q.choice===i){

@@ -49,6 +49,7 @@ services:
       PGUSER: dudian_reader
       PGDATABASE: ${READER_DATABASE:-dudian}
       READER_PASSWORD_FILE: /reader-auth/password
+      ALLOW_LAN_DEV: ${ALLOW_LAN_DEV:-false}
       READER_ORIGIN: ${READER_ORIGIN:-http://localhost:3000}
       ADMIN_SERVICE_SECRET_FILE: /service-auth/token
     volumes:
@@ -65,6 +66,9 @@ services:
     environment:
       BACKEND_URL: http://api:3002
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
+      SENTRY_PERFORMANCE_ENABLED: ${SENTRY_PERFORMANCE_ENABLED:-false}
+      SENTRY_PERFORMANCE_SAMPLE_RATE: ${SENTRY_PERFORMANCE_SAMPLE_RATE:-0.1}
+      SENTRY_SLOW_INTERACTIONS_ENABLED: ${SENTRY_SLOW_INTERACTIONS_ENABLED:-true}
       SENTRY_READER_DSN: ${SENTRY_READER_DSN:-}
       SENTRY_RELEASE: ${SENTRY_RELEASE:-}
   admin:

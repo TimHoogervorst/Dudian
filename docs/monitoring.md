@@ -37,6 +37,24 @@ In the tracker, enable email for new or regressed issues with `impact:reader` in
 
 Create one external uptime monitor for an HTTP **GET** to `https://<reader-host>/api/catalog-readiness`. Require HTTP 200. This request traverses the public proxy and queries PostgreSQL. Both values of the JSON `ready` field indicate a successful check. A closed catalog is expected during setup.
 
+## Reader performance
+
+Set the Reader DSN and release as above. Enable reporting on the reader web service with these settings and recreate that service. The Admin Center has no performance reporting.
+
+```dotenv
+SENTRY_PERFORMANCE_ENABLED=true
+SENTRY_PERFORMANCE_SAMPLE_RATE=0.1
+SENTRY_SLOW_INTERACTIONS_ENABLED=true
+```
+
+In the Reader project, select transactions named `reader.*`. Filter to `sample:baseline` before comparing counts, median duration or P95 by release, action, device and cache state. Compare the same action and cache state across releases. Exclude `severity:unbudgeted` when estimating the fraction within budget. A small sample may give a misleading percentile.
+
+Open a slow transaction to inspect its budget, rendered item count, pending actions, main-thread blocking and approximate delay to paint. API spans contain server and database milliseconds reported through Server-Timing when available. They represent requests observed during the interaction. They can overlap, and database time is part of server time. Inspect `reader.save` separately from `reader.answer`.
+
+The browser sends at most one extra diagnostic example per action and severity per minute per open page. These carry `sample:diagnostic`. A sampled slow interaction stays in the baseline and is sent only once. No performance notification rules are installed. Set the main switch to false to stop both streams while retaining error monitoring.
+
+For local verification, run `node scripts/build-monitoring.mjs` and then `node --experimental-strip-types scripts/test-mobile-reader.mjs` with a disposable PostgreSQL `TEST_DATABASE_URL` and Playwright installed. Optionally point `PLAYWRIGHT_MODULE` to a Playwright module URL and `CHROME_PATH` to a Chromium executable. The test receives reports on loopback.
+
 ## Changing trackers
 
 Replace the DSNs, recreate the containers, and check a test event in the destination. Browser and Node exceptions have been verified against a local GlitchTip 6 instance. Recreate email rules and the uptime monitor in the new tracker. Existing event history stays with the previous provider.

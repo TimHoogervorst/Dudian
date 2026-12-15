@@ -1,4 +1,5 @@
 const paths = {
+  home: 'M3 11 12 3l9 8v10h-6v-7H9v7H3Z',
   document: 'M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8m-8 4h6',
   filters: 'M3 6h4m4 0h10M3 18h10m4 0h4M9 4a2 2 0 1 0 0 4 2 2 0 1 0 0-4Zm6 12a2 2 0 1 0 0 4 2 2 0 1 0 0-4Z',
   help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 4.5 2.6C12 12.5 12 13 12 14m0 3v.1',
