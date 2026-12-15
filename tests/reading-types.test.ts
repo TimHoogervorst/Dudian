@@ -22,6 +22,12 @@ test('batch planner preserves lists of facts and explains the field to correct o
   },['小白','小月']);
   assert.equal(calls,2);
   assert.equal(plan.scenes.length,4);
+  for(const paper of format.papers){
+    assert.ok('marks' in paper);
+    assert.ok(paper.marks.length>=1 && paper.marks.length<=5);
+    assert.equal(new Set(paper.marks.map(m=>m.mark)).size,paper.marks.length);
+    assert.ok(paper.marks.every(m=>!['pinhole','residue','grease'].includes(m.mark)));
+  }
   assert.equal(plan.scenes[0].facts,'Four people\nTwo eggs per person');
 });
 
@@ -82,6 +88,11 @@ test('chat, recipe and baby book content survives generation, questions and stor
     assert.equal(drafts,format.type==='book'?1:2);
     const saved=await store.story(result.id);
     assert.deepEqual(saved.format,format);
+    if(format.type==='scenario'){
+      const paper=saved.chapters[0].paper!;
+      assert.ok('marks' in paper && paper.marks.length>0);
+      assert.deepEqual({marks:paper.marks},format.papers[0]);
+    }
     assert.deepEqual(saved.chapters[0].speakers,chapter.speakers);
     assert.deepEqual(saved.chapters[0].sections,chapter.sections);
     assert.equal(saved.chapters[0].questions?.length,3);

@@ -109,10 +109,29 @@ The [gallery](../work/article-reader.html) supplies the visual reference. Vary w
 | Water damage | A faint irregular tide line on a note left near the sink | Proposed new translucent SVG wash |
 | Wrinkle | A shallow ridge across a paper slip carried in a pocket | Proposed paired light and shadow gradients based on the gallery fold treatment |
 | Tape or torn edge | A gate notice taped up at its corners or a kitchen note torn from a pad | Proposed CSS edge treatments |
+| Ink smudges and stray pen strokes | A reminder written in a hurry | Proposed ink marks |
+| Droplets, dried edges and coffee or tea splashes | A note left beside a mug | Proposed translucent stains |
+| Folded corners and torn notebook edges | A page pulled from a pocket notebook | Proposed paper edge treatments |
+| Tape residue, faded patches and pinholes | A notice on a weathered board | Proposed surface and edge treatments |
+| Grease spots and fingerprints | A recipe handled while cooking | Proposed translucent stains |
 
 At generation time, select the wear and its placement for each document. Persist the selected marks, positions, scale, rotation and intensity in the story. For handwritten documents, choose among Long Cang, Zhi Mang Xing and Ma Shan Zheng and store the chosen font with the writer. Reuse that hand when the writer recurs. Printed documents use the reader’s print face. Save these choices with the generation plan so chapter repair and job resume produce the same sheet. The reader draws the saved treatment on every visit. Position marks relative to the paper so text can reflow with screen size and pinyin.
 
-Apply a pointer-transparent decorative layer and keep the original text available for selection, lookup and assistive technology. Offer a clean reading view that clears wear on both printed and handwritten paper and displays handwriting in standard print.
+Only newly generated stories receive richer wear. Typically combine two to five subtle marks per sheet, leaving some sheets nearly pristine. Match marks to the setting. A kitchen recipe might have a cup ring and water stains, a reminder might have pen scratches and ink smudges, a receipt might have several creases, and a posted notice might have tape residue and weathered edges. Keep existing stories’ saved marks unchanged across reading, repair and resume.
+
+Apply a pointer-transparent decorative layer and keep the original text available for selection, lookup and assistive technology.
+
+## Document controls
+
+Use the same controls for existing and new Scenario documents. Place **Listen and Translate** on the left below the sheet and **Clean View** on the right of the same row for handwritten documents only. Printed documents keep their wear. Respect existing restrictions on audio and translation in assessments.
+
+Expand **Listen and Translate** inline below the row. Reveal the entire English translation together, preserving paragraph breaks and document structure. Provide one play/stop control for the whole Chinese document in reading order. Opening the panel leaves playback stopped. Read only the Chinese text, excluding pinyin and status labels.
+
+**Clean View** removes wear and replaces handwriting with the regular reader’s print face at normal weight. Match the original note’s character size and line spacing closely enough to keep line breaks, paragraph positions and sheet height stable. Allow minor differences in font metrics. Preserve the sheet width, background, alignment and word interactions. **Original View** restores the handwriting and saved wear.
+
+Switching views preserves the reading position, the open or closed state of the translation panel and any ongoing playback. Closing the panel stops playback.
+
+Keep the same character and word highlights and floating **New** and **Struggling** animations as Books, including when pinyin is enabled. Confine the background highlight to the Chinese text. Leave enough room for the pinyin and tone marks to remain visible throughout the animation and afterwards in both views.
 
 ## Milestones
 
@@ -132,3 +151,7 @@ Use the same passage counts for catalog coverage and test assembly. Each passage
 - Verify a recipe with an approved out-of-range ingredient and all required focus assignments. Remove a required focus occurrence and confirm verification still reports it.
 - Assemble fresh HSK 1 and 2 tests from a catalog containing zero Scenarios below 2.5.
 - Reopen the same handwritten recipe after a refresh and on another device. Its writer, font and paper marks match the saved document. Turn on clean view and verify that word lookup still opens the same occurrence.
+- Open a previously generated printed notice. Its original mark remains and Clean View is absent. Expand Listen and Translate and verify the full English text appears without starting audio.
+- On a narrow screen, play a newly generated handwritten note with pinyin enabled. Verify one control reads all paragraphs in order and pinyin remains readable when switching views.
+- In 下星期还, highlight 星期 as a new word. Verify that xīng and qī remain fully visible above the highlight. Repeat with one highlighted character and with struggling characters.
+- Switch views mid-playback on a long note. The same passage stays in view, the sheet stays close to its original height, the translation stays open and audio continues uninterrupted. Close the panel and verify playback stops.

@@ -33,18 +33,7 @@ export function readerFrame(root,{title,back,dictionary,lookupHint='Select a wor
     if(content.situation)center.append(el('p',content.situation,'scenario-situation'));
     if(content.paper){
       decoratePaper(article,content.paper,center);
-      const aids=el('details',null,'scenario-aids');
-      aids.append(el('summary',audio && translation?'Listen and translate':translation?'Translations':'Listen to the document'));
-      paragraphs.forEach((para,index)=>{
-        const row=el('div',null,'scenario-aid-row');
-        if(audio)addSpeaker(row,'Listen to line '+(index+1),[{text:para.textContent}],signal);
-        if(translation)row.append(translation(index));
-        if(row.childElementCount){
-          row.prepend(el('span',String(index+1),'scenario-line-number'));
-          aids.append(row);
-        }
-      });
-      if(aids.childElementCount>1)center.append(aids);
+      documentControls(article,center,content,{audio,translation,signal});
       return {article,paragraphs,unit};
     }
     paragraphs.forEach((para,index)=>{
@@ -121,12 +110,46 @@ export function readingWord(word,pinyin,characterClasses,readingCharacters){
   return ruby;
 }
 
-function decoratePaper(article,paper,center){
+function documentControls(article,center,content,{audio,translation,signal}){
   const toolbar=el('div',null,'scenario-toolbar');
-  const toggle=el('button','Clean view');
-  toggle.type='button';
-  toggle.setAttribute('aria-pressed','false');
-  toolbar.append(toggle);
+  const panel=el('div',null,'scenario-aids');
+  panel.lang='en';
+  panel.hidden=true;
+  const stopDocument=audio ? addSpeaker(panel,'Listen to document',
+    content.paragraphs.map(tokens=>({text:tokens.map(token=>token.text).join('')})),signal) : undefined;
+  const english=translation && content.translations?.some(Boolean);
+  if(english){
+    content.translations.forEach((text,index)=>{
+      if(text)panel.append(el('p',text,'translation-'+(content.sections?.[index]??'body')));
+    });
+  }
+  if(english||stopDocument){
+    const reveal=el('button',english?(stopDocument?'Listen and Translate':'Translation'):'Listen to Document');
+    reveal.type='button';
+    reveal.setAttribute('aria-expanded','false');
+    reveal.onclick=()=>{
+      panel.hidden=!panel.hidden;
+      reveal.setAttribute('aria-expanded',String(!panel.hidden));
+      if(panel.hidden)stopDocument?.();
+    };
+    toolbar.append(reveal);
+  }
+  if(content.paper.font){
+    const toggle=el('button','Clean View');
+    toggle.type='button';
+    toggle.setAttribute('aria-pressed','false');
+    toggle.onclick=()=>{
+      const clean=article.classList.toggle('clean-paper');
+      toggle.setAttribute('aria-pressed',String(clean));
+      toggle.textContent=clean?'Original View':'Clean View';
+    };
+    toolbar.append(toggle);
+  }
+  if(toolbar.childElementCount)center.append(toolbar);
+  if(english||stopDocument)center.append(panel);
+}
+
+function decoratePaper(article,paper,center){
   article.classList.add('scenario-paper');
   article.classList.toggle('handwritten',Boolean(paper.font));
   article.dataset.layout=paper.layout??(paper.font?'note':'notice');
@@ -137,15 +160,18 @@ function decoratePaper(article,paper,center){
   }else{
     center.append(article);
   }
-  center.append(toolbar);
-  article.dataset.mark=paper.mark;
   if(paper.font)article.style.setProperty('--document-font',JSON.stringify(paper.font));
-  for(const [key,value] of Object.entries({x:paper.x+'%',y:paper.y+'%',size:paper.scale+'%',angle:paper.rotation+'deg',opacity:paper.intensity/100})){
-    article.style.setProperty('--mark-'+key,String(value));
+  const wear=el('span',null,'paper-wear');
+  wear.setAttribute('aria-hidden','true');
+  for(const {mark,x,y,scale,rotation,intensity} of paper.marks??[paper]){
+    const layer=el('span',null,'paper-mark');
+    layer.dataset.mark=mark;
+    for(const [key,value] of Object.entries({x:x+'%',y:y+'%',size:scale+'%',angle:rotation+'deg',opacity:intensity/100})){
+      layer.style.setProperty('--mark-'+key,String(value));
+    }
+    wear.append(layer);
   }
-  toggle.onclick=()=>{
-    toggle.setAttribute('aria-pressed',String(article.classList.toggle('clean-paper')));
-  };
+  article.append(wear);
 }
 
 function formatParagraphs(article,chapter){

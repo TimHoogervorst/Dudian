@@ -65,36 +65,19 @@ export function dictionaryPages(guest){
   return [explore,
     ['Watch your knowledge grow','Use these symbols to filter entries and read the strength scale.',
       Object.entries(stages).map(([color,[title,description]])=>[growthIcon(color),title,description])],
-    ['Track your progress','Reading strength shows how well you know an entry.',[
-      [icon('book'),'Read stories','See how familiar words fit into new situations.'],
-      [icon('check'),'Answer questions','Correct answers can raise your strength. Mistakes can lower it.'],
-      [icon('activity'),'Check your progress','Open an entry to see its strength and when you last saw it.']
-    ]],
-    ['Keep practising','Revisit familiar entries to keep them fresh.',[
+    ['Keep practising','Revisit characters and words you haven’t seen in a while.',[
       [icon('short'),'Due for review','After a week away, an entry can be due for a recall check.'],
-      [icon('dictionary'),'Practice','Start a session even when no reviews are due. On phones, check the due count in Filters.'],
-      [icon('filters'),'Focus your practice','Practise up to ten entries matching your search and filters across all pages.']
+      [icon('dictionary'),'Practice',['The number on ',el('span','Practice (6)','button guide-practice'),' shows how many entries are due. You’ll review those first.']],
+      [icon('filters'),'No reviews due?','You can still start a session. Turn off “Due for review” and use filters to choose what to practise.']
     ]]];
 }
 
 export function progressionPages(){
-  return [
-    ['Your reading journey','Use the roadmap to explore your estimated HSK reading level.',[
-      [icon('activity'),'Find your level','The marker shows your current progress towards the next whole level.'],
-      [icon('book'),'Keep reading','Reading and practising vocabulary help build your reading strength.'],
-      [icon('search'),'Explore the roadmap','Choose an HSK level to see its test and any saved results.']
-    ]],
-    ['Reach your milestones','Each whole HSK level has a milestone test.',[
-      [icon('flag'),'Reach HSK 3','When you reach level 3, open its test here.'],
-      [icon('short'),'Go at your own pace','The bar waits at the milestone. You can keep reading and practising.'],
-      [icon('check'),'Pass the test','Passing HSK 3 lets your progress bar advance towards HSK 4.']
-    ]],
-    ['Prove what you’ve learned','Check how well you understand Chinese in context.',[
-      [icon('dictionary'),'Read and respond','Read passages, answer questions and complete vocabulary exercises.'],
-      [icon('bookmark'),'Take your time','Your answers are saved. Resume the test here when you’re ready.'],
-      [icon('check'),'Review and retry','Review mistakes and try again. Your reading strength and past passes are safe.']
-    ]]
-  ];
+  return [['Your reading journey','Follow your progress from one HSK level to the next.',[
+    [icon('activity'),'Track your progress','The marker on the roadmap shows your estimated HSK reading level.'],
+    [icon('book'),'Keep reading','Read stories and practise vocabulary to build your reading strength.'],
+    [icon('flag'),'Test your skills','When you reach a new HSK level, select it to take a milestone test.']
+  ]]];
 }
 
 function guideDialog(name,pages){
@@ -120,7 +103,9 @@ function guideDialog(name,pages){
     if(list!==slide)slide.append(list);
     for(const [mark,label,description] of rows){
       const line=el('div',null,'guide-row'),copy=el('div');
-      copy.append(el('strong',label),el('p',description));
+      const detail=el('p');
+      detail.append(...[description].flat());
+      copy.append(el('strong',label),detail);
       line.append(mark,copy);
       list.append(line);
     }
@@ -131,7 +116,7 @@ function guideDialog(name,pages){
   function show(index){
     if(index<0 || index>=pages.length)return;
     current=index;
-    progress.textContent=name+' guide · '+(index+1)+' of '+pages.length;
+    progress.textContent=name+' guide'+(pages.length>1?' · '+(index+1)+' of '+pages.length:'');
     slides.forEach((slide,i)=>slide.setAttribute('aria-hidden',String(i!==index)));
     for(const [i,dot] of Array.from(dots.children).entries())dot.setAttribute('aria-current',String(i===index));
     back.disabled=index===0;
@@ -146,7 +131,8 @@ function guideDialog(name,pages){
   });
   back.onclick=()=>show(current-1);
   next.onclick=()=>current===pages.length-1?dialog.close():show(current+1);
-  footer.append(back,dots,next);
+  if(pages.length>1)footer.append(back,dots);
+  footer.append(next);
   dialog.append(close,progress,viewport,footer);
   swipe(dialog,'x',direction=>show(current-direction));
   dialog.onkeydown=event=>{

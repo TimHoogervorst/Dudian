@@ -101,11 +101,41 @@ export const scenarioSubjects = [
 ];
 
 export const scenarioFonts=['Long Cang','Zhi Mang Xing','Ma Shan Zheng'] as const;
-const marks=['fold','scratches','ring','water','wrinkle','tape','torn'] as const;
-export type ScenarioPaper=ReturnType<typeof paper>;
-function paper(){
-  return {mark:marks[randomInt(marks.length)],x:randomInt(8,93),y:randomInt(8,93),
-    scale:randomInt(22,51),rotation:randomInt(-14,15),intensity:randomInt(12,26)};
+const wear={
+  recipe:['ring','splash','grease','droplets','fold','fingerprint','ink','corner'],
+  letter:['fold','ink','scratches','corner','fingerprint','droplets','wrinkle'],
+  note:['ink','scratches','torn','corner','splash','droplets','fold','fingerprint'],
+  slip:['wrinkle','fold','fingerprint','corner','faded','torn','droplets'],
+  notice:['residue','pinhole','faded','torn','wrinkle','droplets','fold']
+} as const;
+type Mark=typeof wear[keyof typeof wear][number]|'water'|'tape';
+type PaperMark={mark:Mark;x:number;y:number;scale:number;rotation:number;intensity:number};
+// Published documents can still carry a single mark directly on the paper.
+export type ScenarioPaper=PaperMark|{marks:PaperMark[]};
+
+function documentPaper(layout:ScenarioScene['layout']):ScenarioPaper{
+  const choices:Mark[]=[...wear[layout]];
+  const marks:PaperMark[]=[];
+  const count=randomInt(10)===0?1:randomInt(2,6);
+  const corners=[0,1,2,3];
+  for(let i=0;i<count;i++){
+    const [mark]=choices.splice(randomInt(choices.length),1);
+    const corner=corners.length?corners.splice(randomInt(corners.length),1)[0]:randomInt(4);
+    const side=corner%2===0;
+    const inset=randomInt(6,23);
+    const top=randomInt(6,30);
+    const layer={mark,x:side?inset:100-inset,y:corner<2?top:100-top,
+      scale:randomInt(19,38),rotation:randomInt(-21,22),intensity:randomInt(14,26)};
+    if(mark==='ring')Object.assign(layer,{scale:randomInt(34,50),intensity:65});
+    if(mark==='fold'||mark==='wrinkle')Object.assign(layer,{x:50,y:randomInt(32,69),scale:115});
+    if(mark==='pinhole')Object.assign(layer,{y:4,scale:3});
+    if(mark==='residue')Object.assign(layer,{y:5,rotation:randomInt(-7,8)});
+    if(mark==='corner')Object.assign(layer,{x:0,y:0,scale:randomInt(6,11),rotation:0,intensity:85});
+    if(mark==='faded')Object.assign(layer,{x:side?0:100,y:50,rotation:0});
+    if(count===1)layer.intensity=8;
+    marks.push(layer);
+  }
+  return {marks};
 }
 
 export const sectionRoles=['heading','greeting','body','signature','ingredients','step','field','issuer','date','notice'] as const;
@@ -173,7 +203,11 @@ export async function planScenario(format:ReturnType<typeof scenarioFormat>,writ
   let correction='';
   for(let attempt=0;attempt<3;attempt++){
     const raw=await write(correction?prompt+'\nCorrection needed: '+correction:prompt);
-    try{return parseOutline(raw,count);}catch(error){correction=(error as Error).message;}
+    try{
+      const outline=parseOutline(raw,count);
+      format.papers=outline.scenes.map(scene=>documentPaper(scene.layout));
+      return outline;
+    }catch(error){correction=(error as Error).message;}
   }
   throw Error('Could not plan a complete Scenario errand. '+correction);
 }
@@ -185,5 +219,5 @@ export function scenarioFormat(level:number,count:number,subjectId?:string){
   if(!subject)throw new HttpError(400,'Choose a Scenario subject available at this story level.');
   const first=randomInt(scenarioFonts.length);
   return {type:'scenario' as const,level,subject,fonts:scenarioFonts.map((_,i)=>scenarioFonts[(i+first)%scenarioFonts.length]),
-    papers:Array.from({length:count},paper)};
+    papers:Array.from({length:count},():ScenarioPaper=>({marks:[]}))};
 }

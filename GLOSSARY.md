@@ -203,6 +203,14 @@ A story told through messages between two or more people. The learner follows th
 
 A reading session in which the learner uses Chinese documents to decide what to do in an everyday situation. A recipe can send the learner shopping, where a gate notice changes their route.
 
+**Scenario document**
+
+The printed or handwritten item a learner reads in one chapter of a Scenario, such as a kitchen note, recipe or gate notice.
+
+**Clean View**
+
+A reading view of a handwritten Scenario document that shows the same text in standard print on unmarked paper.
+
 **Reading subtype**
 
 A more specific form within a reading type, such as a children’s book or a recipe. For catalog generation, the selected story level determines which subtypes are eligible.

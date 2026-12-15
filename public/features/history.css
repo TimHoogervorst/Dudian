@@ -76,9 +76,15 @@
 .guide-row>:first-child{display:grid;place-items:center;flex:none;width:2.55rem;height:2.55rem;background:var(--soft);color:var(--red);border-radius:50%;font:600 1.25rem var(--serif)}
 .guide-row>svg{padding:.52rem}
 .guide-pages .fit-label{position:static;display:inline-block;font-size:.9rem}
+.guide-practice{padding:.12em .65em;font:650 .95em/1.35 var(--sans);white-space:nowrap;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  .library-guide[open] section[aria-hidden=false] .guide-practice{animation:practice-lift .75s ease-in-out .18s}
+  @keyframes practice-lift{50%{transform:translateY(-3px);box-shadow:0 4px 8px #29131333;background:var(--red-deep)}}
+}
 .library-guide footer{justify-content:space-between;margin-top:1rem}
 .library-guide footer>button{width:5.25rem;font-size:.95rem;padding-inline:.4rem}
 .library-guide footer>button:disabled{visibility:hidden}
+.library-guide footer>button:only-child{margin-left:auto}
 .guide-dots{display:flex;margin:auto}
 .guide-dots button{width:2rem;min-width:2rem}
 .guide-dots button::before{content:'';width:.55rem;height:.55rem;border-radius:1rem;background:var(--muted);opacity:.5}
@@ -122,7 +128,7 @@
   .story-filters{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:90dvh;border-radius:1.5rem 1.5rem 0 0;padding:1rem 1rem calc(1.4rem + env(safe-area-inset-bottom));overscroll-behavior:contain}
   .story-filters::before{content:'';display:block;width:2.6rem;height:.26rem;border-radius:1rem;background:var(--line);margin:0 auto .5rem}
   .filter-show{display:block;width:100%;margin-top:1.25rem}
-  .library-guide footer>button{display:none}
+  .library-guide footer>button:not(:only-child){display:none}
   .guide-dots button{min-width:2.75rem}
 }
 .gallery-story-link::after{content:'';position:absolute;inset:0;border-radius:inherit}

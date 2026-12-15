@@ -77,12 +77,6 @@ export function setup(ui) {
       title.append(storyLink);
       const copy=el('div',null,'shelf-copy');
       copy.append(title);
-      if(story.chapterCount && (story.started || story.finished || story.chapter)){
-        const bar=el('progress');bar.max=story.chapterCount;
-        bar.value=story.finished?bar.max:story.chapter;
-        bar.setAttribute('aria-label','Reading progress');
-        copy.append(bar);
-      }
       const preview=focusPreview(story);
       if(preview)copy.append(preview);
       item.append(cover,copy);

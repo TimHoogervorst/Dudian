@@ -32,10 +32,23 @@ test('guest guides omit personal controls and direct milestone links leave the g
   }
   app.guest=false;
   const dictionary=draw('library');
-  assert.equal(dictionary.root.querySelectorAll('.guide-dots button').length,4);
+  assert.equal(dictionary.root.querySelectorAll('.guide-dots button').length,3);
   assert.equal(dictionary.root.querySelectorAll('.guide-legend .growth-icon').length,5);
+  dictionary.root.querySelector('.guide-dots button:last-child').click();
+  const practice=dictionary.root.querySelector('section[aria-hidden=false]');
+  assert.equal(practice.querySelectorAll('.guide-row').length,3);
+  const example=practice.querySelector('p .guide-practice');
+  assert.equal(example.textContent,'Practice (6)');
+  assert.equal(example.parentElement.previousElementSibling.textContent,'Practice');
+  assert.match(practice.textContent,/No reviews due/);
   dictionary.controller.abort();
-  assert.equal(draw('progression',['3']).root.querySelectorAll('.guide-dots button').length,3);
+  const progression=draw('progression',['3']).root;
+  assert.equal(progression.querySelectorAll('.guide-pages section').length,1);
+  assert.equal(progression.querySelector('.guide-dots'),null);
+  assert.equal(progression.querySelector('.overline').textContent,'Progression guide');
+  assert.equal(progression.querySelector('footer').textContent,'Got it');
+  assert.deepEqual(Array.from(progression.querySelectorAll('.guide-row strong'),(label:HTMLElement)=>label.textContent),
+    ['Track your progress','Keep reading','Test your skills']);
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls,[]);
   draw('progression');

@@ -54,25 +54,20 @@ Show an example only when its Chinese characters are familiar to the learner and
 
 Reuse the Library guide’s navigation, layout and manual help control. Remember first visits independently for each guide. Open the Dictionary guide on the overview and the Progression guide on a normal visit. Opening an individual entry or following a direct milestone link should leave the respective first visit pending.
 
-Use one configurable guide for all three pages. Preserve existing Library visit records. Track each guide independently by account across devices and by browser for guests. Seeing a guest guide leaves the full signed-in guide available for automatic display on the account’s first visit. Use one pagination dot per page.
+Use one configurable guide for all three pages. Preserve existing Library visit records. Track each guide independently by account across devices and by browser for guests. Seeing a guest guide leaves the full signed-in guide available for automatic display on the account’s first visit. Show pagination only for guides with multiple pages.
 
 | Guide | Guest | Signed in |
 | --- | --- | --- |
 | Library | 2 pages covering difficulty and reading types | 3 pages including recommendations |
-| Dictionary | 2 pages covering lookup and the benefits of an account | 4 pages including personal strength and practice |
-| Progression | Account prompt only | 3 pages |
+| Dictionary | 2 pages covering lookup and the benefits of an account | 3 pages including personal strength and practice |
+| Progression | Account prompt only | 1 page |
 
 The guest Dictionary guide starts with **Explore your dictionary** and ends with **Make it personal**, explaining that an account saves progress and enables practice.
 
-The signed-in Dictionary guide has four pages.
+The signed-in Dictionary guide has three pages.
 
 1. **Explore your dictionary** introduces characters, words, search and HSK filters.
 2. **Watch your knowledge grow** shows the five SVG symbols alongside their colours, names and explanations.
-3. **Track your progress** explains how reading, answering questions and reviewing affect strength.
-4. **Keep practising** explains overdue reviews, the count and practising a filtered selection.
+3. **Keep practising** explains when entries are due, illustrates the due count with a **Practice (6)** example and shows how to start a session when nothing is due.
 
-Keep the Progression heading and place help beside it. The Progression guide has three pages.
-
-1. **Your reading journey** explains the estimated HSK reading level and how to explore the roadmap.
-2. **Reach your milestones** shows how reaching HSK 3 opens its milestone and passing advances the bar towards HSK 4. Reading and practice remain available while the milestone is pending.
-3. **Prove what you’ve learned** covers comprehension, vocabulary, resuming a saved attempt, reviewing mistakes and trying again. Reassure learners that an unsuccessful attempt preserves reading strength and earned passes.
+Keep the Progression heading and place help beside it. **Your reading journey** introduces the HSK marker, building reading strength through reading and practice, and taking milestone tests. A single **Got it** button dismisses the guide.
