@@ -90,6 +90,7 @@ export function resetSettings(signal){
     try{
       await api('/api/progress-reset/confirm',{...selection,revision},signal);
       status.textContent='Progress reset.';
+      location.reload();
     }catch(error){if(!signal.aborted)status.textContent=error.message;}
     finally{dialog.close();confirm.disabled=cancel.disabled=false;}
   };

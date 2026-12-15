@@ -34,7 +34,7 @@ type Evidence={key:string;level:number;grade:'comfortable'|'mixed'|'hard';review
 type Check={prompt:string;options:string[];correct:number;word:string;languages?:ReturnType<typeof questionLanguages>;readings?:ReadingToken[][];evidence?:string};
 type ReadingToken={text:string;pinyin?:string};
 type WordReview={checks:Check[];answers:number[]};
-type Passage={key:string;level:number;title:string;lines?:string[];paragraphs?:ReadingToken[][];names?:string[];speakers?:number[];sections?:string[];questions:Check[];answers:number[];wordReview?:WordReview};
+type Passage={situation?:string;paper?:Story['chapters'][number]['paper'];key:string;level:number;title:string;lines?:string[];paragraphs?:ReadingToken[][];names?:string[];speakers?:number[];sections?:string[];questions:Check[];answers:number[];wordReview?:WordReview};
 type Phase='welcome'|'choose-level'|'experience'|'reading'|'questions'|'word'|'result'|'done';
 type State={phase:Phase;revision:number;history:Evidence[];passage?:Passage;word?:Check;opening?:number};
 
@@ -62,7 +62,7 @@ function estimate(history:Evidence[],opening:number){
 async function nextChapter(db:LearnerDatabase,state:State,target:number){
   const row=await db.prepare(`SELECT s.id||':'||c.n AS key,(content->>'storyLevel')::float8 AS level,c.chapter
     FROM stories s CROSS JOIN LATERAL jsonb_array_elements(content->'chapters') WITH ORDINALITY c(chapter,n)
-    WHERE (content->>'storyLevel')::numeric BETWEEN 0.5 AND 6
+    WHERE NOT s.archived AND (content->>'storyLevel')::numeric BETWEEN 0.5 AND 6
       AND NOT ((s.id||':'||c.n)=ANY($2::text[]))
       AND jsonb_array_length(c.chapter->'paragraphs')>0
       AND EXISTS (SELECT FROM jsonb_array_elements(c.chapter->'questions') q WHERE q->>'reviewRound' IS NULL)
@@ -79,7 +79,7 @@ async function nextChapter(db:LearnerDatabase,state:State,target:number){
   });
   state.passage={key:row.key,level:row.level,title:chapter.title,questions,answers:[],
     paragraphs:chapter.paragraphs.map(tokens=>tokens.map(({text,pinyin})=>({text,pinyin}))),
-    names:chapter.names,speakers:chapter.speakers,sections:chapter.sections};
+    situation:chapter.situation,paper:chapter.paper,names:chapter.names,speakers:chapter.speakers,sections:chapter.sections};
   state.phase='reading';
 }
 
@@ -107,7 +107,7 @@ function answerView(q:Check,choice:number){
 function passageView(passage:Passage){
   const {title,level,names,speakers,sections}=passage;
   const paragraphs=passage.paragraphs??passage.lines!.map(line=>dictionaryTokens({chapters:[]},line));
-  return {title,level,names,speakers,sections,answersRecorded:true,
+  return {title,level,names,speakers,sections,situation:passage.situation,paper:passage.paper,answersRecorded:true,
     paragraphs:paragraphs.map(tokens=>tokens.flatMap(({text,pinyin}):ReadingToken[]=>{
       if(level>2)return [{text}];
       if(pinyin||!/\p{Script=Han}/u.test(text))return [{text,pinyin}];

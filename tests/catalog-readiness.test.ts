@@ -4,7 +4,7 @@ import {once} from 'node:events';
 import {testStore,testPool,publishRequiredLevels} from './postgres-fixture.ts';
 import {catalogReadiness} from '../src/catalog-readiness.ts';
 import {catalogPlan,enqueue,fillCatalog,startupBook} from '../src/admin/jobs.ts';
-import {deleteCatalogStory} from '../src/admin/stories.ts';
+import {versionAction} from '../src/admin/versions.ts';
 import {createApp} from '../src/server.ts';
 
 test('startup queues only uncovered exact levels and resumes failed jobs once',async()=>{
@@ -30,7 +30,7 @@ test('startup queues only uncovered exact levels and resumes failed jobs once',a
   assert.equal(status.missing.length,11);
 });
 
-test('reader entry waits before login, opens on publication and relocks after deletion',async t=>{
+test('reader entry waits before login, opens on publication and blocks archiving the last required level',async t=>{
   const store=await testStore(),pool=store.db.pool;
   const server=await createApp(pool);
   server.listen(0,'127.0.0.1');await once(server,'listening');
@@ -46,9 +46,11 @@ test('reader entry waits before login, opens on publication and relocks after de
   assert.doesNotMatch(await (await store.fetch(base)).text(),waiting);
   assert.deepEqual(await (await fetch(base+'/api/catalog-readiness')).json(),{ready:true});
   await pool.query("INSERT INTO stories SELECT 'substitute',title,content,created_at FROM stories WHERE id='fixture-12'");
-  await deleteCatalogStory(pool,'fixture-12');
+  await versionAction(pool,'fixture-12','archive',{});
   assert.equal((await catalogReadiness(pool)).ready,true);
-  await deleteCatalogStory(pool,'substitute');
+  await assert.rejects(versionAction(pool,'substitute','archive',{}),/level 6/);
+  assert.equal((await catalogReadiness(pool)).ready,true);
+  await pool.query("UPDATE stories SET archived=true WHERE id='substitute'");
   assert.deepEqual((await catalogReadiness(pool)).missing,[6]);
   assert.match(await (await store.fetch(base)).text(),waiting);
 });

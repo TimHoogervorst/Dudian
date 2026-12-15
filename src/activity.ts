@@ -4,11 +4,11 @@ export async function markAdvance(store:ReadingStore,storyId:string,chapter:numb
 
   await store.db.prepare('INSERT INTO reading_advances(story_id,chapter,at) VALUES($1,$2,$3)').run(storyId,chapter,now);
 }
-export async function recordInterval(store:ReadingStore,storyId:string,chapter:number,duration:number,now=Date.now()) {
+export async function recordInterval(store:ReadingStore,storyId:string,chapter:number,duration:number,now=Date.now(),actionKey?:string) {
   if (!Number.isSafeInteger(duration)||duration<1||duration>30000)throw new HttpError(400,'Choose an active reading interval of up to 30 seconds.');
   if(!Number.isInteger(chapter)||!(await store.story(storyId)).chapters[chapter])throw new HttpError(400,'Choose a chapter.');
 
-  await store.db.prepare('INSERT INTO reading_intervals(story_id,chapter,start,"end") VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING').run(storyId,chapter,now-duration,now);
+  await store.db.prepare('INSERT INTO reading_intervals(story_id,chapter,start,"end",action_key) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING').run(storyId,chapter,now-duration,now,typeof actionKey==='string' && /^[a-f0-9]{32}$/.test(actionKey)?actionKey:null);
 }
 export interface Interval {start:number;end:number}
 export function activeMillis(intervals:Interval[]) {

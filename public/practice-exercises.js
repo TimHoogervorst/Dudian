@@ -1,17 +1,20 @@
+import {save} from './reader-sync.js';
+import {measure} from './timings.js';
 import {api,el,link,ui} from './ui.js';
 
 import {formats} from './practice-formats.js';
 export {choicePrompt,matching} from './practice-formats.js';
 
-export function drawPractice(root,session,summary){
+export function drawPractice(root,session,summary,present){
   root.replaceChildren();
+  const dictionary=history.state?.dictionaryReturn??'#/library';
   if(session.emptyMessage){
-    root.append(el('p',session.emptyMessage),link('Back to Dictionary','#/library','button'));
+    root.append(el('p',session.emptyMessage),link('Back to Dictionary',dictionary,'button'));
     return;
   }
   if(!session.exercise){summary(root,session);return;}
   const header=el('header',null,'card-heading');
-  header.append(link('← Dictionary','#/library','text-link'));
+  header.append(link('← Dictionary',dictionary,'text-link'));
   const card=el('section',null,'recall-card practice-exercise');
   const format=formats[session.exercise.type];
   const counter=el('p','Exercise '+(session.index+1)+' of '+session.total,'overline');
@@ -23,6 +26,7 @@ export function drawPractice(root,session,summary){
   title.tabIndex=-1;
   card.append(counter,progress,title);
   root.append(header,card);
+  present?.();
   title.focus();
   const controls=el('fieldset',null,'practice-controls');
   controls.setAttribute('aria-label',format.title);
@@ -34,12 +38,22 @@ export function drawPractice(root,session,summary){
     if(controls.disabled)return;
     controls.disabled=true;
     try{
-      const {feedback,next}=await api('/api/practice/sets/'+session.id+'/submit',{
+      const start=performance.now();
+      if(session.answerKey){
+        const finish=measure('answer',true);
+        const local=session.answerKey.map((meaning,i)=>{
+          const chosen=session.exercise.options[answers[i]];
+          return {text:session.exercise.targets[i].text,chosen,meaning,correct:meaning===chosen};
+        });
+        status.textContent=showResult(local);
+        finish();
+      }
+      const {feedback,next}=await save('/api/practice/sets/'+session.id+'/submit',{
         index:session.index,answers,zone:Intl.DateTimeFormat().resolvedOptions().timeZone
       });
       if(!card.isConnected)return;
       progress.value=next.index;
-      status.textContent=showResult(feedback);
+      if(!session.answerKey)status.textContent=showResult(feedback);
       const missed=feedback.some(row=>!row.correct);
       const delay=missed?(feedback.length>1?3200:1650):850;
       async function advance(){
@@ -54,7 +68,7 @@ export function drawPractice(root,session,summary){
           status.replaceChildren(error.message,' ',retry);
         }
       }
-      setTimeout(advance,delay);
+      setTimeout(advance,Math.max(0,delay-(performance.now()-start)));
     }catch(error){ui.notice(error.message);controls.disabled=false;}
   }
   const showResult=format.render(controls,session.exercise,submit);

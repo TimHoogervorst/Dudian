@@ -21,7 +21,7 @@ export function coverTemplate({format,title,chapters}:Pick<Story,'format'|'title
     direction='Compose a children’s picture-book scene around the action in the passage. Match 包包’s proportions and silhouette in the supplied reference: cream pleated bun, rosy cheeks, tiny limbs and green crossbody satchel.';
     const scene=chapters.flatMap(chapter=>chapter.paragraphs).find(tokens=>tokens.some(token=>token.cast==='baobao'));
     if(scene)passage=[scene];
-  }else if(format.type==='article'){
+  }else if(format.type==='scenario'){
     direction='Illustrate the first document in its everyday setting. When people carry the action, show them with natural proportions and expressive gestures. For a practical task, focus on the hands or objects doing the work.';
   }else if(format.type==='dialogue'){
     direction='Frame a candid scene from the learner’s point of view. When the exchange turns on someone’s reaction, show naturally proportioned people and their expressions and gestures. When it turns on a place or object, bring that subject into focus.';

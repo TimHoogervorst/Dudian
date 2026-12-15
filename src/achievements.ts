@@ -2,7 +2,7 @@ import type {LearnerDatabase} from './postgres/learner-database.ts';
 import {HttpError} from './store.ts';
 
 const milestones={
-  book:[10,50,100], article:[10,50,100], dialogue:[10,50,100],
+  book:[10,50,100], scenario:[10,50,100], dialogue:[10,50,100],
   morning:[5,20,50], weekday:[3,5,7], practice:[10,50,100]
 };
 type Counts=Partial<Record<keyof typeof milestones,number>> & {weekdays?:number[]};
@@ -33,7 +33,7 @@ export function localReadingTime(at:number,zone?:string) {
 export async function readingCounts(db:LearnerDatabase):Promise<Counts>{
   const row=await db.prepare(`SELECT
     count(*) FILTER (WHERE coalesce(s.content#>>'{format,type}','book')='book')::int AS book,
-    count(*) FILTER (WHERE s.content#>>'{format,type}'='article')::int AS article,
+    count(*) FILTER (WHERE s.content#>>'{format,type}'='scenario')::int AS scenario,
     count(*) FILTER (WHERE s.content#>>'{format,type}'='dialogue')::int AS dialogue,
     count(DISTINCT c.local_day) FILTER (WHERE c.morning)::int AS morning,
     count(DISTINCT extract(isodow FROM c.local_day))::int AS weekday,

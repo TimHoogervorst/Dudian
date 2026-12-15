@@ -12,17 +12,27 @@ async function startReview(options) {
 export function startWordReview(words) {
   return startReview({kind:'word',words});
 }
-function libraryAction({root,parts}) {
-  if(parts[1]==='entry')return;
+function libraryAction({root,practice}) {
+  if(!practice)return;
   const button = el('button','Practice','button lib-review');
   const anchor=el('div',null,'practice-button-wrap');
   const message=el('span',null,'practice-empty');
   message.setAttribute('role','status');
   anchor.append(button,message);
+  let pending=false;
+  practice.update=()=>{
+    const due=practice.dueCount;
+    button.textContent=due==null?'Practice':'Practice ('+due+')';
+    if(due==null)button.removeAttribute('aria-label');
+    else button.setAttribute('aria-label','Practice ('+due+' due)');
+    button.disabled=pending || due==null;
+  };
+  practice.update();
   button.onclick = async () => {
-    button.disabled=true;
+    pending=true;
+    practice.update();
     try {
-      const empty=await startReview({kind:'mixed',level:Number(parts[1]??1)});
+      const empty=await startReview(practice.selection());
       if(empty&&button.isConnected){
         const label=el('span',empty);
         label.addEventListener('animationend',()=>label.remove(),{once:true});
@@ -30,7 +40,7 @@ function libraryAction({root,parts}) {
       }
     }
     catch(error){ui.notice(error.message);}
-    finally {button.disabled=false;}
+    finally {pending=false;practice.update();}
   };
   root.querySelector('.lib-controls')?.append(anchor);
 }
@@ -80,7 +90,7 @@ function drawSummary(root,session){
     };
     actions.append(more);
   }
-  actions.append(link('Back to Dictionary',session.kind==='mixed'?'#/library':'#/library/'+session.kind,'button'));
+  actions.append(link('Back to Dictionary',history.state?.dictionaryReturn??'#/library','button'));
   page.append(actions);root.append(page);
   void revealAvatars(page);
 }
@@ -172,10 +182,10 @@ function draw(root,session) {
 }
 export function setup(ui) {
   ui.on('library',libraryAction);
-  ui.route('exercises',async ({root,parts,signal})=>{
+  ui.route('exercises',async ({root,parts,signal,present})=>{
     const session=await api('/api/practice/sets/'+encodeURIComponent(parts[0])+'/show',{zone:Intl.DateTimeFormat().resolvedOptions().timeZone},signal);
     if(signal?.aborted)return;
-    drawPractice(root,session,drawSummary);
+    drawPractice(root,session,drawSummary,present);
   });
   ui.route('cards',async ({root,parts})=>{
     const session = await api('/api/flashcards/sessions/'+encodeURIComponent(parts[0]));

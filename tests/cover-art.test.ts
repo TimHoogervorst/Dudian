@@ -135,19 +135,14 @@ test('cover defaults, API key privacy, edits, failures, retries and manual impor
   await setArtSettings(store,{provider:'api',enabled:false});
   assert.equal((await adminFetch(path+'image',{method:'POST',body:png})).status,200);
   finish(Response.json({data:[{b64_json:fallback.toString('base64')}]}));
-  await waitForArt(store,'rain','imported');
+  await waitForArt(store,'rain','ready');
   assert.equal((await (await adminFetch(path+'status')).json()).status,'imported');
   assert.deepEqual(Buffer.from(await (await adminFetch(path+'image')).arrayBuffer()),png);
   const darkUrl=path+'image?appearance=dark';
   assert.deepEqual(Buffer.from(await (await adminFetch(darkUrl)).arrayBuffer()),png);
-  await setArtSettings(store,{provider:'subscription',enabled:true});
-  await assert.rejects(generateDarkArtwork(store,'rain',undefined,async()=>{throw Error('Interrupted edit');}),/Interrupted edit/);
-  const night=Buffer.concat([png,Buffer.from('night')]);
-  await generateDarkArtwork(store,'rain',undefined,async(_prompt,reference)=>{
-    assert.deepEqual(reference,png);
-    return night;
-  });
-  assert.deepEqual(Buffer.from(await (await adminFetch(darkUrl)).arrayBuffer()),night);
+  const live=await store.db.prepare("SELECT image FROM story_art WHERE id='rain'").get();
+  assert.deepEqual(live?.image,fallback);
+  assert.notDeepEqual(live?.image,png);
   assert.deepEqual(Buffer.from(await (await adminFetch(path+'image')).arrayBuffer()),png);
 });
 

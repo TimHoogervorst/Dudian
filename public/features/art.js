@@ -4,9 +4,11 @@ const portrait='/api/cast/baobao/portrait';
 const endpoint=id=>(ui.guest?'/api/guest/stories/':'/api/stories/')+encodeURIComponent(id)+'/art';
 export function coverImage(story,className='') {
   const img=el('img',null,'story-illustration '+className);
+  img.decoding='async';
+  if(className==='shelf-art')img.loading='lazy';
   img.alt='Cover for '+story.title;
   const dark=document.documentElement.dataset.appearance==='dark';
-  const query=dark?'?appearance=dark':'?appearance=light';
+  const query=(dark?'?appearance=dark':'?appearance=light')+(story.version?'&version='+story.version:'')+(story.artRevision?'&art='+encodeURIComponent(story.artRevision):'');
   img.src=endpoint(story.id)+'/image'+query;
   if(story.artStatus==='drawing'||(dark && story.drawingDark)){
     async function check(){

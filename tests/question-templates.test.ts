@@ -14,6 +14,18 @@ const blank={template:'meaning-in-context',prompt:{en:'What goes in “喝___”
 const plan={difficulty:'easy' as const,newWords:[],newCharacters:[],reviewWords:[]};
 const write=async()=>JSON.stringify({questions:[blank]});
 
+test('one question replacement cannot repeat an existing sibling prompt',async()=>{
+  const siblings=await generateQuestions(chapter,plan,['喝','茶'],write);
+  let attempts=0;
+  const [replacement]=await generateQuestions(chapter,plan,['喝','茶'],async prompt=>{
+    assert.ok(prompt.includes(blank.prompt.en));
+    if(!attempts++)return write();
+    return JSON.stringify({questions:[{...blank,prompt:{en:'What does 茶 mean?',zh:['茶','？']}}]});
+  },undefined,1,siblings);
+  assert.equal(attempts,2);
+  assert.equal(replacement.prompt.zh,'茶？');
+});
+
 test('blank prompt retry identifies the question and recovers at both display levels',async()=>{
   const first={...blank,prompt:{en:'What does “茶” mean?',zh:['茶','？']}};
   for(const storyLevel of [0.5,0.6]){
@@ -58,7 +70,7 @@ test('reader and placement use English through 0.5 and English meanings for blan
   }
 });
 
-test('whole-story replacement preserves finished scores and rejects answers to stale cards',async()=>{
+test('draft replacement preserves published questions and finished scores',async()=>{
   const store=await testStore(),id='replacement';
   const part={zh:'茶',en:'Tea'};
   const old={prompt:part,choices:[part],word:'茶',sense:1,characters:[],correct:0,paragraph:0,token:0};
@@ -76,10 +88,7 @@ test('whole-story replacement preserves finished scores and rejects answers to s
   for(const i of [0,1]){
     const check=await chapterCheck(store,id,i);
     assert.equal(check.completion.finished,true);
-    assert.deepEqual(check.questions.map(q=>q.choice),[null,0]);
-    const answer={action:'answer',choice:1,question:0};
-    await assert.rejects(updateCheck(store,id,i,answer),/changed/);
-    await updateCheck(store,id,i,{...answer,questionVersion:check.questionVersion});
+    assert.deepEqual(check.questions.map(q=>q.choice),[0,0]);
   }
   assert.deepEqual(await storySummary(store,id),before);
 });

@@ -1,3 +1,5 @@
+import {localSummary} from '../visit-cache.js';
+import {hasPending,settled} from '../reader-sync.js';
 import {summaryHeading} from '../summary-heading.js';
 import {storyRating} from '../feedback.js';
 import {showBadges} from '../badges.js';
@@ -56,12 +58,24 @@ function storyTags(result,signal){
 }
 export function setup(ui) {
   const {el,api,link}=ui;
-  ui.route('summary',async({root,parts,signal})=>{
+  ui.route('summary',async({root,parts,signal,present,libraryReturn='#/stories'})=>{
     const id=encodeURIComponent(parts[0]);
     const base='/api/stories/'+id;
+    if(hasPending(base+'/')){
+      const local=localSummary(base);
+      root.append(el('h1',local?.title??'Story summary'));
+      if(local?.total)root.append(el('p',local.correct+' of '+local.total+' recent comprehension answers correct'));
+      root.append(el('p','Saving your reading and calculating results...'));
+      present?.();
+      await settled();
+      if(signal.aborted)return;
+    }
     const [{story},completion]=await Promise.all([api(base,undefined,signal),api(base+'/completion',undefined,signal)]);
     if(signal.aborted)return;
-    root.dataset.storyTitle=story.title;
+    const result=completion.finished?await api(base+'/summary',undefined,signal):null;
+    if(signal.aborted)return;
+    root.replaceChildren();
+    root.dataset.storyVersion=story.version;root.dataset.storyTitle=story.title;
     const stops=storyStops(story);
     phoneNavigation(root,stops,stops.at(-1));
     if(!completion.finished){
@@ -74,8 +88,6 @@ export function setup(ui) {
       if(unfinished)root.append(link('Continue · '+unfinished.label,unfinished.href,'button'));
       return;
     }
-    const result=await api(base+'/summary',undefined,signal);
-    if(signal.aborted)return;
     const metrics=[[result.chapters,result.chapters===1?'Chapter read':'Chapters read'],[result.distinctWords,'Distinct words']];
     if(result.quiz)metrics.push([result.quiz.correct+'/'+result.quiz.total,'Questions correct']);
     if(result.wordReview)metrics.push([result.wordReview.correct+'/'+result.wordReview.total,'Word cards correct']);
@@ -139,7 +151,7 @@ export function setup(ui) {
     }else{
       root.append(el('p','You finished this story without marking a word as difficult.'));
     }
-    actions.append(link('Back to Library','#/stories',result.marked.length?'summary-back':'button'));
+    actions.append(link('Back to Library',libraryReturn,result.marked.length?'summary-back':'button'));
     root.append(actions);
   });
 }

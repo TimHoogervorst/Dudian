@@ -30,6 +30,12 @@ export function readerFrame(root,{title,back,dictionary,lookupHint='Select a wor
     const unit=baby?'Page':content.speakers?'Message':'Paragraph';
     if(baby)article.classList.add('baby-pages');
     formatParagraphs(article,content);
+    if(content.situation)center.append(el('p',content.situation,'scenario-situation'));
+    if(content.paper){
+      decoratePaper(article,content.paper,center);
+      documentControls(article,center,content,{audio,translation,signal});
+      return {article,paragraphs,unit};
+    }
     paragraphs.forEach((para,index)=>{
       if(audio)addSpeaker(para,'Listen to '+unit.toLowerCase()+' '+(index+1),[{text:content.paragraphs[index].map(t=>t.text).join('')}],signal);
       if(translation)para.after(translation(index));
@@ -104,6 +110,70 @@ export function readingWord(word,pinyin,characterClasses,readingCharacters){
   return ruby;
 }
 
+function documentControls(article,center,content,{audio,translation,signal}){
+  const toolbar=el('div',null,'scenario-toolbar');
+  const panel=el('div',null,'scenario-aids');
+  panel.lang='en';
+  panel.hidden=true;
+  const stopDocument=audio ? addSpeaker(panel,'Listen to document',
+    content.paragraphs.map(tokens=>({text:tokens.map(token=>token.text).join('')})),signal) : undefined;
+  const english=translation && content.translations?.some(Boolean);
+  if(english){
+    content.translations.forEach((text,index)=>{
+      if(text)panel.append(el('p',text,'translation-'+(content.sections?.[index]??'body')));
+    });
+  }
+  if(english||stopDocument){
+    const reveal=el('button',english?(stopDocument?'Listen and Translate':'Translation'):'Listen to Document');
+    reveal.type='button';
+    reveal.setAttribute('aria-expanded','false');
+    reveal.onclick=()=>{
+      panel.hidden=!panel.hidden;
+      reveal.setAttribute('aria-expanded',String(!panel.hidden));
+      if(panel.hidden)stopDocument?.();
+    };
+    toolbar.append(reveal);
+  }
+  if(content.paper.font){
+    const toggle=el('button','Clean View');
+    toggle.type='button';
+    toggle.setAttribute('aria-pressed','false');
+    toggle.onclick=()=>{
+      const clean=article.classList.toggle('clean-paper');
+      toggle.setAttribute('aria-pressed',String(clean));
+      toggle.textContent=clean?'Original View':'Clean View';
+    };
+    toolbar.append(toggle);
+  }
+  if(toolbar.childElementCount)center.append(toolbar);
+  if(english||stopDocument)center.append(panel);
+}
+
+function decoratePaper(article,paper,center){
+  article.classList.add('scenario-paper');
+  article.classList.toggle('handwritten',Boolean(paper.font));
+  article.dataset.layout=paper.layout??(paper.font?'note':'notice');
+  if(article.dataset.layout==='notice' && !paper.font){
+    const mount=el('div',null,'mounted-notice');
+    mount.append(article);
+    center.append(mount);
+  }else{
+    center.append(article);
+  }
+  if(paper.font)article.style.setProperty('--document-font',JSON.stringify(paper.font));
+  const wear=el('span',null,'paper-wear');
+  wear.setAttribute('aria-hidden','true');
+  for(const {mark,x,y,scale,rotation,intensity} of paper.marks??[paper]){
+    const layer=el('span',null,'paper-mark');
+    layer.dataset.mark=mark;
+    for(const [key,value] of Object.entries({x:x+'%',y:y+'%',size:scale+'%',angle:rotation+'deg',opacity:intensity/100})){
+      layer.style.setProperty('--mark-'+key,String(value));
+    }
+    wear.append(layer);
+  }
+  article.append(wear);
+}
+
 function formatParagraphs(article,chapter){
   if(chapter.speakers)article.classList.add('message-thread');
   let step=0;
@@ -116,8 +186,11 @@ function formatParagraphs(article,chapter){
     const role=chapter.sections?.[index];
     if(role){
       para.classList.add('document-'+role);
-      if(role==='step')para.prepend(el('small','Step '+(++step),'document-label'));
-      if(role==='ingredients'&&index===0)para.prepend(el('small','Ingredients','document-label'));
+      if(role==='step')para.dataset.step=String(++step);
+      if(role==='ingredients'){
+        const quantity=Array.from(para.children).find((word,i)=>i>0 && /^[一二两三四五六七八九十半\d]/u.test(word.textContent));
+        if(quantity)quantity.classList.add('ingredient-quantity');
+      }
     }
   });
 }

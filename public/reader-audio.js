@@ -38,4 +38,5 @@ export function addSpeaker(container,label,parts,signal){
     for(const speech of utterances)synth.speak(speech);
   };
   container.prepend(button);
+  return ()=>{if(playing?.button===button)stopReading();};
 }
