@@ -1,7 +1,10 @@
 import {catalog,type ItemKind} from './catalog.ts';
 import {sublevels} from './story-levels.ts';
 import {questionLanguages} from './question-language.ts';
-import {statusScores} from './strength.ts';
+import {importScores} from './import-scores.ts';
+import {planKnowledgeImport} from './knowledge-import.ts';
+import {fitScores,quickComplete,quickEstimate,quickRound,recognized,type Round,type Score} from './quick-placement.ts';
+import {progressForScores,statusScores} from './strength.ts';
 import {placementWordCheck} from './practice-exercises.ts';
 import {dictionaryTokens} from './cover-text.ts';
 import {sentenceText} from './word-actions.ts';
@@ -35,8 +38,9 @@ type Check={prompt:string;options:string[];correct:number;word:string;languages?
 type ReadingToken={text:string;pinyin?:string};
 type WordReview={checks:Check[];answers:number[]};
 type Passage={situation?:string;paper?:Story['chapters'][number]['paper'];key:string;level:number;title:string;lines?:string[];paragraphs?:ReadingToken[][];names?:string[];speakers?:number[];sections?:string[];questions:Check[];answers:number[];wordReview?:WordReview};
-type Phase='welcome'|'choose-level'|'experience'|'reading'|'questions'|'word'|'result'|'done';
-type State={phase:Phase;revision:number;history:Evidence[];passage?:Passage;word?:Check;opening?:number};
+type Phase='welcome'|'choose-level'|'quick'|'import'|'experience'|'reading'|'questions'|'word'|'result'|'done';
+type State={phase:Phase;revision:number;history:Evidence[];passage?:Passage;word?:Check;opening?:number;
+  rounds?:Round[];imported?:{scores:Score[];minimum:number;level:number}};
 
 function estimate(history:Evidence[],opening:number){
   const comfortable=history.filter(h=>h.grade==='comfortable').map(h=>h.level);
@@ -118,11 +122,21 @@ function passageView(passage:Passage){
       answers:passage.wordReview.answers.map((choice,i)=>answerView(passage.wordReview!.checks[i],choice))}};
 }
 
+function recommendation(state:State){
+  if(state.imported){
+    const {minimum,level}=state.imported;
+    return {minimum,level};
+  }
+  return state.rounds?quickEstimate(state.rounds):estimate(state.history,state.opening!);
+}
+
 function view(state:State){
   const {phase,revision,passage}=state;
   const words=passage?.wordReview;
   const check=phase==='word'?words?.checks[words.answers.length]:phase==='questions'?passage?.questions[passage.answers.length]:undefined;
-  return {phase,revision,chapter:(state.history?.length??0)+1,
+  return {phase,revision,quick:!!state.rounds,imported:!!state.imported,
+    grid:phase==='quick'?state.rounds!.at(-1)!.cards.map(({text,selected})=>({text,selected})):undefined,
+    round:state.rounds?.length,chapter:(state.history?.length??0)+1,
     title:passage?.title,passage:passage&&passageView(passage),
     chapters:phase==='done'?[]:(state.history??[]).map(h=>h.review??null),
     totalQuestions:passage?.questions.length,
@@ -130,12 +144,13 @@ function view(state:State){
       readings:phase==='questions'&&passage!.level<=2?check.readings??[check.prompt,...check.options].map(line=>
         dictionaryTokens({chapters:[{title:passage!.title,paragraphs:passage!.paragraphs??[]}]},line)
           .map(({text,pinyin})=>({text,pinyin}))):undefined},
-    result:phase==='result'?estimate(state.history,state.opening!):undefined};
+    result:phase==='result'?recommendation(state):undefined};
 }
 async function load(db:LearnerDatabase):Promise<State>{
   const row=await db.prepare('SELECT placement FROM reader_preferences WHERE id=1').get();
   const state:State=JSON.parse(row!.placement);
   if(state.phase==='done')return state;
+  if(state.phase==='choose-level')state.phase='welcome';
   if(state.word&&state.passage){
     state.passage.wordReview={checks:[state.word],answers:[]};
     delete state.word;
@@ -155,12 +170,28 @@ async function load(db:LearnerDatabase):Promise<State>{
 }
 export async function placementView(db:LearnerDatabase){return view(await load(db));}
 
-async function confirm(db:LearnerDatabase,state:State,step:number){
-  const scores=placementScores(step);
-  if(scores.length)await db.prepare(`INSERT INTO reading_strength(kind,text,score)
-    SELECT kind,text,score FROM jsonb_to_recordset($1::jsonb) AS entries(kind text,text text,score numeric)`).run(JSON.stringify(scores));
-  await db.prepare('UPDATE reader_preferences SET placement_milestone=$1 WHERE id=1').run(Math.floor(step/10));
+async function confirm(db:LearnerDatabase,state:State,step:number,choice?:string){
+  let scores:Score[];
+  let target=step/10;
+  if(state.phase==='result'&&(state.rounds||state.imported)){
+    const result=state.imported??quickEstimate(state.rounds!);
+    if(choice==='recommended')target=result.level;
+    else if(choice==='minimum')target=result.minimum;
+    else if(!Number.isInteger(step)||step>60||target<result.minimum-1e-10)
+      throw new HttpError(400,'Choose a level within the available range.');
+    const evidence=state.imported?.scores??recognized(state.rounds!);
+    const missed=new Set(state.rounds?.flatMap(r=>r.cards.filter(c=>!c.selected).map(c=>c.text)));
+    scores=state.imported&&target===state.imported.level?evidence:fitScores(target,evidence,placementScores(60),missed);
+    if(Math.abs(progressForScores(scores)-target)>1e-8)
+      throw new HttpError(409,'Unable to match this level to your scores. Choose a different starting level.');
+  }else scores=placementScores(step);
+  if(scores.length)await db.prepare(`INSERT INTO reading_strength(kind,text,score,estimated)
+    SELECT kind,text,score,coalesce(estimated,false) FROM jsonb_to_recordset($1::jsonb)
+      AS entries(kind text,text text,score numeric,estimated boolean)`).run(JSON.stringify(scores));
+  await db.prepare('UPDATE reader_preferences SET placement_milestone=$1 WHERE id=1').run(Math.floor(target+1e-10));
   state.phase='done';
+  delete state.imported;
+  delete state.rounds;
 }
 
 function makeWordReview(passage:Passage):WordReview{
@@ -212,22 +243,46 @@ async function continueSection(db:LearnerDatabase,state:State){
   await finishChapter(db,state,score>=0.8?'comfortable':score<=0.35?'hard':'mixed');
 }
 
-export function advancePlacement(db:LearnerDatabase,input:{revision:number;action:string;value?:number}){
+export function advancePlacement(db:LearnerDatabase,input:{revision:number;action:string;value?:number;choice?:string;entries?:unknown}){
   return db.transaction(async()=>{
     const state=await load(db);
     if(!input||!Number.isInteger(input.revision))throw new HttpError(400,'Missing placement step.');
     if(state.phase==='done'||state.revision!==input.revision)return view(state);
     const {action,value=NaN}=input;
-    if(state.phase==='welcome'&&action==='continue')state.phase='experience';
-    else if(state.phase==='welcome'&&action==='choose-level')state.phase='choose-level';
-    else if(state.phase==='experience'&&action==='experience'&&Number.isInteger(value)&&value>=0&&value<=4){
+    if(action==='back'){
+      const fresh:State={phase:'welcome',revision:state.revision+1,history:[]};
+      await db.prepare('UPDATE reader_preferences SET placement=$1 WHERE id=1').run(JSON.stringify(fresh));
+      return view(fresh);
+    }
+    if(state.phase==='welcome'&&action==='beginner')await confirm(db,state,0);
+    else if(state.phase==='welcome'&&action==='continue')state.phase='experience';
+    else if(state.phase==='welcome'&&action==='quick'){state.rounds=[];state.phase='experience';}
+    else if(state.phase==='welcome'&&action==='import')state.phase='import';
+    else if(state.phase==='import'&&action==='preview'){
+      const {entries}=importScores({entries:input.entries,includeEstimates:true});
+      const plan=planKnowledgeImport([],entries,new Set(),1);
+      if(!plan.changes.length)throw new HttpError(400,'No eligible scores to import.');
+      state.imported={scores:plan.changes,minimum:plan.directlySupported,level:plan.progress.projected};
+      state.phase='result';
+    }else if(state.phase==='quick'&&(action==='select'||action==='continue')){
+      if(!Number.isInteger(value)||value<0||value>65535)throw new HttpError(400,'Invalid selection.');
+      const rounds=state.rounds!;
+      rounds.at(-1)!.cards.forEach((card,i)=>card.selected=!!(value&(1<<i)));
+      if(action==='continue'){
+        if(quickComplete(rounds))state.phase='result';
+        else rounds.push(quickRound(rounds));
+      }
+    }else if(state.phase==='experience'&&action==='experience'&&Number.isInteger(value)&&value>=0&&value<=4){
       if(value===0)await confirm(db,state,0);
-      else {state.opening=[0,1,2,3.5,5][value];await nextChapter(db,state,state.opening);}
+      else if(state.rounds){
+        state.rounds.push(quickRound([], [0,1,2,4,5][value]));
+        state.phase='quick';
+      }else {state.opening=[0,1,2,3.5,5][value];await nextChapter(db,state,state.opening);}
     }else if(state.phase==='reading'&&action==='hard')await finishChapter(db,state,'hard');
     else if(state.phase==='reading'&&action==='questions')state.phase='questions';
     else if((state.phase==='questions'||state.phase==='word')&&action==='answer')submitAnswer(state,value);
     else if((state.phase==='questions'||state.phase==='word')&&action==='continue')await continueSection(db,state);
-    else if((state.phase==='result'||state.phase==='choose-level')&&action==='confirm')await confirm(db,state,value);
+    else if(state.phase==='result'&&action==='confirm')await confirm(db,state,value,input.choice);
     else throw new HttpError(400,'This placement step is unavailable.');
     state.revision++;
     await db.prepare('UPDATE reader_preferences SET placement=$1 WHERE id=1').run(JSON.stringify(state));

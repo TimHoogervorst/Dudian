@@ -17,8 +17,11 @@ test('story requests are unique per learner and rounded level, including after r
   const submit=(user:typeof first)=>user.fetch(base(reader)+'/api/story-requests',{method:'POST'});
   const dashboard=(user:typeof first)=>user.fetch(base(reader)+'/api/reading-progress?dashboard').then(r=>r.json());
   for(const {db} of [first,second]){
-    await advancePlacement(db,{action:'choose-level',revision:0});
-    await advancePlacement(db,{action:'confirm',revision:1,value:15});
+    await advancePlacement(db,{action:'quick',revision:0});
+    await advancePlacement(db,{action:'experience',revision:1,value:1});
+    await advancePlacement(db,{action:'continue',revision:2,value:0});
+    await advancePlacement(db,{action:'continue',revision:3,value:0});
+    await advancePlacement(db,{action:'confirm',revision:4,value:15});
   }
   assert.equal((await dashboard(first)).requestStatus,null);
   for(const res of await Promise.all([submit(first),submit(first)]))assert.equal(res.status,200);

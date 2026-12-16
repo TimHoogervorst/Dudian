@@ -1,23 +1,8 @@
 import {el,api} from '../ui.js';
-import {parseKnowledgeText,readingStatus,transferError} from '../knowledge-formats.js';
+import {readingStatus,transferError} from '../knowledge-formats.js';
 import {transferAttempt} from '../knowledge-diagnostics.js';
 import {displayLevel,projectionBar} from '../reading-progress.js';
-
-function openDeck(file,signal,onRecognized) {
-  return new Promise((resolve,reject) => {
-    const worker = new Worker('/knowledge-worker.js');
-    const stop = () => { clearTimeout(timeout); worker.terminate(); signal.removeEventListener('abort',cancel); };
-    const cancel = () => { stop(); reject(new DOMException('Cancelled','AbortError')); };
-    const timeout = setTimeout(() => { stop(); reject(transferError('timeout','This deck took too long to read. Try exporting a smaller deck without media.')); },60000);
-    signal.addEventListener('abort',cancel,{once:true});
-    worker.onmessage = ({data}) => {
-      if(data.recognized) {onRecognized('anki');return;}
-      stop(); if (data.error) reject(transferError(data.reason,data.error)); else resolve(data.result);
-    };
-    worker.onerror = () => { stop(); reject(Error('Unable to open the deck reader.')); };
-    worker.postMessage(file);
-  });
-}
+import {readKnowledgeFile,reviewedEntries} from '../knowledge-file.js';
 
 function scoreLabel(value) {
   return value === null ? 'Unseen' : readingStatus(value)+' ('+value+')';
@@ -169,14 +154,8 @@ export function setup(ui) {
         attempt.finish();attempt.begin('convert');
       }
       try {
-        if (file.size > 128*1024*1024) throw transferError('too_large','Choose a file under 128 MB. For Anki, export one deck without media.');
         panel.append(el('p','Reading file…'));
-        const signature = new Uint8Array(await file.slice(0,4).arrayBuffer());
-        if (fileSignal.aborted) return;
-        const zipped = signature[0] === 80 && signature[1] === 75;
-        const text=zipped?'':await file.text();
-        attempt.context.container=zipped?'zip':/^[\s\uFEFF]*[\[{]/u.test(text)?'json':'text';
-        const data = zipped ? await openDeck(file,fileSignal,recognized) : parseKnowledgeText(text,recognized);
+        const data=await readKnowledgeFile(file,fileSignal,recognized,attempt.context);
         if (fileSignal.aborted) return;
         attempt.finish();
         panel.replaceChildren();
@@ -265,13 +244,7 @@ export function setup(ui) {
             choices.append(item);
           }
           button.onclick = () => {
-            const reviewed = new Map();
-            for (const template of data.templates.filter(t=>t.selected)) {
-              for (const entry of template.entries) {
-                if (!reviewed.has(entry.text) || entry.score>reviewed.get(entry.text).score) reviewed.set(entry.text,entry);
-              }
-            }
-            return showPreview([...reviewed.values()]);
+            return showPreview(reviewedEntries(data.templates));
           };
           panel.append(choices,button,preview);
         } else {

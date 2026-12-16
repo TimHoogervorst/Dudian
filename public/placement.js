@@ -2,6 +2,9 @@ import {api,el,ui} from './ui.js';
 import {readerFrame,readingWord,addCheckmark,chapterHeading} from './reader-layout.js';
 import {answerFeedback,comprehensionChoices,gradeChoice,questionCard} from './question-card.js';
 
+import {welcomeOptions,quickGrid,importPicker} from './placement-options.js';
+import {displayLevel} from './reading-progress.js';
+
 const experience=[
   'I’m starting from zero',
   'I can read simple sentences',
@@ -108,9 +111,43 @@ export async function welcomeReader(root){
   let reviewing=null;
   let reviewWords=false;
   let justAnswered=false;
-  let chosenStep;
+  let chosenStep,choice,closePicker;
+  let saving=Promise.resolve(),pendingSelection;
   return new Promise(resolve=>{
+    async function send(action,fields={}){
+      panel.inert=true;
+      ui.notice('');
+      try{
+        const current=state;
+        await saving;
+        if(state!==current)return;
+        state=await api('/api/placement',{revision:state.revision,action,...fields});
+        reviewing=null;
+        justAnswered=action==='answer';
+        if(action==='back'){chosenStep=undefined;choice=undefined;}
+        panel.inert=false;
+        draw();
+      }catch(error){
+        if(action==='preview')throw error;
+        ui.notice(error.message);
+      }
+      finally{panel.inert=false;}
+    }
+    function saveSelection(value){
+      // Only the latest snapshot needs writing while an earlier save is in flight.
+      const round=state.round;
+      pendingSelection=value;
+      saving=saving.then(async()=>{
+        if(state.phase!=='quick'||round!==state.round||pendingSelection!==value)return;
+        pendingSelection=undefined;
+        const next=await api('/api/placement',{revision:state.revision,action:'select',value},undefined,true);
+        if(next.phase!=='quick'||next.round!==round){state=next;draw();}
+        else state.revision=next.revision;
+      }).catch(error=>ui.notice(error.message));
+    }
     function draw(){
+      closePicker?.();
+      closePicker=undefined;
       if(state.phase==='done'){
         document.body.classList.remove('placing');
         resolve();
@@ -121,18 +158,7 @@ export async function welcomeReader(root){
       const actions=el('div',null,'placement-actions');
       function action(label,name,value){
         const button=el('button',label);
-        button.onclick=async()=>{
-          panel.inert=true;
-          ui.notice('');
-          try{
-            state=await api('/api/placement',{revision:state.revision,action:name,value:typeof value==='function'?value():value});
-            reviewing=null;
-            justAnswered=name==='answer';
-            panel.inert=false;
-            draw();
-          }catch(error){ui.notice(error.message);}
-          finally{panel.inert=false;}
-        };
+        button.onclick=()=>send(name,{value:typeof value==='function'?value():value,choice});
         actions.append(button);
         return button;
       }
@@ -145,32 +171,50 @@ export async function welcomeReader(root){
       const select=(i,word=false)=>{reviewing=i;reviewWords=word;justAnswered=false;draw();};
       if(state.passage||reviewing!==null){
         panel.className='placement-reader';
+        action('Back to welcome','back').className='placement-back';
         placementChapter(panel,state,reviewing??state.chapters.length,reviewing===null?state.phase==='word':reviewWords,select,action,actions,justAnswered);
         return;
       }else if(state.phase==='welcome'){
         panel.classList.add('placement-welcome');
         heading('Welcome to ');
         panel.querySelector('h1').append(el('span','Dudian','welcome-name'));
-        panel.append(el('p','Read a few short stories and answer questions about them. We’ll use your answers to suggest a starting level you can accept or adjust. Already know your level? Choose it yourself and start reading.'));
-        action('Take the placement test','continue').classList.add('primary');
-        action('Choose my own level','choose-level');
+        welcomeOptions(action);
+      }else if(state.phase==='quick'){
+        panel.classList.add('placement-quick');
+        heading('Tap everything you know');
+        quickGrid(panel,actions,state,action,saveSelection);
+      }else if(state.phase==='import'){
+        heading('Import your progress');
+        closePicker=importPicker(panel,entries=>send('preview',{entries}));
       }else if(state.phase==='experience'){
         heading('How much Chinese can you already read?');
-        panel.append(el('p','Start from zero, or try up to four short chapters to find your starting level. Take your time.'));
+        panel.append(el('p',state.quick?'Choose where to begin. You’ll see up to three grids of characters and words.':'Start from zero, or try up to four short chapters to find your starting level. Take your time.'));
         experience.forEach((text,i)=>action(text,'experience',i));
-      }else if(state.phase==='result'||state.phase==='choose-level'){
+      }else if(state.phase==='result'){
         const result=state.result;
+        const minimum=result.minimum??0;
+        const format=n=>state.imported||Math.abs(n*10-Math.round(n*10))>1e-8?displayLevel(n):n.toFixed(1);
         panel.classList.add('placement-result');
         heading('Choose your starting level');
         if(result){
-          const intro=el('p',(state.chapters.length?'Based on your test, we recommend starting at ':'We suggest starting at ')+result.level.toFixed(1)+'.');
+          const source=state.imported?'your imported progress':state.quick?'the characters and words you recognize':'your reading assessment';
+          const intro=el('p','Based on '+source+', we recommend starting at '+format(result.level)+'.');
           if(result.confident)intro.className='placement-confident';
           panel.append(intro);
         }
         const label=el('label','Starting level'),slider=el('input');
         label.htmlFor=slider.id='placement-level';
         label.append(el('em','Drag to adjust'));
-        slider.type='range';slider.min='0';slider.max='60';slider.step='1';slider.value=String(chosenStep??Math.round((result?.level??0)*10));
+        // Include exact imported values between ordinary tenth-level stops.
+        const stops=Array.from({length:61},(_,i)=>i/10).filter(n=>n>minimum+1e-10&&Math.abs(n-result.level)>1e-10);
+        stops.push(minimum);
+        if(result.level>minimum)stops.push(result.level);
+        stops.sort((a,b)=>a-b);
+        slider.type='range';slider.min='0';slider.max=String(stops.length-1);slider.step='1';
+        slider.value=String(chosenStep??stops.indexOf(result.level));
+        slider.disabled=stops.length===1;
+        slider.style.left='calc('+minimum/6*100+'% - 8px)';
+        slider.style.width='calc('+(6-minimum)/6*100+'% + 16px)';
         const scale=el('div',null,'placement-scale');
         const rail=el('div',null,'placement-rail');
         rail.setAttribute('aria-hidden','true');
@@ -190,24 +234,28 @@ export async function welcomeReader(root){
           const summary=el('div',null,'placement-comparison');
           const range=el('section'),selection=el('section'),selected=el('strong');
           const note=el('p');note.setAttribute('aria-live','polite');
-          range.append(el('h2','Estimated range'),el('strong',low.toFixed(1)+'–'+high.toFixed(1)),
+          if(state.imported)range.append(el('h2','Minimum level'),el('strong',format(minimum)),
+            el('p','Going lower would remove progress recorded in your file.'));
+          else range.append(el('h2','Estimated range'),el('strong',format(low)+'–'+format(high)),
             el('p',confident?'We’re confident about this range.':'This is a rough estimate.'));
+          if(state.quick&&minimum>0)range.append(el('p','Minimum '+format(minimum)+' from your selections.'));
           selection.append(el('h2','Your selection'),selected,note);
           summary.append(range,selection);panel.append(summary);
           updateComparison=chosen=>{
-            selected.textContent=chosen.toFixed(1);
-            note.textContent=chosen>high?'Stories at this level may include more unfamiliar characters.':chosen<low?'You’ll start with more familiar characters.':'Within your estimated range.';
+            selected.textContent=format(chosen);
+            note.textContent=state.imported?(chosen===level?'Keeps your imported scores.':chosen>level?'Adds knowledge to reach this level.':'Reduces estimated knowledge only.'):chosen>high?'Stories at this level may include more unfamiliar characters.':chosen<low?'You’ll start with more familiar characters.':'Within your estimated range.';
           };
         }
-        const confirm=action('','confirm',()=>Number(slider.value));
+        const confirm=action('','confirm',()=>Math.round(stops[Number(slider.value)]*10));
         confirm.classList.add('primary');
         slider.oninput=()=>{
           chosenStep=Number(slider.value);
-          const chosen=chosenStep/10;
-          slider.setAttribute('aria-valuetext','HSK '+chosen.toFixed(1));
+          const chosen=stops[chosenStep];
+          choice=chosen===result.level?'recommended':chosen===minimum?'minimum':undefined;
+          slider.setAttribute('aria-valuetext','HSK '+format(chosen));
           scale.style.setProperty('--position',chosen/6*100+'%');
-          bubble.textContent=chosen.toFixed(1);
-          confirm.textContent='Start reading at '+chosen.toFixed(1)+' →';
+          bubble.textContent=format(chosen);
+          confirm.textContent='Start reading at '+format(chosen)+' →';
           updateComparison?.(chosen);
         };
         slider.oninput();
@@ -219,6 +267,11 @@ export async function welcomeReader(root){
         }
       }
       panel.append(actions);
+      if(state.phase!=='welcome'){
+        const back=action('Back to welcome','back');
+        back.className='placement-back';
+        panel.append(back);
+      }
     }
     draw();
   });
