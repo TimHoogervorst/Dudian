@@ -1,0 +1,22 @@
+button.home-hero{text-align:left;font:inherit;box-shadow:none;padding:0}
+.lesson-page{max-width:62rem;margin:clamp(1rem,4vw,3rem) auto;padding:0 1rem 4rem}
+.lesson-path{border:1px solid var(--line);border-radius:1.2rem;padding:clamp(1rem,3vw,2rem)}
+.lesson-scene{display:block;width:min(100%,36rem);margin:.7rem auto;border-radius:1rem;overflow:hidden}
+.lesson-scene svg,.lesson-symbol svg{display:block;width:100%}
+.reader-center:has(.lesson-scene) .inline-check :is(button,a){scroll-margin-block:5rem}
+.lesson-path{margin:1.25rem 0 2rem}
+.lesson-path h2,.lesson-dialog h2{margin:.25rem 0 .85rem}
+.lesson-days{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(.15rem,1vw,.65rem)}
+.lesson-day{padding:.75rem .12rem;border-radius:.65rem;min-width:0;font:600 clamp(.78rem,2.5vw,1.05rem) var(--sans)}
+.lesson-day.done{border-color:var(--red)}
+.lesson-day[aria-pressed=true]{background:var(--red);color:var(--on-accent,#fff6e2)}
+.lesson-path ol{margin:1rem 0 0;padding-left:1.4rem;font-family:var(--sans)}
+.lesson-path li{padding:.45rem 0}
+.lesson-dialog{gap:.65rem}
+.lesson-dialog img{width:5rem;margin:auto}
+.lesson-dialog p{line-height:1.55;margin:.2rem 0 1rem;font-family:var(--sans)}
+.lesson-symbol{display:inline-block;width:clamp(2.6rem,9vw,5rem);vertical-align:middle;border-radius:.6rem;background:#fff2d6}
+.practice-controls .lesson-symbol{width:2.3rem;margin-right:.25rem;pointer-events:none}
+@media(max-width:640px){
+  .lesson-page{padding-inline:.4rem}
+}

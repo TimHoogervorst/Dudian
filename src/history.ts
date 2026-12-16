@@ -38,7 +38,22 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
     AND coalesce((content->>'storyLevel')::numeric,0)<$1
     ORDER BY at DESC,story_id LIMIT 1`).get(band===6?7:band);
 
-  const rows=await store.db.prepare(`
+  return storyCards(store.db,{includeFocus,home,picks,band,profile,recentId:recent?.story_id});
+}
+
+// Only the tutorial can select an unpublished day for display before review.
+// Opening its text still requires a reading version.
+export function tutorialCards(db:ReadingStore['db'],ids:string[]){
+  return storyCards(db,{includeFocus:true,home:true,picks:ids,band:1,tutorial:true});
+}
+
+type CardSelection={
+  includeFocus:boolean;home:boolean;picks:string[];band:number;
+  profile?:ReturnType<typeof fitProfile>;recentId?:string;tutorial?:boolean;
+};
+async function storyCards(db:ReadingStore['db'],selection:CardSelection){
+  const {includeFocus,home,picks,band,profile,recentId,tutorial}=selection;
+  const rows=await db.prepare(`
     SELECT s.id,coalesce(v.version,s.publication) AS edition,coalesce(v.xmin,a.xmin)::text art_revision,coalesce(v.content->>'title',s.title) title,s.created_at,l.counts,s.focus_characters,(s.content->>'storyLevel')::numeric AS level,s.content->>'targetBand' target_band,s.content#>>'{format,type}' reading_type,s.content->>'difficulty' difficulty,(s.content->'cover') IS NOT NULL AS has_cover,coalesce(p.chapter,0) chapter,coalesce(p.paragraph,0) paragraph,
       coalesce(v.content,s.content)->'chapters'->coalesce(p.chapter,0)->>'title' chapter_title,
       ${includeFocus?"s.content->'preview' preview,":''}
@@ -51,9 +66,9 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
     LEFT JOIN positions p ON p.story_id=s.id
     LEFT JOIN story_completions c ON c.story_id=s.id AND c.current_reading
     LEFT JOIN story_art a ON a.id=s.id
-    WHERE (NOT s.archived OR r.story_id IS NOT NULL)
+    WHERE ${tutorial?'TRUE':'(NOT s.archived OR r.story_id IS NOT NULL)'}
     ${home?'AND s.id=ANY($1::text[])':''}
-  `).all(...(home?[[...picks,...(recent?[recent.story_id]:[])]]:[]));
+  `).all(...(home?[[...picks,...(recentId?[recentId]:[])]]:[]));
   const ranked=rows.map(row=>{
     const hskTags=row.target_band!=null?[Number(row.target_band)]:storyTags(JSON.parse(row.counts??'[]'));
     const fit=profile && !row.finished?storyFit(profile,Number(row.level),row.focus_characters):undefined;
@@ -75,6 +90,11 @@ async function readHistory(store:ReadingStore,includeFocus:boolean,home:boolean)
     return Number(a.card.finished)-Number(b.card.finished) || a.id.localeCompare(b.id);
   });
   const cards=ranked.map(row=>row.card);
-  const current=cards.find(card=>card.id===recent?.story_id)??null;
+  if(tutorial){
+    const [main,...others]=cards;
+    const current=main?.started&&!main.finished?main:null;
+    return {current,stories:current?others:cards};
+  }
+  const current=cards.find(card=>card.id===recentId)??null;
   return {current,stories:home?cards.filter(card=>picks.includes(card.id) && card.id!==current?.id && !card.finished && card.fit==='Recommended').slice(0,homeShelfSize):cards};
 }

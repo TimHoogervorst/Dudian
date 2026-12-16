@@ -189,6 +189,8 @@ async function confirm(db:LearnerDatabase,state:State,step:number,choice?:string
     SELECT kind,text,score,coalesce(estimated,false) FROM jsonb_to_recordset($1::jsonb)
       AS entries(kind text,text text,score numeric,estimated boolean)`).run(JSON.stringify(scores));
   await db.prepare('UPDATE reader_preferences SET placement_milestone=$1 WHERE id=1').run(Math.floor(target+1e-10));
+  await db.prepare(`UPDATE reader_preferences SET tutorial=$1
+    WHERE id=1 AND tutorial->>'status'='eligible'`).run(target<0.5?JSON.stringify({status:'welcome'}):null);
   state.phase='done';
   delete state.imported;
   delete state.rounds;

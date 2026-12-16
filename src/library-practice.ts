@@ -15,8 +15,8 @@ async function load(db:LearnerDatabase,id:string){
   return {id,scoring:decodeScoring(row.scoring),parent:row.parent,badges:JSON.parse(row.badges??'[]'),request:JSON.parse(String(row.request)) as PracticeRequest,exercises:JSON.parse(String(row.exercises)) as Exercise[],
     excluded:JSON.parse(String(row.excluded)) as string[],answers:JSON.parse(String(row.answers)) as number[][]};
 }
-async function insert(db:LearnerDatabase,request:PracticeRequest,excluded:string[],parent:string|null,zone:string){
-  const {exercises,emptyMessage}=await planExercises(db,request,excluded,parent!==null,practiceDay(zone));
+async function insert(db:LearnerDatabase,request:PracticeRequest,excluded:string[],parent:string|null,zone:string,lesson?:Exercise[]){
+  const {exercises,emptyMessage}=lesson?{exercises:lesson,emptyMessage:undefined}:await planExercises(db,request,excluded,parent!==null,practiceDay(zone));
   if(!exercises.length)return {emptyMessage};
   const id=randomUUID();
   // The history table shares its session identity with saved flashcard reviews.
@@ -27,9 +27,9 @@ async function insert(db:LearnerDatabase,request:PracticeRequest,excluded:string
   return await practiceView(db,id,zone);
 }
 
-export function startPractice(db:LearnerDatabase,request:PracticeRequest,zone='UTC'){
-
-  return db.transaction(async ()=>await insert(db,request,[],null,zone));
+export function startPractice(db:LearnerDatabase,request:PracticeRequest,zone='UTC',lesson?:Exercise[]){
+  if(request.tutorialRun!==undefined&&!lesson)throw new HttpError(400,'Open practice through your tutorial.');
+  return db.transaction(async ()=>await insert(db,request,[],null,zone,lesson));
 }
 function visited(set:Awaited<ReturnType<typeof load>>){
   return [...set.excluded,...set.exercises.flatMap(ex=>ex.targets.map(t=>t.text))];
@@ -42,11 +42,14 @@ async function renderSet(db:LearnerDatabase,set:Awaited<ReturnType<typeof load>>
   const index=set.answers.length;
   const current=set.exercises[index];
   const limit=set.request.levels?.length?Math.max(...set.request.levels):set.request.level??6;
-  const exercise=current?await exerciseView(db,current,set.request.words?undefined:limit,!set.request.words):null;
+  const exercise=!current?null:set.request.tutorialRun?
+    {type:current.type,options:current.options,targets:current.targets.map(({text,pinyin})=>({text,pinyin}))}:
+    await exerciseView(db,current,set.request.words?undefined:limit,!set.request.words);
   const remainingDue=!current&&!set.request.words?
     (await practiceSelection(db,set.request,day,visited(set))).due.size:0;
   const testedTargets=current?[]:set.exercises.flatMap(ex=>ex.targets);
   return {id,index,total:set.exercises.length,kind:set.request.kind,exercise,answerKey:current?.targets.map(t=>t.meaning),remainingDue,...(!current?{badges:set.badges}:{}),
+    ...(set.request.tutorialRun?{targetCount:set.exercises.reduce((n,e)=>n+e.targets.length,0),targetsDone:set.answers.flat().length}:{}),
     results:current?undefined:(await readSession(db,id)).results?.map((row,i)=>({...row,pinyin:testedTargets[i].pinyin}))};
 }
 // Claim targets only when the browser opens the exercise, including after feedback.
@@ -105,6 +108,9 @@ export function submitPractice(db:LearnerDatabase,id:string,index:number,answers
     if(set.answers[index]){
       if(JSON.stringify(set.answers[index])!==JSON.stringify(answers))throw new HttpError(409,'This exercise has already been checked.');
     }else{
+      if(set.request.tutorialRun&&!await db.prepare(`SELECT 1 FROM reader_preferences
+        WHERE tutorial->>'status'='active' AND tutorial->>'run'=$1 AND tutorial->>'set'=$2`).get(set.request.tutorialRun,id))
+        throw new HttpError(409,'This tutorial practice is no longer active.');
       try{new Intl.DateTimeFormat('sv-SE',{timeZone:zone});}
       catch{throw new HttpError(400,'Unknown time zone.');}
       const offset=set.answers.reduce((sum,row)=>sum+row.length,0);

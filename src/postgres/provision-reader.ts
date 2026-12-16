@@ -2,6 +2,7 @@ import {randomBytes} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {database,initializeDatabase,transaction} from './database.ts';
+import {installTutorial} from '../tutorial-content.ts';
 
 async function credential(file:string|undefined){
   if(!file)throw Error('Missing credential file path.');
@@ -16,6 +17,7 @@ try{
   await initializeDatabase(pool);
   await transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock(128014,1)');
+    await installTutorial(db);
     const backupCredential=join(dirname(process.env.ADMIN_CREDENTIAL_PATH!),'backup-password');
     for(const [role,file] of [['dudian_reader',process.env.READER_CREDENTIAL_PATH],['dudian_admin',process.env.ADMIN_CREDENTIAL_PATH],['dudian_backup',backupCredential]]){
       const password=await credential(file);

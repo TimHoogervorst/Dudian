@@ -20,7 +20,7 @@ export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'j
     if(typeof id!=='string' || ![chapter,question,choice].every(n=>Number.isSafeInteger(n) && n>=0))
       throw new HttpError(400,'Choose an answer from the chapter.');
     const {rows}=await pool.query(`SELECT coalesce(v.content,s.content)->'chapters'->$2::int->'questions'->$3::int AS question
-      FROM stories s LEFT JOIN story_versions v ON v.id=s.id AND v.version=$4 WHERE s.id=$1 AND (NOT s.archived OR v.id IS NOT NULL)`,[id,chapter,question,version??null]);
+      FROM stories s LEFT JOIN story_versions v ON v.id=s.id AND v.version=$4 WHERE s.id=$1 AND s.id NOT LIKE 'extra-reading-%' AND (NOT s.archived OR v.id IS NOT NULL)`,[id,chapter,question,version??null]);
     const q=rows[0]?.question;
     if(!q || q.reviewRound || !q.choices[choice])throw new HttpError(400,'Choose an answer from the chapter.');
     await storyActivity(pool,ctx.req,{storyId:id,event:'answer'});
@@ -30,13 +30,14 @@ export async function serveGuest(pool:Pool,ctx:Pick<Context,'req'|'res'|'url'|'j
   if(url.pathname==='/api/guest/catalog'){
     const {rows}=await pool.query(`SELECT id,(SELECT a.xmin::text FROM story_art a WHERE a.id=stories.id) AS "artRevision",title,coalesce(content#>>'{format,type}','book') AS "readingType",content->'preview' preview,content->>'difficulty' difficulty,
       content->>'targetBand' band,content->>'storyLevel' level,content->'cover' IS NOT NULL AS "hasCover"
-      FROM stories WHERE NOT archived ORDER BY id`);
+      FROM stories WHERE NOT archived AND id NOT LIKE 'extra-reading-%' ORDER BY id`);
     return json(200,{stories:rows.map(({preview,band,level,...item})=>({...item,
       hskLevel:Number(band)||bandAt(Math.round(Number(level)*10)),focus:storyFocusEntries(preview)}))});
   }
   const match=/^\/api\/guest\/stories\/([^/]+)(\/art\/image)?$/.exec(url.pathname);
   if(!match)throw new HttpError(404,'Unknown guest endpoint.');
   const id=decodeURIComponent(match[1]);
+  if(id.startsWith('extra-reading-')||id.startsWith('first-story-'))throw new HttpError(404,'Story not found.');
   const version=Number(url.searchParams.get('version'))||null;
   if(match[2]){
     const {rows}=await pool.query('SELECT CASE WHEN $2 THEN coalesce(dark_image,image) ELSE image END image FROM (SELECT image,dark_image FROM story_versions WHERE id=$1 AND version=$3 UNION ALL SELECT image,dark_image FROM story_art WHERE id=$1 AND $3 IS NULL) art',[id,url.searchParams.get('appearance')==='dark',version]);

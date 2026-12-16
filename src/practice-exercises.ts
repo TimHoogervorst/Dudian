@@ -6,7 +6,7 @@ import { HttpError } from './store.ts';
 
 type Target={text:string;kind:ItemKind;pinyin:string;meaning:string;senseId?:string};
 export type Exercise={type:'choice'|'match';targets:Target[];options:string[]};
-export type PracticeRequest=DictionarySelection & {words?:string[]};
+export type PracticeRequest=DictionarySelection & {words?:string[];tutorialRun?:string};
 
 function shuffle<T>(items:T[]){
   const result=[...items];
@@ -100,6 +100,29 @@ function meaningChoice(text:string,alternatives:string[]|Options):Exercise{
 export function placementWordCheck(text:string,level:number){
   if(!catalog.studySense(text))return;
   return meaningChoice(text,pool(level).filter(word=>catalog.studySense(word)));
+}
+
+// Keep examples and distractors within the vocabulary of this set.
+export function lessonExercises(words:string[],glosses:Record<string,string>,pictures:boolean){
+  const items=shuffle(words.map(text=>({...target(text),meaning:glosses[text]})));
+  const visual=items.filter(t=>'猫狗水茶米家大小'.includes(t.text));
+  const exercises:Exercise[]=[];
+  if(pictures&&visual.length>=2){
+    for(const entry of visual)items.splice(items.indexOf(entry),1);
+    if(visual.length===2)exercises.push({type:'match',targets:visual,options:shuffle(visual.map(t=>t.meaning))});
+    else for(const entry of visual)exercises.push({type:'choice',targets:[entry],options:shuffle(visual.map(t=>t.meaning))});
+  }
+  while(items.length){
+    if(items.length>=4 && (exercises.length%3===0||!exercises.some(e=>e.type==='match'))){
+      const targets=items.splice(0,Math.min(5,items.length-2));
+      exercises.push({type:'match',targets,options:shuffle(targets.map(t=>t.meaning))});
+    }else{
+      const item=items.shift()!;
+      const others=shuffle(words.map(w=>glosses[w]).filter(m=>m!==item.meaning)).slice(0,2);
+      exercises.push({type:'choice',targets:[item],options:shuffle([item.meaning,...others])});
+    }
+  }
+  return exercises;
 }
 
 export async function exerciseView(db:LearnerDatabase,exercise:Exercise,hskLimit?:number,familiarOnly=false){

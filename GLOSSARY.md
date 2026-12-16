@@ -149,7 +149,7 @@ A proposed character focus for a new catalog story, ranked by learner need and t
 An existing catalog story the reader recommends to a particular learner based on their underlying HSK progress and the characters they need to practice.
 
 **Featured story**
-The story highlighted on the homepage. Guests see a selection at HSK 2. For a signed-in learner, it is the eligible unfinished story they most recently interacted with, or the first recommended story when there is no eligible story to resume.
+The story highlighted on the homepage. Guests see a selection at HSK 2. During the tutorial, the current day’s core story stays in the banner. Other signed-in learners see the eligible unfinished story they most recently interacted with, or the first recommended story when there is no eligible story to resume.
 
 **Catalog coverage**
 
@@ -352,7 +352,15 @@ Dudian’s guided introduction to reading Chinese for absolute beginners, beginn
 
 **Tutorial day**
 
-One stage of the beginner tutorial, complete when the learner finishes its story and all assigned Library practice sets. A learner can finish several tutorial days on the same calendar day.
+One stage of the beginner tutorial, complete when the learner finishes its core story and all assigned Library practice sets. A tutorial day can span several local calendar dates.
+
+**Core story**
+
+The required story for a tutorial day. It introduces the characters for that day’s practice.
+
+**Extra story**
+
+An optional beginner reading that learners can choose alongside the core story. It does not advance the tutorial.
 
 **Reading placement**
 

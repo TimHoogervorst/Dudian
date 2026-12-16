@@ -40,6 +40,10 @@ export async function resetProgress(store:ReadingStore,input:any,confirm:boolean
     const revision=createHash('sha256').update(JSON.stringify([level,type,ids,preview])).digest('hex');
     if(confirm){
       if(input.revision!==revision)throw new HttpError(409,'Your progress changed. Open the reset preview again.');
+      if(level==='all' && type==='both'){
+        await db.prepare(`UPDATE reader_preferences SET tutorial='{"status":"welcome"}' WHERE id=1`).run();
+        await db.prepare("DELETE FROM reading_versions WHERE story_id LIKE 'first-story-%'").run();
+      }
       // A stale device must never replay a save into a reset reading.
       await db.prepare(`UPDATE reader_preferences SET sync_revision=sync_revision+1,
         sync_resets=sync_resets || coalesce((SELECT jsonb_object_agg(scope,sync_revision+1)

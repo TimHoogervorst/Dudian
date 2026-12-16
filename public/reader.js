@@ -5,6 +5,7 @@ import {ui,el,link,api} from './ui.js';
 import {trackParagraph} from './paragraph-scroll.js';
 import {reviewPage} from './review-page.js';
 import {readerLayout,reviewHref} from './reader-layout.js';
+import {scene} from './tutorial-art.js';
 function translationToggle(english){
   if(!english)return document.createDocumentFragment();
   const details=el('details',null,'paragraph-translation');
@@ -57,6 +58,10 @@ export async function reader({root,parts,signal,onLeave,present}) {
     label:'Chapter '+(position.chapter+1)+' of '+story.chapters.length,baby,signal,
     translation:index=>translationToggle(chapter.translations?.[index])
   });
+  if(ui.tutorial?.day<5){
+    const storyDay=ui.tutorial.stories.findIndex(item=>item.id===id)+1;
+    if(storyDay>0&&storyDay<=ui.tutorial.day)article.before(scene(storyDay,position.chapter));
+  }
   void api('/api/story-activity',{storyId:id,event:'start'},signal).catch(error=>{if(!signal.aborted)ui.notice(error.message);});
   if(signal.aborted)return;
   const controls=el('div',null,'reader-controls');

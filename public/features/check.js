@@ -1,4 +1,5 @@
 import {remember} from '../visit-cache.js';
+import {illustrateQuestion} from '../tutorial-art.js';
 import {save} from '../reader-sync.js';
 import {measure} from '../timings.js';
 import {answerFeedback,comprehensionChoices,gradeChoice,questionCard} from '../question-card.js';
@@ -115,8 +116,13 @@ export async function mountCheck(ui,context){
     const firstReview=state.questions.findIndex(q=>q.reviewRound);
     state.questions.forEach((q,i)=>{
       if(q.reviewRound)return;
-      const {card,prompt}=questionCard({number:i+1,total:comprehension.length,title:chinese(q.prompt,true),
-        audio:[q.prompt,...q.choices].map(item=>item.lang==='en'?{text:item.en,lang:'en-US'}:{text:item.zh}),signal});
+      const lesson=/^(first-story|extra-reading)-/.test(story.id);
+      const illustrated=lesson&&ui.tutorial?.day<5;
+      const question=lesson&&!illustrated?{...q.prompt,en:q.prompt.en
+        .replace('the dog picture','the word “dog”').replace('Which picture','Which meaning')
+        .replace('Which scene','Which description')}:q.prompt;
+      const {card,prompt}=questionCard({number:i+1,total:comprehension.length,title:chinese(question,true),
+        audio:[question,...q.choices].map(item=>item.lang==='en'?{text:item.en,lang:'en-US'}:{text:item.zh}),signal});
       const translation=el('details',null,'paragraph-translation check-translation');
       translation.lang='en';
       translation.open=visibleTranslations.has(i);
@@ -149,6 +155,7 @@ export async function mountCheck(ui,context){
         choices.append(button);
       });
       card.append(choices);
+      if(illustrated)illustrateQuestion(prompt,choices,q.prompt.en,labels);
       if(q.choice!==null){
         const feedback=answerFeedback(labels,q.choice,q.correct);
         const evidence=el('span',q.evidence);evidence.lang='zh-Hans';feedback.append(evidence);

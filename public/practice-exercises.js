@@ -3,6 +3,7 @@ import {measure} from './timings.js';
 import {api,el,link,ui} from './ui.js';
 
 import {formats} from './practice-formats.js';
+import {illustratePractice} from './tutorial-art.js';
 export {choicePrompt,matching} from './practice-formats.js';
 
 export function drawPractice(root,session,summary,present){
@@ -14,7 +15,8 @@ export function drawPractice(root,session,summary,present){
   }
   if(!session.exercise){summary(root,session);return;}
   const header=el('header',null,'card-heading');
-  header.append(link('← Dictionary',dictionary,'text-link'));
+  const tutorial=ui.tutorial?.set===session.id?ui.tutorial:null;
+  header.append(tutorial?link('← My First Story','#/home','text-link'):link('← Dictionary',dictionary,'text-link'));
   const card=el('section',null,'recall-card practice-exercise');
   const format=formats[session.exercise.type];
   const counter=el('p','Exercise '+(session.index+1)+' of '+session.total,'overline');
@@ -22,6 +24,12 @@ export function drawPractice(root,session,summary,present){
   progress.setAttribute('aria-label','Exercises completed');
   progress.max=session.total;
   progress.value=session.index;
+  if(tutorial){
+    progress.max=session.targetCount;
+    progress.value=session.targetsDone;
+    progress.setAttribute('aria-label','Characters completed');
+    counter.textContent=(tutorial.day===5&&tutorial.step==='practice'?'Final review':'Day '+tutorial.day)+' · '+session.targetsDone+' / '+session.targetCount+' characters';
+  }
   const title=el('h1',format.title);
   title.tabIndex=-1;
   card.append(counter,progress,title);
@@ -52,7 +60,7 @@ export function drawPractice(root,session,summary,present){
         index:session.index,answers,zone:Intl.DateTimeFormat().resolvedOptions().timeZone
       });
       if(!card.isConnected)return;
-      progress.value=next.index;
+      progress.value=tutorial?next.targetsDone:next.index;
       if(!session.answerKey)status.textContent=showResult(feedback);
       const missed=feedback.some(row=>!row.correct);
       const delay=missed?(feedback.length>1?3200:1650):850;
@@ -72,4 +80,5 @@ export function drawPractice(root,session,summary,present){
     }catch(error){ui.notice(error.message);controls.disabled=false;}
   }
   const showResult=format.render(controls,session.exercise,submit);
+  if(tutorial?.day<5)illustratePractice(controls,session);
 }

@@ -33,6 +33,7 @@ export function updatePosition(base,position){
 }
 export function invalidate(path,data,result){
   if(!enabled)return;
+  if(path==='/api/tutorial'&&data?.action==='view')return;
   if(['/api/logout','/api/progress-reset/confirm'].includes(path)){clearVisit();return;}
   if(/^\/api\/(library|dictionary|progression)-guide$/.test(path))return;
   if(/^\/api\/(?:visit|story-activity|reading-interval|release-dismissal)/.test(path))return;

@@ -46,6 +46,10 @@ function libraryAction({root,practice}) {
 }
 
 function drawSummary(root,session){
+  if(ui.tutorial?.set===session.id){
+    ui.navigate('/home');
+    return;
+  }
   const page=el('div',null,'page-summary');
   const groups=new Map([['Improved',[]],['Went down',[]],['Held steady',[]],['Earlier reviews',[]]]);
   const grades={correct:'Got it',almost:'Almost',incorrect:'Incorrect'};

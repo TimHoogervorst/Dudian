@@ -1,4 +1,5 @@
 import {readerFeature} from '../reader-feature.ts';
+import {finishTutorialSet} from '../tutorial.ts';
 import { gradeCard,readSession,startSession } from '../flashcards.ts';
 import { flashcardExample } from '../flashcard-example.ts';
 
@@ -8,7 +9,11 @@ export default readerFeature(store=>({
   startPractice:startPractice.bind(null,store.db),
   showPractice:showPractice.bind(null,store.db),
   extendPractice:extendPractice.bind(null,store.db),
-  submitPractice:submitPractice.bind(null,store.db),
+  submitPractice:(id:string,index:number,answers:number[],zone:string)=>store.db.transaction(async()=>{
+    const result=await submitPractice(store.db,id,index,answers,zone);
+    if(!result.next.exercise)await finishTutorialSet(store.db,id);
+    return result;
+  }),
   startSession:startSession.bind(null,store.db),
   flashcardExample:flashcardExample.bind(null,store.db),
   readSession:readSession.bind(null,store.db),

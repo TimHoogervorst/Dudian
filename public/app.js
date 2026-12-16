@@ -9,6 +9,7 @@ import {guestChapter,guestSummary,guestAccountPrompt} from './guest.js';
 import {ui,el,link,api,pageNavigation,phoneLayout} from './ui.js';
 import {reader} from './reader.js';
 import {welcomeReader} from './placement.js';
+import {setupTutorial,tutorialPage,tutorialPrompts} from './tutorial.js';
 import {accountMenu,accountSettings,profilePage} from './account.js';
 import {resetSettings} from './reset-settings.js';
 import {scoringSettings} from './scoring-settings.js';
@@ -166,6 +167,7 @@ async function render(event) {
   }
   positionNavPill();
   try {
+    if(await tutorialPage(name,page,present,session.signal,()=>void render()))return;
     const draw=ui.routes.get(name)??(Object.hasOwn(pages,name)?pages[name]:null);
     if(tabPage && draw){
       const hash=await showTab({name,label:tab[1],parts,draw,main:root,signal:session.signal,fromTop,
@@ -173,6 +175,7 @@ async function render(event) {
       if(hash && !session.signal.aborted){
         displayed=name;
         views.set(name,hash);
+        if(name==='home')await tutorialPrompts(root.firstElementChild,session.signal,()=>void render());
         refreshVisible();
       }
       return;
@@ -260,7 +263,10 @@ async function startReader(username) {
     pages.progression=guestAccountPrompt;
     pages.summary=guestSummary;
     ui.on('reader-ready',guestChapter);
-  }else await welcomeReader(root);
+  }else{
+    await welcomeReader(root);
+    await setupTutorial();
+  }
   const menu=accountMenu(username??'guest',ui.accountLabel);
   nav.after(menu);
   pages.settings=context=>settingsPage(context,saved=>{
