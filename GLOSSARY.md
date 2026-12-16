@@ -346,9 +346,25 @@ A practice target earns one back-off point for a learner each time a new HSK-lev
 
 A Library practice exercise in which the learner pairs Chinese entries with their English meanings and submits the whole set with one check. Each Chinese entry receives its own result based on the meaning paired with it at submission.
 
+**Beginner tutorial**
+
+Dudian’s guided introduction to reading Chinese for absolute beginners, beginning with My First Story.
+
+**Tutorial day**
+
+One stage of the beginner tutorial, complete when the learner finishes its story and all assigned Library practice sets. A learner can finish several tutorial days on the same calendar day.
+
 **Reading placement**
 
-A new learner's assessment that uses catalog chapters to estimate a starting level for reading in Dudian.
+The process by which a new learner chooses where to start reading in Dudian.
+
+**Placement test**
+
+A reading assessment that uses catalog chapters and comprehension questions to recommend a starting level.
+
+**Quick test**
+
+An adaptive self-assessment in which a learner identifies familiar characters and words. Their selections count toward each selected entry’s reading strength and inform the recommended starting level.
 
 **Imported reading strength**
 
@@ -366,9 +382,13 @@ A reading score Dudian proposes for a word missing from an import, using the lea
 
 The point on Dudian’s reading scale suggested by the learner’s placement results. It remains visible when the learner chooses a different starting level.
 
+**Minimum starting level**
+
+The lowest starting level a learner can choose while retaining the reading strengths directly supported by their import or quick test. Estimated knowledge does not raise this minimum.
+
 **Chosen starting level**
 
-The level the learner confirms at the end of reading placement. It determines their initial character and word reading strengths and guides their first recommended reading.
+The level the learner confirms at the end of reading placement. It matches the initial Progression calculated from their character and word reading strengths and guides their first recommended reading.
 
 **Milestone test**
 
