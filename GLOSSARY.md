@@ -249,6 +249,10 @@ The opening page of a reading session. It presents the cover illustration, tease
 **Word**  
 A vocabulary entry made up of one or more characters, such as 东西. A word can be looked up in a story and practiced as a whole.
 
+**Main meaning**
+
+The short English meaning a learner consistently sees for a character or word in practice. A Dictionary entry can have additional meanings.
+
 **Cast member**
 
 A recurring figure in Dudian’s story world. The steamed-bun protagonist is a cast member from the learner’s first story.
@@ -334,9 +338,25 @@ A practice attempt in which the learner recalls the pronunciation and meaning of
 
 A short task that tests the learner on one or more characters or words. Choosing the English meaning of 水 is one exercise, as is matching five Chinese entries to their English meanings.
 
+**Meaning choice**
+
+A Library practice exercise in which the learner selects one English meaning for a single character or word. The selection is the submitted answer.
+
 **Practice target**
 
 A character or word whose reading strength is assessed in a Library practice exercise. Each pair in a matching exercise has its own practice target.
+
+**Standalone practice**
+
+Practice that asks for a character’s own meaning. A character can be eligible for standalone practice at one HSK level and appear only within words at another.
+
+**Indirect reading strength gain**
+
+Reading strength a character earns when a learner correctly answers a word containing it at a level where the character is excluded from standalone practice.
+
+**Example word**
+
+A word that shows a practice target in context, such as 鸡蛋 when the learner is asked about 鸡. The learner answers only for the character.
 
 **Back-off point**
 
@@ -344,7 +364,7 @@ A practice target earns one back-off point for a learner each time a new HSK-lev
 
 **Matching exercise**
 
-A Library practice exercise in which the learner pairs Chinese entries with their English meanings and submits the whole set with one check. Each Chinese entry receives its own result based on the meaning paired with it at submission.
+A Library practice exercise in which the learner pairs Chinese entries with English meanings. Each Chinese entry receives one result, either when paired on a phone or when the learner checks the full board on desktop.
 
 **Beginner tutorial**
 

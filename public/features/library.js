@@ -174,7 +174,7 @@ async function renderDetail(root,kind,text,sense,signal) {
   if (sense) query.set('sense',sense);
   const item = await api((ui.guest?'/api/guest/dictionary?':'/api/library?')+query,undefined,signal);
   if(signal.aborted)return;
-  const primary = item.senses.find(s=>s.id===item.primarySense) ?? item.senses[0];
+  const primary = item.mainReading ?? item.senses.find(s=>s.id===item.primarySense) ?? item.senses[0];
   const current = item.senses.find(s=>s.id===sense) ?? primary;
   const entry = el('article',null,'lib-entry');
   const header = el('header');
@@ -203,7 +203,7 @@ async function renderDetail(root,kind,text,sense,signal) {
 
   const readings = new Map();
   for (const s of item.senses) {
-    if(s.id===primary.id)continue;
+    if(s.id===primary.id&&s.meaning===primary.meaning&&s.pinyin===primary.pinyin)continue;
     if (!readings.has(s.pinyin)) readings.set(s.pinyin,[]);
     readings.get(s.pinyin).push(s);
   }

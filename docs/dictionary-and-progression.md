@@ -34,7 +34,7 @@ Guests can search and filter by HSK and entry type. Hide personal strength contr
 
 Apply search, strength, HSK, entry type and review filters across all pages when choosing practice targets. Exclude Unseen and Perfect. Prioritise overdue reviews and fill remaining places with eligible weaker entries. Show the overdue count in parentheses next to Practice. Hide the number at zero and keep voluntary practice available. Use the existing animated message when the selection has no eligible targets.
 
-Count only overdue entries available now. Apply the same rule to Due for review. Exclude entries resting after two showings on the learner’s local day. Each round covers up to ten targets. Practice more keeps the original filters and selects remaining overdue targets, skipping those already reviewed in this chain. Returning to the Dictionary restores the search, filters and page with refreshed strengths and counts.
+Count only overdue entries available now. Apply the same rule to Due for review. Exclude entries resting after two showings on the learner’s local day. A [practice session](practice-redesign.md) contains up to 15 exercises. A matching board counts as one exercise and tests several targets. Practice more keeps the original filters and selects remaining overdue targets, skipping those already reviewed in this chain. Returning to the Dictionary restores the search, filters and page with refreshed strengths and counts.
 
 ### Answer choices
 

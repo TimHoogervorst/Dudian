@@ -3,8 +3,10 @@ import { catalog,entryKind,type ItemKind } from './catalog.ts';
 import { storedExample } from './flashcard-example.ts';
 import {dictionarySelection,validateSelection,type DictionarySelection} from './dictionary-selection.ts';
 import { HttpError } from './store.ts';
+import {hskReadingProgress} from './strength.ts';
+import {nextTestLevel} from './milestone-progress.ts';
 
-type Target={text:string;kind:ItemKind;pinyin:string;meaning:string;senseId?:string};
+type Target={text:string;kind:ItemKind;pinyin:string;meaning:string;senseId?:string;credit?:string[];exampleWord?:string};
 export type Exercise={type:'choice'|'match';targets:Target[];options:string[]};
 export type PracticeRequest=DictionarySelection & {words?:string[];tutorialRun?:string};
 
@@ -16,11 +18,12 @@ function shuffle<T>(items:T[]){
   }
   return result;
 }
-function target(text:string):Target{
+function target(text:string,level?:number):Target{
   const kind=entryKind('word',text);
-  const sense=catalog.studySense(text);
+  const sense=level?catalog.learningSense(text):catalog.studySense(text);
   if(!sense)throw new HttpError(400,'Unknown practice entry.');
-  return {kind,text,pinyin:sense.pinyin,meaning:sense.meaning,senseId:sense.id};
+  const credit=level&&kind==='word'?[...new Set(text)].filter(c=>!catalog.standalone(c,level)):undefined;
+  return {kind,text,credit:credit?.length?credit:undefined,pinyin:sense.pinyin,meaning:sense.meaning,senseId:sense.id};
 }
 function gloss(meaning:string){
   return meaning.toLowerCase().replace(/\([^)]*\)/g,'').trim().replace(/^(?:to|a|an|the) /,'').trim();
@@ -36,7 +39,7 @@ function senses(item:Target){
 }
 function distinct(group:Target[],item:Target){
   const meanings=senses(item);
-  return group.every(other=>!meanings.has(gloss(other.meaning))&&!senses(other).has(gloss(item.meaning))&&other.text!==item.text);
+  return group.every(other=>gloss(other.meaning)!==gloss(item.meaning)&&!meanings.has(gloss(other.meaning))&&!senses(other).has(gloss(item.meaning))&&other.text!==item.text);
 }
 function pool(level:number){
   return [...catalog.libraryItems('word',level),...catalog.libraryItems('character',level)].map(i=>i.text);
@@ -47,13 +50,17 @@ export function practiceDay(zone:string){
 }
 // The list, the practice button and continuation rounds share the same eligibility check.
 export async function practiceSelection(db:LearnerDatabase,request:DictionarySelection,day:string,excluded:string[]=[]){
-  const {matches,familiar}=await dictionarySelection(request,day,db);
+  const {matches,familiar:entries,seen}=await dictionarySelection(request,day,db);
+  const levels=request.levels?.length?request.levels:request.level?[request.level]:[];
+  const allLevels=!levels.length||new Set(levels).size===6;
+  const level=allLevels?Math.min(6,await nextTestLevel(db),1+Math.floor(await hskReadingProgress(db))):Math.max(...levels);
+  const familiar=entries.filter(text=>catalog.standalone(text,level));
   const known=new Set(familiar);
   const skip=new Set(excluded);
   const preferred=matches.filter(item=>known.has(item.text)&&(!request.due||Number.isFinite(item.due))).map(i=>i.text);
   const first=new Set(preferred);
   const fallback=familiar.filter(text=>!first.has(text));
-  const options={preferred,fallback};
+  const options={preferred,fallback,level,levels:allLevels?[]:levels,seen};
   const due=new Set<string>();
   const targets=[];
   let resting=false,tooFew=false;
@@ -61,8 +68,8 @@ export async function practiceSelection(db:LearnerDatabase,request:DictionarySel
     if(item.score===null||item.color==='gold'||skip.has(item.text)||!known.has(item.text))continue;
     if(request.due&&!Number.isFinite(item.due))continue;
     if(item.points>=2){resting=true;continue;}
-    const current=target(item.text);
-    if(!familiar.some(text=>text!==item.text&&distinct([current],target(text)))){
+    const current=target(item.text,level);
+    if(!familiar.some(text=>text!==item.text&&distinct([current],target(text,level)))){
       tooFew=true;
       continue;
     }
@@ -72,12 +79,33 @@ export async function practiceSelection(db:LearnerDatabase,request:DictionarySel
   const emptyMessage=tooFew?'Keep reading to unlock more practice.':resting?'All done for today!':'Nothing to practice yet.';
   return {matches,options,targets,due,emptyMessage};
 }
-type Options={preferred:string[];fallback:string[]};
+type Options={preferred:string[];fallback:string[];level:number;levels:number[];seen:Set<string>};
 
-function matchingExercise(texts:Iterable<string>):Exercise|undefined{
+function exampleWord(item:Target,{level,levels,seen}:Options){
+  const words=catalog.get('character',item.text)?.examples??[];
+  let best=Infinity;
+  const candidates:string[]=[];
+  for(const word of words){
+    if(word.level>level)continue;
+    const selected=levels.length?levels.includes(word.level):word.level===level;
+    const familiar=seen.has(word.text);
+    if(!selected&&!familiar)continue;
+    const sense=catalog.learningSense(word.text);
+    if(!sense||![...word.text].some((c,i)=>c===item.text&&sense.syllables[i]?.toLowerCase()===item.pinyin.toLowerCase()))continue;
+    const related=gloss(sense.meaning).split(' ').includes(gloss(item.meaning));
+    // Break ties within each familiarity tier by level, then shared meaning.
+    const tier=selected?(familiar?0:1):2;
+    const rank=tier*4+(word.level===catalog.characterLevel(item.text)?0:2)+(related?0:1);
+    if(rank<best){best=rank;candidates.length=0;}
+    if(rank===best)candidates.push(word.text);
+  }
+  return candidates.length?candidates[Math.floor(Math.random()*candidates.length)]:undefined;
+}
+
+function matchingExercise(texts:Iterable<string>,level?:number):Exercise|undefined{
   const group:Target[]=[];
   for(const text of texts){
-    const item=target(text);
+    const item=target(text,level);
     if(distinct(group,item))group.push(item);
     if(group.length===5)break;
   }
@@ -85,12 +113,14 @@ function matchingExercise(texts:Iterable<string>):Exercise|undefined{
 }
 
 function meaningChoice(text:string,alternatives:string[]|Options):Exercise{
-  const item=target(text);
+  const level=Array.isArray(alternatives)?undefined:alternatives.level;
+  const item=target(text,level);
+  if(item.kind==='character'&&!Array.isArray(alternatives))item.exampleWord=exampleWord(item,alternatives);
   const choices=[item];
   const ordered=Array.isArray(alternatives)?shuffle(alternatives):
     [...shuffle(alternatives.preferred),...shuffle(alternatives.fallback)];
   for(const text of ordered){
-    const other=target(text);
+    const other=target(text,level);
     if(distinct(choices,other))choices.push(other);
     if(choices.length===6)break;
   }
@@ -134,11 +164,13 @@ export async function exerciseView(db:LearnerDatabase,exercise:Exercise,hskLimit
     const seen=await db.prepare("SELECT text FROM reading_strength WHERE kind='character' AND text=ANY($1::text[])").all(characters);
     showExample=seen.length===characters.length;
   }
-  return {type:exercise.type,options:exercise.options,example:showExample?example:undefined,targets:exercise.targets.map(({text,pinyin})=>({text,pinyin}))};
+  return {type:exercise.type,options:exercise.options,...(item.exampleWord?{exampleWord:item.exampleWord}:{}),example:showExample?example:undefined,targets:exercise.targets.map(({text,pinyin})=>({text,pinyin}))};
 }
 
-export function checkExercise(exercise:Exercise,answers:number[]){
-  if(!Array.isArray(answers)||answers.length!==exercise.targets.length||new Set(answers).size!==answers.length||
+export function checkExercise(exercise:Exercise,answers:number[],tapPairs=false){
+  // A missed tap leaves that translation available for another target.
+  const reusable=tapPairs&&exercise.type==='match';
+  if(!Array.isArray(answers)||answers.length!==exercise.targets.length||(!reusable&&new Set(answers).size!==answers.length)||
      answers.some(i=>!Number.isInteger(i)||i<0||i>=exercise.options.length))
     throw new HttpError(400,'Choose one meaning for every entry.');
   return exercise.targets.map((target,row)=>{
@@ -171,6 +203,19 @@ export function availableExercise(exercise:Exercise,available:Set<string>,option
   return {...exercise,targets,options:exercise.options.filter(option=>targets.some(t=>t.meaning===option))};
 }
 
+// Reserve one target per round, then spend four extra targets per full board.
+export function matchingRounds(count:number){
+  const indices=new Set<number>();
+  if(count<19)return indices;
+  const boards=Math.min(Math.floor((count-15)/4),2+Math.floor(Math.random()*3));
+  const positions=shuffle(Array.from({length:15},(_,i)=>i));
+  for(const i of positions){
+    if(indices.size>=boards)break;
+    if(!indices.has(i-1)&&!indices.has(i+1))indices.add(i);
+  }
+  return indices;
+}
+
 export async function planExercises(db:LearnerDatabase,request:PracticeRequest,excluded:string[],extension:boolean,day:string){
   const {level=1,words,kind}=request;
   validateSelection(request);
@@ -179,14 +224,16 @@ export async function planExercises(db:LearnerDatabase,request:PracticeRequest,e
   const selection=words?undefined:await practiceSelection(db,request,day,excluded);
   const ranked=shuffle(selection?.targets??[]).sort((a,b)=>a.due===b.due?a.score-b.score:a.due-b.due);
   const due=ranked.filter(i=>Number.isFinite(i.due));
-  const remaining=new Set(words??(extension?due:ranked).slice(0,10).map(i=>i.text));
+  const candidates=extension?due:ranked;
+  const boards=matchingRounds(candidates.length);
+  const remaining=new Set(words??candidates.slice(0,15+4*boards.size).map(i=>i.text));
   const options=selection?.options??pool(catalog.get(entryKind('word',words![0]),words![0])?.level??level);
   const exercises:Exercise[]=[];
-  while(remaining.size){
+  while(remaining.size&&(words||exercises.length<15)){
     const n=exercises.length;
-    const match=remaining.size>=2&&(words?n%3===0&&remaining.size>=3:n===2||n===6);
+    const match=remaining.size>=2&&(words?n%3===0&&remaining.size>=3:boards.has(n));
     const overdueFirst=new Set([...due.filter(i=>remaining.has(i.text)).map(i=>i.text),...remaining]);
-    const board=match?matchingExercise(overdueFirst):undefined;
+    const board=match?matchingExercise(overdueFirst,selection?.options.level):undefined;
     if(board){
       for(const item of board.targets)remaining.delete(item.text);
       exercises.push(board);

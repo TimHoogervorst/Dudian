@@ -99,12 +99,12 @@ async function awardPracticeBadges(db:LearnerDatabase,id:string,set:Awaited<Retu
   set.badges=badges({practice:count},{practice:count-1});
   await db.prepare('UPDATE practice_sets SET badges=$1 WHERE id=$2').run(JSON.stringify(set.badges),id);
 }
-export function submitPractice(db:LearnerDatabase,id:string,index:number,answers:number[],zone='UTC'){
+export function submitPractice(db:LearnerDatabase,id:string,index:number,answers:number[],zone='UTC',tapPairs=false){
   return db.transaction(async ()=>{
     const set=await load(db,id);
     const exercise=set.exercises[index];
     if(!Number.isInteger(index)||!exercise||index>set.answers.length)throw new HttpError(409,'Reopen the current exercise.');
-    const feedback=checkExercise(exercise,answers);
+    const feedback=checkExercise(exercise,answers,tapPairs&&!set.request.tutorialRun);
     if(set.answers[index]){
       if(JSON.stringify(set.answers[index])!==JSON.stringify(answers))throw new HttpError(409,'This exercise has already been checked.');
     }else{
@@ -115,12 +115,15 @@ export function submitPractice(db:LearnerDatabase,id:string,index:number,answers
       catch{throw new HttpError(400,'Unknown time zone.');}
       const offset=set.answers.reduce((sum,row)=>sum+row.length,0);
       const now=Date.now();
-      for (const [i,{kind,text}] of exercise.targets.entries()) {
+      for (const [i,{kind,text,credit}] of exercise.targets.entries()) {
         const correct=feedback[i].correct;
         const before=(await strengthFor(db,kind,text)).score??0;
         await seeItem(db,text,now,true);
         const points=correct?0.5*set.scoring.practiceGain:-0.5*set.scoring.practiceLoss;
         const after=points?(await adjustStrength(db,kind,text,points,now)).score:before;
+        if(points>0&&credit){
+          for(const character of credit)await adjustStrength(db,'character',character,points/2,now);
+        }
         await recordReview(db,id,offset+i,kind,text,correct?'correct':'incorrect',now,(after??0)-before);
       }
       set.answers.push(answers);

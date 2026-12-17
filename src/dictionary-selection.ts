@@ -37,9 +37,9 @@ const index=new Map<string,SearchSense[]>();
 function indexed(item:typeof entries[number]){
   let result=index.get(item.text);
   if(!result){
-    const primary=catalog.studySense(item.text);
+    const primary=catalog.learningSense(item.text);
     const senses=catalog.get(item.kind,item.text)?.senses??[];
-    const ordered=primary?[primary,...senses.filter(s=>s!==primary)]:senses;
+    const ordered=primary?[primary,...senses.filter(s=>s.meaning!==primary.meaning||s.pinyin!==primary.pinyin)]:senses;
     result=ordered.map(sense=>({sense,sound:plainPinyin(sense.pinyin),meaning:sense.meaning.toLowerCase()}));
     index.set(item.text,result);
   }
@@ -63,7 +63,7 @@ export async function dictionarySelection(request:DictionarySelection,day:string
     const row=known.get(item.text);
     const score=row?Number(row.score):null;
     const color=strength(score).color;
-    if(row&&catalog.studySense(item.text))familiar.push(item.text);
+    if(row&&catalog.learningSense(item.text))familiar.push(item.text);
     if(request.status && request.status!==color)continue;
     let match:Sense|undefined;
     let exact=false;
@@ -80,5 +80,5 @@ export async function dictionarySelection(request:DictionarySelection,day:string
     matches.push({...item,score,color,match,exact,due,points:Number(row?.points??0)});
   }
   if(query)matches.sort((a,b)=>Number(b.text===query)-Number(a.text===query)||Number(b.exact)-Number(a.exact));
-  return {matches,familiar};
+  return {matches,familiar,seen:new Set(known.keys())};
 }

@@ -9,8 +9,8 @@ export default readerFeature(store=>({
   startPractice:startPractice.bind(null,store.db),
   showPractice:showPractice.bind(null,store.db),
   extendPractice:extendPractice.bind(null,store.db),
-  submitPractice:(id:string,index:number,answers:number[],zone:string)=>store.db.transaction(async()=>{
-    const result=await submitPractice(store.db,id,index,answers,zone);
+  submitPractice:(id:string,index:number,answers:number[],zone:string,tapPairs:boolean)=>store.db.transaction(async()=>{
+    const result=await submitPractice(store.db,id,index,answers,zone,tapPairs);
     if(!result.next.exercise)await finishTutorialSet(store.db,id);
     return result;
   }),
@@ -32,8 +32,8 @@ export default readerFeature(store=>({
     else if(set[2]==='show'&&req.method==='POST')json(200,await operations.showPractice(set[1],(await body()).zone));
     else if(set[2]==='extend'&&req.method==='POST')json(201,await operations.extendPractice(set[1],(await body()).zone));
     else if(set[2]==='submit'&&req.method==='POST'){
-      const {index,answers,zone}=await body();
-      json(200,await operations.submitPractice(set[1],index,answers,zone));
+      const {index,answers,zone,tapPairs}=await body();
+      json(200,await operations.submitPractice(set[1],index,answers,zone,tapPairs===true));
     }else return false;
     return true;
   }
