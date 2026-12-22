@@ -155,7 +155,8 @@ test('HSK practice counts showings across sessions, isolates learners, and reope
 
 test('only displayed targets count, including every target on a matching board',async()=>{
   const {db}=await testStore();
-  for(const {text} of catalog.libraryItems('character',1).slice(0,19))await setStrength(db,'character',text,'yellow');
+  // Any five must work together if the matching board comes last. 本 and 京 share “capital”.
+  for(const text of '爱八爸杯子北本不客气菜茶吃出租车打电话')await setStrength(db,'character',text,'yellow');
   const set=await startPractice(db,{kind:'mixed',level:1});
   let displayed=0;
   for(let i=0;i<15;i++){
