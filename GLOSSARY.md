@@ -149,7 +149,7 @@ A proposed character focus for a new catalog story, ranked by learner need and t
 An existing catalog story the reader recommends to a particular learner based on their underlying HSK progress and the characters they need to practice.
 
 **Featured story**
-The story highlighted on the homepage. Guests see a selection at HSK 2. For a signed-in learner, it is the eligible unfinished story they most recently interacted with, or the first recommended story when there is no eligible story to resume.
+The story highlighted on the homepage. Guests see a selection at HSK 2. During the tutorial, the current day’s core story stays in the banner. Other signed-in learners see the eligible unfinished story they most recently interacted with, or the first recommended story when there is no eligible story to resume.
 
 **Catalog coverage**
 
@@ -249,6 +249,10 @@ The opening page of a reading session. It presents the cover illustration, tease
 **Word**  
 A vocabulary entry made up of one or more characters, such as 东西. A word can be looked up in a story and practiced as a whole.
 
+**Main meaning**
+
+The short English meaning a learner consistently sees for a character or word in practice. A Dictionary entry can have additional meanings.
+
 **Cast member**
 
 A recurring figure in Dudian’s story world. The steamed-bun protagonist is a cast member from the learner’s first story.
@@ -334,9 +338,25 @@ A practice attempt in which the learner recalls the pronunciation and meaning of
 
 A short task that tests the learner on one or more characters or words. Choosing the English meaning of 水 is one exercise, as is matching five Chinese entries to their English meanings.
 
+**Meaning choice**
+
+A Library practice exercise in which the learner selects one English meaning for a single character or word. The selection is the submitted answer.
+
 **Practice target**
 
 A character or word whose reading strength is assessed in a Library practice exercise. Each pair in a matching exercise has its own practice target.
+
+**Standalone practice**
+
+Practice that asks for a character’s own meaning. A character can be eligible for standalone practice at one HSK level and appear only within words at another.
+
+**Indirect reading strength gain**
+
+Reading strength a character earns when a learner correctly answers a word containing it at a level where the character is excluded from standalone practice.
+
+**Example word**
+
+A word that shows a practice target in context, such as 鸡蛋 when the learner is asked about 鸡. The learner answers only for the character.
 
 **Back-off point**
 
@@ -344,11 +364,35 @@ A practice target earns one back-off point for a learner each time a new HSK-lev
 
 **Matching exercise**
 
-A Library practice exercise in which the learner pairs Chinese entries with their English meanings and submits the whole set with one check. Each Chinese entry receives its own result based on the meaning paired with it at submission.
+A Library practice exercise in which the learner pairs Chinese entries with English meanings. Each Chinese entry receives one result, either when paired on a phone or when the learner checks the full board on desktop.
+
+**Beginner tutorial**
+
+Dudian’s guided introduction to reading Chinese for absolute beginners, beginning with My First Story.
+
+**Tutorial day**
+
+One stage of the beginner tutorial, complete when the learner finishes its core story and all assigned Library practice sets. A tutorial day can span several local calendar dates.
+
+**Core story**
+
+The required story for a tutorial day. It introduces the characters for that day’s practice.
+
+**Extra story**
+
+An optional beginner reading that learners can choose alongside the core story. It does not advance the tutorial.
 
 **Reading placement**
 
-A new learner's assessment that uses catalog chapters to estimate a starting level for reading in Dudian.
+The process by which a new learner chooses where to start reading in Dudian.
+
+**Placement test**
+
+A reading assessment that uses catalog chapters and comprehension questions to recommend a starting level.
+
+**Quick test**
+
+An adaptive self-assessment in which a learner identifies familiar characters and words. Their selections count toward each selected entry’s reading strength and inform the recommended starting level.
 
 **Imported reading strength**
 
@@ -366,9 +410,13 @@ A reading score Dudian proposes for a word missing from an import, using the lea
 
 The point on Dudian’s reading scale suggested by the learner’s placement results. It remains visible when the learner chooses a different starting level.
 
+**Minimum starting level**
+
+The lowest starting level a learner can choose while retaining the reading strengths directly supported by their import or quick test. Estimated knowledge does not raise this minimum.
+
 **Chosen starting level**
 
-The level the learner confirms at the end of reading placement. It determines their initial character and word reading strengths and guides their first recommended reading.
+The level the learner confirms at the end of reading placement. It matches the initial Progression calculated from their character and word reading strengths and guides their first recommended reading.
 
 **Milestone test**
 

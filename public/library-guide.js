@@ -189,7 +189,13 @@ export function setupGuide(ui,route,name,buildPages){
     }
     help.onclick=()=>open(false);
     if(route!=='progression'||!parts.length){
-      if(onShow)onShow(()=>void open(true));
+      if(onShow)onShow(()=>{
+        if(route==='progression'&&ui.showGraduationGuide){
+          ui.showGraduationGuide=false;
+          dialog.addEventListener('close',()=>{if(root.isConnected)ui.navigate('/home');},{once:true,signal});
+          void open(false);
+        }else void open(true);
+      });
       else void open(true);
     }
   });

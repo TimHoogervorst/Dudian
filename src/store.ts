@@ -9,6 +9,7 @@ import {prepareScenarioPaper,type ScenarioScene} from './scenarios.ts';
 export interface Token { text: string; pinyin?: string; meaning?: string; entry?: string; sense?: string | number; sentence?: number; generalMeaning?:boolean; personId?:string; cast?:'baobao'|'person' }
 export interface QuizText { zh:string; words?:string[]; en:string }
 export interface ChapterQuestion {
+  comprehensionOnly?:boolean;
   template?:import('./question-language.ts').QuestionTemplate;
   reviewRound?:number; sourceChapter?:number;
   prompt:QuizText; choices:QuizText[]; correct:number; paragraph:number; token:number;

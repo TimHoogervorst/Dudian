@@ -24,7 +24,7 @@ export function changedTab(name,path){
 function prepare(name,hash,parts,draw){
   const controller=new AbortController(),{signal}=controller;
   const root=el('div',null,'page page-'+name+' page-with-footer');
-  const view={root,hash,initial:hash,controller,paths:new Set(),loading:new Set(),appearance:appearance(),show:[]};
+  const view={root,hash,tutorial:!!ui.tutorial,initial:hash,controller,paths:new Set(),loading:new Set(),appearance:appearance(),show:[]};
   const context={root,parts,signal,
     onShow(fn){view.show.push(fn);},
     replaceHash(value){
@@ -82,7 +82,7 @@ export async function showTab({name,label,parts,draw,main,signal,fromTop,top,fin
   const hash=location.hash||'#/home';
   let view=views.get(name);
   const match=view && (view.hash===hash || (!view.visited && view.initial===hash));
-  const reuse=match && view.appearance===appearance() && !(view.dirty && view.root.isConnected);
+  const reuse=match && !(name==='home' && (ui.tutorial || view.tutorial)) && view.appearance===appearance() && !(view.dirty && view.root.isConnected);
   const retained=reuse && view.done;
   if(!retained){
     main.setAttribute('aria-busy','true');

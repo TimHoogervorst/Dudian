@@ -20,7 +20,7 @@ export async function finishChapter(store:ReadingStore,storyId:string,chapter:nu
   await db.transaction(async () => {
     const scoring=await openScoring(db,storyId,now);
     const active=questions.filter(q=>includesQuestion(scoring,q));
-    const testedWords=new Set(active.map(q=>q.word));
+    const testedWords=new Set(active.filter(q=>!q.comprehensionOnly).map(q=>q.word));
     const testedCharacters=new Set(active.flatMap(q=>q.characters));
     const answered=await db.prepare('SELECT count(choice) AS total FROM quiz_attempts WHERE story_id=$1 AND chapter=$2').get(storyId,chapter);
     if(Number(answered?.total)<active.length)throw new HttpError(409,'Answer the chapter questions first.');

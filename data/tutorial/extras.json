@@ -1,0 +1,569 @@
+[
+  {
+    "id": "extra-reading-1",
+    "teaser": "你好！你是汤圆吗？",
+    "focus": "你好是",
+    "title": "A familiar voice",
+    "level": 0,
+    "day": 1,
+    "type": "dialogue",
+    "chapters": [
+      {
+        "evidence": "你好，汤圆",
+        "zh": "“你好！你是包包吗？” “我是汤圆。你是包包吗？” “是！你好，汤圆！”",
+        "en": "“Hello! Are you Bāobāo?” “I’m Tāngyuán. Are you Bāobāo?” “Yes! Hello, Tāngyuán!”",
+        "questions": [
+          {
+            "prompt": "Who spoke first?",
+            "choices": [
+              "Bāobāo",
+              "Tāngyuán",
+              "Both together"
+            ],
+            "correct": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-2",
+    "teaser": "谁是猫猫？谁是狗狗？",
+    "focus": "猫狗谁",
+    "title": "Two names",
+    "level": 0,
+    "day": 2,
+    "type": "dialogue",
+    "chapters": [
+      {
+        "evidence": "我是狗狗",
+        "zh": "“你是猫猫吗？” “不是，我是狗狗。” “那谁是猫猫？” “这是猫猫！” “猫猫，你好！”",
+        "en": "“Are you Māomao?” “No, I’m Gǒugou.” “Then who’s Māomao?” “This is Māomao!” “Hello, Māomao!”",
+        "questions": [
+          {
+            "prompt": "Who answers the first question?",
+            "choices": [
+              "The dog",
+              "The cat",
+              "Bāobāo"
+            ],
+            "correct": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-3",
+    "teaser": "你想喝茶吗？",
+    "focus": "喝茶水",
+    "title": "Tea for whom?",
+    "level": 0.1,
+    "day": 3,
+    "type": "dialogue",
+    "chapters": [
+      {
+        "evidence": "我想喝水",
+        "zh": "“汤圆，你想喝茶吗？” “我不想喝茶。我想喝水。” “包包，你呢？” “我想喝茶。” “好！这是水，那是茶。”",
+        "en": "“Tāngyuán, would you like tea?” “I don’t want tea. I want water.” “What about you, Bāobāo?” “I’d like tea.” “All right! This is water and that’s tea.”",
+        "questions": [
+          {
+            "prompt": "What does Tāngyuán want?",
+            "choices": [
+              "Rice",
+              "Tea",
+              "Water"
+            ],
+            "correct": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-4",
+    "teaser": "猫猫在这个小家吗？",
+    "focus": "小家在",
+    "title": "The little one",
+    "level": 0.2,
+    "day": 4,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "在包包家",
+        "zh": "这是包包的家。那是猫猫的家。小小的家是猫猫的。猫猫在这个小家吗？不在。猫猫在哪儿？在包包家！",
+        "en": "This is Bāobāo’s home. That’s Māomao’s home. The tiny one belongs to Māomao. Is Māomao in the little house? No. Where’s Māomao? At Bāobāo’s!",
+        "questions": [
+          {
+            "prompt": "Where is Māomao?",
+            "choices": [
+              "Bāobāo’s home",
+              "The dog’s home",
+              "The little house next door"
+            ],
+            "correct": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-5",
+    "teaser": "妈妈想喝水，爸爸呢？",
+    "focus": "妈爸喝",
+    "title": "Two drinks",
+    "level": 0.2,
+    "day": 5,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "妈妈喝爸爸的水",
+        "zh": "这是妈妈的茶。那是爸爸的水。爸爸想喝茶，妈妈想喝水。你看！爸爸喝妈妈的茶，妈妈喝爸爸的水。",
+        "en": "This is Mum’s tea. That’s Dad’s water. Dad wants tea and Mum wants water. Look! Dad drinks Mum’s tea and Mum drinks Dad’s water.",
+        "questions": [
+          {
+            "prompt": "What does Mum drink?",
+            "choices": [
+              "Tea",
+              "Water",
+              "Both"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-6",
+    "teaser": "今天，谁来我家吃饭？",
+    "focus": "来家饭",
+    "title": "Dinner guests",
+    "level": 0.2,
+    "day": 5,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "吃汤圆的饭",
+        "zh": "今天汤圆来我家吃饭。妈妈看我，爸爸看汤圆。汤圆不吃饭。汤圆在看谁？你看，猫猫和狗狗在吃汤圆的饭！",
+        "en": "Tāngyuán comes to my house for dinner today. Mum looks at me and Dad looks at Tāngyuán. Tāngyuán isn’t eating. Who’s Tāngyuán watching? Look, Māomao and Gǒugou are eating Tāngyuán’s dinner!",
+        "questions": [
+          {
+            "prompt": "Whose dinner are the pets eating?",
+            "choices": [
+              "Mum’s",
+              "Dad’s",
+              "Tāngyuán’s"
+            ],
+            "correct": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-7",
+    "teaser": "一，二，三！谁来我家？",
+    "focus": "一二三",
+    "title": "Three visitors",
+    "level": 0.2,
+    "day": 5,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "包包想吃饭",
+        "zh": "一，二，三！包包和爸爸妈妈来我家。爸爸想喝水，妈妈想喝茶。包包呢？包包不想喝水，不想喝茶。包包想吃饭！",
+        "en": "One, two, three! Bāobāo and his parents visit me. Dad wants water and Mum wants tea. Bāobāo? He wants neither water nor tea. He wants a meal!",
+        "questions": [
+          {
+            "prompt": "What does Bāobāo want?",
+            "choices": [
+              "Water",
+              "Food",
+              "Tea"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-8",
+    "teaser": "汤圆，谁在你家？",
+    "focus": "谁在家",
+    "title": "A very small guest",
+    "level": 0.2,
+    "day": 5,
+    "type": "dialogue",
+    "chapters": [
+      {
+        "evidence": "猫猫是包包的猫",
+        "zh": "“汤圆，谁在你家？” “包包在我家。” “那是谁？” “那是猫猫。” “猫猫是你的猫吗？” “不是。猫猫是包包的猫。”",
+        "en": "“Tāngyuán, who’s at your house?” “Bāobāo is here.” “Then who’s that?” “That’s Māomao.” “Is Māomao your cat?” “No. Māomao is Bāobāo’s cat.”",
+        "questions": [
+          {
+            "prompt": "Whose cat is visiting?",
+            "choices": [
+              "Bāobāo’s",
+              "Tāngyuán’s",
+              "Dad’s"
+            ],
+            "correct": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-9",
+    "teaser": "今天去看大狗吗？",
+    "focus": "去看狗",
+    "title": "A change of plan",
+    "level": 0.2,
+    "day": 5,
+    "type": "dialogue",
+    "chapters": [
+      {
+        "evidence": "小猫来我家",
+        "zh": "“爸爸，今天去看大狗吗？” “大狗不在家。” “那去看小猫，好吗？” “好！” “小猫在哪儿？” “你看！小猫来我家看你！”",
+        "en": "“Dad, are we going to see the big dog today?” “The big dog isn’t home.” “Then shall we go and see the kitten?” “Yes!” “Where is the kitten?” “Look! The kitten’s come to my house to see you!”",
+        "questions": [
+          {
+            "prompt": "Who comes to visit?",
+            "choices": [
+              "Dad",
+              "The kitten",
+              "The big dog"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-10",
+    "teaser": "上午，谁在喝爸爸的茶？",
+    "focus": "上午茶",
+    "title": "Breakfast for two",
+    "level": 0.3,
+    "day": 0,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "妈妈在喝爸爸的茶",
+        "zh": "上午，爸爸喜欢喝茶。妈妈喜欢喝水。今天，爸爸的茶在哪儿？妈妈在喝爸爸的茶！妈妈很喜欢爸爸的茶。",
+        "en": "In the morning Dad likes tea. Mum likes water. Where is Dad’s tea today? Mum is drinking it! She really likes his tea.",
+        "questions": [
+          {
+            "prompt": "What is different today?",
+            "choices": [
+              "Dad drinks water",
+              "Mum tries Dad’s tea",
+              "Nobody has a drink"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-11",
+    "teaser": "昨天，谁不在家？",
+    "focus": "昨天家",
+    "title": "The empty house",
+    "level": 0.3,
+    "day": 0,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "今天上午",
+        "zh": "昨天上午，包包去汤圆家。汤圆不在家。昨天下午，汤圆去包包家。包包不在家。今天上午，包包和汤圆在我家吃饭。",
+        "en": "Yesterday morning Bāobāo went to Tāngyuán’s house. Tāngyuán was out. Yesterday afternoon Tāngyuán went to Bāobāo’s house. Bāobāo was out. This morning they’re eating together at my house.",
+        "questions": [
+          {
+            "prompt": "When are the friends together?",
+            "choices": [
+              "Yesterday morning",
+              "Yesterday afternoon",
+              "This morning"
+            ],
+            "correct": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-12",
+    "teaser": "包包喜欢吃什么？",
+    "focus": "吃米面",
+    "title": "Who likes noodles?",
+    "level": 0.3,
+    "day": 0,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "包包吃妈妈的面",
+        "zh": "爸爸喜欢吃米饭。妈妈喜欢吃面。包包喜欢吃什么？今天上午，包包吃妈妈的面。下午，包包想吃爸爸的米饭。",
+        "en": "Dad likes rice. Mum likes noodles. What does Bāobāo like? This morning Bāobāo eats Mum’s noodles. In the afternoon he wants Dad’s rice.",
+        "questions": [
+          {
+            "prompt": "What does Bāobāo eat this morning?",
+            "choices": [
+              "Noodles",
+              "Rice",
+              "Both"
+            ],
+            "correct": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-13",
+    "teaser": "一、二、三！谁在叫？",
+    "focus": "一三叫",
+    "title": "Counting together",
+    "level": 0.3,
+    "day": 0,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "狗狗叫",
+        "zh": "妈妈和我在家。我叫一、二、三，妈妈叫一、二、三。猫猫看我们。猫猫不叫。狗狗呢？狗狗叫！",
+        "en": "Mum and I are at home. I call out one, two, three. Mum calls out one, two, three. Māomao watches us without a sound. And Gǒugou? Gǒugou barks!",
+        "questions": [
+          {
+            "prompt": "Which pet joins in?",
+            "choices": [
+              "Māomao",
+              "Gǒugou",
+              "Both"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-14",
+    "teaser": "今天下午去看小猫吗？",
+    "focus": "下午猫",
+    "title": "Not this afternoon",
+    "level": 0.3,
+    "day": 0,
+    "type": "dialogue",
+    "chapters": [
+      {
+        "evidence": "那明天上午去",
+        "zh": "“今天下午去看小猫吗？” “今天下午我去看爸爸。” “明天呢？” “明天上午我在家。” “那明天上午去，好吗？” “好！”",
+        "en": "“Shall we see the kitten this afternoon?” “I’m visiting Dad this afternoon.” “What about tomorrow?” “I’ll be home tomorrow morning.” “Then shall we go tomorrow morning?” “Yes!”",
+        "questions": [
+          {
+            "prompt": "When will they visit?",
+            "choices": [
+              "Today at noon",
+              "This afternoon",
+              "Tomorrow morning"
+            ],
+            "correct": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-15",
+    "teaser": "你好！你在哪儿？",
+    "focus": "哪儿车",
+    "title": "A voice on the phone",
+    "level": 0.3,
+    "day": 0,
+    "type": "dialogue",
+    "chapters": [
+      {
+        "evidence": "我在妈妈的车上",
+        "zh": "“你好！你是爸爸吗？” “我是爸爸。你在哪儿？” “我在妈妈的车上。” “妈妈呢？” “妈妈在看小狗。” “小狗在车上吗？” “不在。小狗在车下。”",
+        "en": "“Hello! Is that Dad?” “It is. Where are you?” “In Mum’s car.” “Where’s Mum?” “She’s looking at a puppy.” “Is the puppy in the car?” “No. It’s underneath.”",
+        "questions": [
+          {
+            "prompt": "Where is the speaker who called Dad?",
+            "choices": [
+              "In the car",
+              "Under the car",
+              "At home"
+            ],
+            "correct": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-16",
+    "teaser": "怎么有三个杯子？",
+    "focus": "三个杯",
+    "title": "An extra cup",
+    "level": 0.4,
+    "day": 0,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "汤圆来我家喝茶",
+        "zh": "今天爸爸妈妈来我家喝茶。爸爸一个杯子，妈妈一个杯子。我不喝茶。怎么有三个杯子？你看，汤圆来我家喝茶！",
+        "en": "Mum and Dad are coming to my home for tea. One cup for Dad, one for Mum. I don’t drink tea. Why are there three cups? Look, Tāngyuán is coming for tea!",
+        "questions": [
+          {
+            "prompt": "Who needs the extra cup?",
+            "choices": [
+              "Dad",
+              "Mum",
+              "Tāngyuán"
+            ],
+            "correct": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-17",
+    "teaser": "爸爸在北京。猫猫在哪儿？",
+    "focus": "北京猫",
+    "title": "The call from Beijing",
+    "level": 0.4,
+    "day": 0,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "爸爸在北京",
+        "zh": "爸爸在北京。上午，爸爸打电话来。爸爸想看看猫猫。我在家看不见猫猫。妈妈叫我看车下。猫猫在车下看我呢！",
+        "en": "Dad’s in Beijing. In the morning he calls and wants to see Māomao. I can’t see Māomao at home. Mum tells me to look under the car. Māomao is there looking at me!",
+        "questions": [
+          {
+            "prompt": "Who is in Beijing?",
+            "choices": [
+              "Dad",
+              "Mum",
+              "Māomao"
+            ],
+            "correct": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-18",
+    "teaser": "这个小杯子是谁的？",
+    "focus": "杯字小",
+    "title": "One blank cup",
+    "level": 0.4,
+    "day": 0,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "这个小杯子没有字",
+        "zh": "我有三个杯子。一个有个大大的“爸”字，一个有个小小的“妈”字。这个小杯子没有字。这个杯子是谁的呢？",
+        "en": "I have three cups. One has a big 爸 on it and another has a little 妈. The small cup has nothing written on it. Whose cup could it be?",
+        "questions": [
+          {
+            "prompt": "Which cup has no writing?",
+            "choices": [
+              "Dad’s cup",
+              "The little cup",
+              "Mum’s cup"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-19",
+    "teaser": "今天，妈妈和我去哪儿？",
+    "focus": "车医生",
+    "title": "Two trips",
+    "level": 0.4,
+    "day": 0,
+    "type": "book",
+    "chapters": [
+      {
+        "evidence": "爸爸是医生",
+        "zh": "昨天上午，妈妈和我打车去看医生。今天上午，妈妈叫出租车。“妈妈，我不想去看医生！” “今天我们去看爸爸。” 爸爸是医生！",
+        "en": "Yesterday morning Mum and I took a taxi to see a doctor. This morning Mum calls a taxi again. I don’t want to go to the doctor. Mum says, “Today we’re going to see Dad.” Dad is a doctor!",
+        "questions": [
+          {
+            "prompt": "What is Dad’s job?",
+            "choices": [
+              "Driver",
+              "Teacher",
+              "Doctor"
+            ],
+            "correct": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-20",
+    "teaser": "你喜欢北京的菜吗？",
+    "focus": "北菜饭",
+    "title": "Lunch in Beijing",
+    "level": 0.4,
+    "day": 0,
+    "type": "dialogue",
+    "chapters": [
+      {
+        "evidence": "这是妈妈的菜",
+        "zh": "“你在北京吃什么？” “我吃米饭和菜。” “你喜欢北京的菜吗？” “喜欢。你呢？” “我喜欢妈妈的菜。” “我很喜欢妈妈的菜。你看，妈妈在北京！这是妈妈的菜。”",
+        "en": "“What are you eating in Beijing?” “Rice and some dishes.” “Do you like Beijing food?” “Yes. You?” “I like Mum’s cooking.” “I love Mum’s cooking. Look, Mum’s in Beijing! These are her dishes.”",
+        "questions": [
+          {
+            "prompt": "Who prepared lunch?",
+            "choices": [
+              "Mum",
+              "Dad",
+              "A friend"
+            ],
+            "correct": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "extra-reading-21",
+    "teaser": "这个大杯子是谁的？",
+    "focus": "大杯水",
+    "title": "Whose water?",
+    "level": 0.4,
+    "day": 0,
+    "type": "dialogue",
+    "chapters": [
+      {
+        "evidence": "大杯子没有水",
+        "zh": "“这个大杯子是谁的？” “我的。” “那这个小杯子怎么是你的？” “大杯子没有水。” “水呢？” “你看，狗狗在喝呢！”",
+        "en": "“Whose big cup is this?” “Mine.” “Then how come the little cup is yours too?” “The big cup has no water left.” “Where’s the water?” “Look, Gǒugou is drinking it!”",
+        "questions": [
+          {
+            "prompt": "Why does the speaker need the small cup?",
+            "choices": [
+              "It has tea",
+              "The big cup is empty",
+              "The big cup is Dad’s"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  }
+]

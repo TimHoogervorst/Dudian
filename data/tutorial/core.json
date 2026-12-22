@@ -1,0 +1,467 @@
+[
+  {
+    "id": "first-story-1",
+    "teaser": "你好！你是包包吗？",
+    "title": "Hello, Bāobāo!",
+    "day": 1,
+    "level": 0,
+    "chapters": [
+      {
+        "title": "Who’s there?",
+        "scene": "Two silhouettes wave through a curtain",
+        "evidence": "我是包包",
+        "zh": "“你好！我是包包。你是汤圆吗？”",
+        "en": "“Hello! I’m Bāobāo. Are you Tāngyuán?”",
+        "focus": "我",
+        "questions": [
+          {
+            "prompt": "Which character means “I”?",
+            "choices": [
+              "你",
+              "我",
+              "好"
+            ],
+            "correct": 1
+          },
+          {
+            "prompt": "Who introduces themselves first?",
+            "choices": [
+              "Bāobāo",
+              "Tāngyuán",
+              "Both together"
+            ],
+            "correct": 0
+          }
+        ]
+      },
+      {
+        "title": "Hello, Tāngyuán!",
+        "scene": "The curtain opens and the two friends meet",
+        "evidence": "你好吗",
+        "zh": "“你好！我是汤圆。你好吗？” “好！”",
+        "en": "“Hello! I’m Tāngyuán. How are you?” “Good!”",
+        "focus": "你好",
+        "questions": [
+          {
+            "prompt": "Which greeting means “hello”?",
+            "choices": [
+              "你好",
+              "我是",
+              "你是"
+            ],
+            "correct": 0
+          },
+          {
+            "prompt": "What does Tāngyuán ask about?",
+            "choices": [
+              "A name",
+              "How Bāobāo is doing",
+              "The time"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "first-story-2",
+    "teaser": "这是谁？是猫吗？",
+    "title": "A new friend",
+    "day": 2,
+    "level": 0,
+    "chapters": [
+      {
+        "title": "Over the wall",
+        "scene": "Two pairs of ears peek over a wall",
+        "evidence": "那是狗",
+        "zh": "“包包，这是谁？” “这是猫。” “那是猫吗？” “不是。那是狗。”",
+        "en": "“Bāobāo, who’s this?” “This is a cat.” “Is that a cat too?” “No. That’s a dog.”",
+        "focus": "猫",
+        "questions": [
+          {
+            "prompt": "Which picture matches 猫?",
+            "choices": [
+              "Dog",
+              "Cat",
+              "Water"
+            ],
+            "correct": 1
+          },
+          {
+            "prompt": "Which animal is introduced second?",
+            "choices": [
+              "Cat",
+              "Dog",
+              "Neither"
+            ],
+            "correct": 1
+          }
+        ]
+      },
+      {
+        "title": "The name game",
+        "scene": "Both animals greet the friends, with no name labels",
+        "evidence": "不，我是包包",
+        "zh": "“猫叫包包吗？” “不，我是包包！猫叫猫猫。” “狗叫包包吗？” “狗叫狗狗。”",
+        "en": "“Is the cat called Bāobāo?” “No, I’m Bāobāo! The cat is called Māomao.” “Is the dog called Bāobāo?” “The dog is called Gǒugou.”",
+        "focus": "狗",
+        "questions": [
+          {
+            "prompt": "Which character matches the dog picture?",
+            "choices": [
+              "猫",
+              "狗",
+              "我"
+            ],
+            "correct": 1
+          },
+          {
+            "prompt": "Who corrects the mix-up about the name?",
+            "choices": [
+              "Tāngyuán",
+              "The cat",
+              "Bāobāo"
+            ],
+            "correct": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "first-story-3",
+    "teaser": "包包想吃饭。你呢？",
+    "title": "Bāobāo is hungry",
+    "day": 3,
+    "level": 0.1,
+    "chapters": [
+      {
+        "title": "Time for lunch",
+        "scene": "An unopened lunch basket",
+        "evidence": "我想吃饭",
+        "zh": "“包包，你好吗？” “我想吃饭。” “你想吃米饭吗？” “好！你呢？” “我想喝水。”",
+        "en": "“Bāobāo, how are you?” “I’d like to eat.” “Would you like rice?” “Yes! How about you?” “I’d like some water.”",
+        "focus": "米饭",
+        "questions": [
+          {
+            "prompt": "Which picture matches 米饭?",
+            "choices": [
+              "Tea",
+              "Water",
+              "Cooked rice"
+            ],
+            "correct": 2
+          },
+          {
+            "prompt": "What does Bāobāo want to do first?",
+            "choices": [
+              "Eat",
+              "Drink water",
+              "Go home"
+            ],
+            "correct": 0
+          }
+        ]
+      },
+      {
+        "title": "Which cup?",
+        "scene": "Two cups sit between the friends",
+        "evidence": "我喝水",
+        "zh": "“这是水吗？” “不是。这是茶。” “那是水吗？” “是。” “我喝水，你喝茶，好吗？”",
+        "en": "“Is this water?” “No. This is tea.” “Is that water?” “Yes.” “I’ll have water and you can have tea, okay?”",
+        "focus": "茶",
+        "questions": [
+          {
+            "prompt": "Which picture matches 茶?",
+            "choices": [
+              "Tea",
+              "Rice",
+              "Water"
+            ],
+            "correct": 0
+          },
+          {
+            "prompt": "What is in the second cup?",
+            "choices": [
+              "Tea",
+              "Water",
+              "Rice"
+            ],
+            "correct": 1
+          }
+        ]
+      },
+      {
+        "title": "Two more guests",
+        "scene": "The pets arrive at the picnic blanket",
+        "evidence": "猫猫想吃饭",
+        "zh": "“狗狗，你想喝水吗？” “猫猫，你呢？” “包包，狗狗喝水。猫猫不喝水。” “猫猫想吃饭吗？” “是！”",
+        "en": "“Gǒugou, would you like water?” “How about you, Māomao?” “Bāobāo, Gǒugou is drinking. Māomao isn’t.” “Does Māomao want food?” “Yes!”",
+        "focus": "喝",
+        "questions": [
+          {
+            "prompt": "Which scene matches 狗狗喝水?",
+            "choices": [
+              "Cat drinking",
+              "Dog drinking",
+              "Dog eating"
+            ],
+            "correct": 1
+          },
+          {
+            "prompt": "What does Bāobāo ask about for the cat at the end?",
+            "choices": [
+              "Tea",
+              "Food",
+              "A name"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "first-story-4",
+    "teaser": "猫猫在哪儿？在家吗？",
+    "title": "Where’s the cat?",
+    "day": 4,
+    "level": 0.1,
+    "chapters": [
+      {
+        "title": "An empty bowl",
+        "scene": "A small bowl and a large bowl stand empty",
+        "evidence": "是猫猫的",
+        "zh": "“这是狗狗的水吗？” “是。这是狗狗的。” “这个小的呢？” “是猫猫的。” “猫猫呢？猫猫在哪儿？”",
+        "en": "“Is this Gǒugou’s water?” “Yes. This one is Gǒugou’s.” “What about this little one?” “It’s Māomao’s.” “Where’s Māomao? Where could Māomao be?”",
+        "focus": "小",
+        "questions": [
+          {
+            "prompt": "Which picture matches 小?",
+            "choices": [
+              "Small bowl",
+              "Large bowl",
+              "Two equal bowls"
+            ],
+            "correct": 0
+          },
+          {
+            "prompt": "Whose bowl is small?",
+            "choices": [
+              "Bāobāo’s",
+              "Māomao’s",
+              "Gǒugou’s"
+            ],
+            "correct": 1
+          }
+        ]
+      },
+      {
+        "title": "Down the lane",
+        "scene": "The friends look down a lane of houses",
+        "evidence": "那儿有个小家",
+        "zh": "“猫猫在哪儿？在家吗？” “不在家。” “在你家吗？” “不在我家。” “你看！那儿有个小家。”",
+        "en": "“Where is Māomao? At home?” “No.” “At your house?” “Not at my house.” “Look! There’s a little house over there.”",
+        "focus": "哪儿",
+        "questions": [
+          {
+            "prompt": "What does 哪儿 ask about?",
+            "choices": [
+              "A person",
+              "A drink",
+              "A place"
+            ],
+            "correct": 2
+          },
+          {
+            "prompt": "Where do they look next?",
+            "choices": [
+              "A little house",
+              "A cup",
+              "A basket"
+            ],
+            "correct": 0
+          }
+        ]
+      },
+      {
+        "title": "A little house",
+        "scene": "Two animal houses seen from the outside",
+        "evidence": "那个大的",
+        "zh": "“这是猫猫的家吗？” “不是。这是狗狗的家。” “那猫猫的家在哪儿？” “你看，那个大的！” “大的？小猫的家大吗？”",
+        "en": "“Is this Māomao’s house?” “No. This is Gǒugou’s.” “Then where’s Māomao’s house?” “Look, the big one!” “The big one? Does the little cat have a big home?”",
+        "focus": "大",
+        "questions": [
+          {
+            "prompt": "Which character matches the larger house?",
+            "choices": [
+              "小",
+              "大",
+              "水"
+            ],
+            "correct": 1
+          },
+          {
+            "prompt": "Who owns the larger house?",
+            "choices": [
+              "Gǒugou",
+              "Māomao",
+              "Bāobāo"
+            ],
+            "correct": 1
+          }
+        ]
+      },
+      {
+        "title": "A surprise at the door",
+        "scene": "A tail curls around a doorway",
+        "evidence": "狗狗在猫猫的家",
+        "zh": "“猫猫，你在家吗？” “你看！猫猫在狗狗的家！” “狗狗呢？” “狗狗在猫猫的家。” “小猫在小的，大狗在大的。好！”",
+        "en": "“Māomao, are you home?” “Look! Māomao’s in Gǒugou’s house!” “Where’s Gǒugou?” “In Māomao’s house.” “Little cat in the little one, big dog in the big one. Perfect!”",
+        "focus": "家",
+        "questions": [
+          {
+            "prompt": "Which picture matches 狗狗在家?",
+            "choices": [
+              "Cat at home",
+              "Dog drinking outside",
+              "Dog at home"
+            ],
+            "correct": 2
+          },
+          {
+            "prompt": "What did the animals do?",
+            "choices": [
+              "Went to lunch",
+              "Swapped houses",
+              "Went to the same house"
+            ],
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "first-story-5",
+    "teaser": "今天，包包和谁去看猫猫？",
+    "title": "A day out together",
+    "day": 5,
+    "level": 0.2,
+    "chapters": [
+      {
+        "title": "The invitation",
+        "scene": "The invitation",
+        "evidence": "包包，来",
+        "zh": "“妈妈，今天你去哪儿？” “我去看猫猫。” “爸爸呢？” “爸爸和我去。” “我想和你去。好吗？” “好。包包，来！”",
+        "en": "“Mum, where are you going today?” “To see Māomao.” “And Dad?” “Dad’s coming with me.” “I’d like to come with you. Can I?” “Yes. Come on, Bāobāo!”",
+        "focus": "今天",
+        "questions": [
+          {
+            "prompt": "What does 今天 mean?",
+            "choices": [
+              "Today",
+              "Tomorrow",
+              "Yesterday"
+            ],
+            "correct": 0
+          },
+          {
+            "prompt": "Who wants to join Mum and Dad?",
+            "choices": [
+              "Gǒugou",
+              "Bāobāo",
+              "Tāngyuán"
+            ],
+            "correct": 1
+          }
+        ]
+      },
+      {
+        "title": "Counting visitors",
+        "scene": "Counting visitors",
+        "evidence": "爸爸、妈妈和我",
+        "zh": "“汤圆，今天我和爸爸妈妈来你家。” “好！我看看，一，二，三！三个吗？” “是。爸爸、妈妈和我。你呢？” “我在家。”",
+        "en": "“Tāngyuán, I’m coming to your house with Mum and Dad today.” “Great! Let me count. One, two, three! Three visitors?” “Yes. Dad, Mum and me. How about you?” “I’m at home.”",
+        "focus": "三",
+        "questions": [
+          {
+            "prompt": "Which means three?",
+            "choices": [
+              "一",
+              "二",
+              "三"
+            ],
+            "correct": 2
+          },
+          {
+            "prompt": "How many family members are visiting?",
+            "choices": [
+              "Two",
+              "Three",
+              "Four"
+            ],
+            "correct": 1
+          }
+        ]
+      },
+      {
+        "title": "Two houses",
+        "scene": "Two houses",
+        "evidence": "是狗狗的",
+        "zh": "“爸爸，你看！这儿有个大的。那儿有个小的。” “大的是狗狗的家吗？” “不是。大的是猫猫的家。” “小的是谁的？” “是狗狗的。”",
+        "en": "“Dad, look! Here’s a big house. There’s a little one over there.” “Does the big one belong to Gǒugou?” “No. It belongs to Māomao.” “Whose is the little one?” “Gǒugou’s.”",
+        "focus": "爸",
+        "questions": [
+          {
+            "prompt": "What does 爸爸 mean?",
+            "choices": [
+              "Dad",
+              "Mum",
+              "Friend"
+            ],
+            "correct": 0
+          },
+          {
+            "prompt": "Which house belongs to the dog?",
+            "choices": [
+              "The big one",
+              "The small one",
+              "Both"
+            ],
+            "correct": 1
+          }
+        ]
+      },
+      {
+        "title": "Lunch for everyone",
+        "scene": "The surprise",
+        "evidence": "今天我和猫猫",
+        "zh": "“妈妈，猫猫在哪儿？” “在狗狗的家吗？” “今天不在！” “那狗狗在哪儿？” “你看，猫猫和狗狗在我家。” “汤圆，猫猫和狗狗来你家吃饭吗？” “不。今天我和猫猫、狗狗来你家吃饭！”",
+        "en": "“Mum, where’s Māomao?” “In Gǒugou’s house?” “Not today!” “Then where’s Gǒugou?” “Look! Māomao and Gǒugou are at my house.” “Tāngyuán, did they come to your house to eat?” “No. Today the pets and I are coming to yours for lunch!”",
+        "focus": "来",
+        "questions": [
+          {
+            "prompt": "What does 来 mean?",
+            "choices": [
+              "Eat",
+              "Look",
+              "Come"
+            ],
+            "correct": 2
+          },
+          {
+            "prompt": "Where will the guests have lunch?",
+            "choices": [
+              "Bāobāo’s home",
+              "The little house",
+              "The big house"
+            ],
+            "correct": 0
+          }
+        ]
+      }
+    ]
+  }
+]

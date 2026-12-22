@@ -1,3 +1,4 @@
+import {tutorialAction} from '../tutorial.js';
 import {guestBookmark,guestNotice} from '../guest.js';
 import {readingProgress} from '../reading-progress.js';
 import {icon} from '../icons.js';
@@ -86,20 +87,28 @@ export function setup(ui) {
   }
   ui.route('home',async context=>{
     const {root,signal}=context;
-    const [{stories,current},progress]=ui.guest?[await context.load('/api/guest/catalog'),null]:await Promise.all([context.load('/api/history?home&focus'),context.load('/api/reading-progress?dashboard')]);
+    const [{stories,current},progress]=ui.guest?[await context.load('/api/guest/catalog'),null]:await Promise.all([ui.tutorial?.dashboard??context.load('/api/history?home&focus'),context.load('/api/reading-progress?dashboard')]);
     if(signal.aborted)return;
     const featured=ui.guest?stories.find(s=>s.hskLevel===2)??stories[0]:current??stories[0];
     const overview=el('div',null,'dashboard-overview');
     const destination=current?read(current):featured?start(featured):'#/stories';
-    const hero=link('',destination,'home-hero');
+    const action=tutorialAction(ui.tutorial);
+    const label=action?.textContent;
+    const hero=action??link('',destination,'home-hero');
+    if(action){hero.className='home-hero';hero.replaceChildren();}
     hero.append(cardArtwork(featured,true));
     const copy=el('div',null,'hero-copy');
+    if(ui.tutorial?.dashboard){
+      const s=ui.tutorial;
+      const done=s.step==='complete';
+      copy.append(el('p','Day '+(s.day??1)+' of 5'+(done?' · Complete':''),'overline'));
+    }
     if(current) {
       const titles=el('div');
       titles.append(el('h1',featured.title),metadata(featured));
       copy.append(titles,el('span','Continue reading →','button'));
     }else if(featured){
-      copy.append(el('h1',featured.title),metadata(featured),el('span','Start reading →','button'));
+      copy.append(el('h1',featured.title),metadata(featured),el('span',(label??(featured.finished?'Read again':'Start reading'))+' →','button'));
     }else{
       copy.append(el('h1','Your next story'),el('span','Browse stories →','button'));
     }

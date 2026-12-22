@@ -19,14 +19,14 @@ export async function dictionary({req,url,json}:Pick<import('../backend.ts').Con
   const text = url.searchParams.get('text');
   if (text !== null) {
     if(kind==='mixed')throw new HttpError(400,'Choose an entry type.');
-    const primary=catalog.studySense(text);
+    const primary=catalog.learningSense(text);
     const item = catalog.get(entryKind(kind,text), text, url.searchParams.get('sense') ?? primary?.id);
     if (!item) throw new HttpError(404, 'Dictionary entry unavailable.');
     const examples = item.examples.map(word => {
-      const firstSense = catalog.studySense(word.text);
+      const firstSense = catalog.learningSense(word.text);
       return {...word,meaning:firstSense?.meaning,sense:firstSense?.id};
     });
-    json(200,{...item,primarySense:primary?.id,examples,...(operations?{...await operations.strengthFor(kind,text),lastSeen:(await operations.encounterFor(text)).lastSeen}:{})});
+    json(200,{...item,primarySense:primary?.id,mainReading:primary,examples,...(operations?{...await operations.strengthFor(kind,text),lastSeen:(await operations.encounterFor(text)).lastSeen}:{})});
     return true;
   }
 
@@ -46,7 +46,7 @@ export async function dictionary({req,url,json}:Pick<import('../backend.ts').Con
   const pages=Math.max(1,Math.ceil(list.length/pageSize));
   const page=Math.min(pages,requestedPage);
   const items=list.slice((page-1)*pageSize,page*pageSize).map(({text,level,kind,match,score,color})=>{
-    const first=match??catalog.studySense(text);
+    const first=match??catalog.learningSense(text);
     return {text,level,kind,pinyin:first?.pinyin,meaning:first?.meaning,sense:match?.id,...(operations?{score,color}:{})};
   });
   json(200,{items,total:list.length,page,pages,...(operations?{dueCount:due.size}:{})});

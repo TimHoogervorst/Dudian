@@ -43,7 +43,7 @@ test('scoped alternatives exclude unseen entries and allow Perfect only as an an
 
 test('an overdue Strong entry precedes weaker entries and filtered continuations respect the same scope',async()=>{
   const {db}=await testStore();
-  const entries=catalog.libraryItems('character',1).filter(i=>i.text!=='茶').slice(0,13);
+  const entries=catalog.libraryItems('character',1).filter(i=>i.text!=='茶').slice(0,18);
   for(const entry of entries)await setStrength(db,'character',entry.text,'green');
   await setStrength(db,'word','明天','green');
   await db.prepare('UPDATE item_encounters SET due_at=1').run();
@@ -51,7 +51,7 @@ test('an overdue Strong entry precedes weaker entries and filtered continuations
   const mixed=await startPractice(db,{kind:'mixed'});
   assert.notEqual(mixed.exercise.targets[0].text,'茶');
   const request={kind:'character' as const,status:'green',levels:[1],due:true};
-  assert.equal((await practiceSelection(db,request,day())).due.size,13);
+  assert.equal((await practiceSelection(db,request,day())).due.size,18);
   let set=await startPractice(db,request);
   while(set.exercise){
     set=await showPractice(db,set.id);

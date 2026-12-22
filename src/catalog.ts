@@ -11,6 +11,11 @@ const data = (name: string) => readFileSync(new URL('../data/' + name, import.me
 const curriculum: string[][] = JSON.parse(data('hsk.json').toString('utf8'));
 const studySenseIds:Record<string,string> = JSON.parse(data('hsk1-study-senses.json').toString('utf8'));
 
+// Optional pronunciation override and first standalone HSK level (null means word-only).
+type LearningEntry=[meaning:string,pinyin?:string,standaloneFrom?:number|null];
+const learning:Record<string,LearningEntry>=JSON.parse(data('learning-meanings.json').toString('utf8'));
+const learningCache=new Map<string,Sense>();
+
 const words = curriculum.flatMap((forms, index) => forms.map(text => ({text, level: index + 1})));
 const levels = new Map<string, number>();
 const examples = new Map<string, CatalogItem[]>();
@@ -82,6 +87,24 @@ export const catalog = {
     if(id)return senses.find(s=>s.id===id);
     return senses.find(s=>s.pinyin===s.pinyin.toLowerCase()&&!/\p{Script=Han}/u.test(s.meaning)&&
       !/^(?:surname |(?:old )?variant of |classifier for |see |used in )|ethnic group|\barchaic\b/i.test(s.meaning))??senses[0];
+  },
+  standalone(text:string,level:number){
+    const from=learning[text]?.[2];
+    return from===undefined||(from!==null&&level>=from);
+  },
+  learningSense(text:string):Sense|undefined{
+    const cached=learningCache.get(text);
+    if(cached)return cached;
+    const original=catalog.studySense(text);
+    const entry=learning[text];
+    if(!original||!entry)return original;
+    const [meaning,pinyin=original.pinyin]=entry;
+    const readings=dictionarySenses(text).filter(s=>s.pinyin===pinyin);
+    const source=readings.find(s=>s.meaning.split(/[;,]/).some(part=>part.trim()===meaning))
+      ??(original.pinyin===pinyin?original:readings[0]??original);
+    const sense={...source,meaning,pinyin,syllables:pinyin.split(' ')};
+    learningCache.set(text,sense);
+    return sense;
   },
   usesCharactersThrough(text:string,level:number){
     return Array.from(text).every(char=>!/\p{Script=Han}/u.test(char)||(levels.get(char)??Infinity)<=level);

@@ -103,11 +103,16 @@ test('two different unreadable chapters at the catalog floor finish placement ea
   assert.deepEqual(result.result,{low:0,high:0.5,level:0,confident:true});
 });
 
-test('choosing a level directly resumes without an estimate and applies the selected level',async()=>{
+test('two empty beginner grids offer an adjustable recommendation and replace direct level selection',async()=>{
   const {db}=await testStore();
-  const picker=await advancePlacement(db,{revision:0,action:'choose-level'});
-  assert.equal(picker.phase,'choose-level');
-  assert.equal(picker.result,undefined);
+  await assert.rejects(advancePlacement(db,{revision:0,action:'choose-level'}));
+  await advancePlacement(db,{revision:0,action:'quick'});
+  const first=await advancePlacement(db,{revision:1,action:'experience',value:1});
+  const second=await advancePlacement(db,{revision:2,action:'continue',value:0});
+  assert.equal(new Set([...first.grid!,...second.grid!].map(c=>c.text)).size,32);
+  const picker=await advancePlacement(db,{revision:3,action:'continue',value:0});
+  assert.equal(picker.phase,'result');
+  assert.equal(picker.result!.level,0);
   assert.deepEqual(await placementView(db),picker);
   const done=await advancePlacement(db,{revision:picker.revision,action:'confirm',value:25});
   assert.equal(done.phase,'done');

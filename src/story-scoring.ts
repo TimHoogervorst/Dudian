@@ -25,7 +25,7 @@ export function storyFocus(story:Story,chapter?:number,scoring=defaultScoring){
   const medium=new Set(scoring.wordReview?story.preview?.wordReview?.map(item=>item.text):[]);
   const soft=new Set<string>();
   for(const chapter of story.chapters)for(const q of chapter.questions??[]){
-    if(!includesQuestion(scoring,q))continue;
+    if(q.comprehensionOnly||!includesQuestion(scoring,q))continue;
     if(q.reviewRound){medium.add(q.word);continue;}
     soft.add(q.word);
     for(const char of [...q.characters,...questionCharacters(q,story.storyLevel)])soft.add(char);
@@ -48,6 +48,7 @@ export async function recordAnswer(db:LearnerDatabase,story:Story,chapter:number
   const rereading=await db.prepare('SELECT 1 FROM story_completions WHERE story_id=$1 AND NOT current_reading').get(story.id);
   const questions=story.chapters[chapter].questions!;
   const q=questions[index];
+  if(q.comprehensionOnly)return;
   const tier=storyFocus(story,chapter);
   const full=storyDifficulty[story.difficulty??'easy'].points;
   const evidence=correct?(english?'assisted':'correct'):'incorrect';
